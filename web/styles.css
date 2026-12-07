@@ -252,7 +252,11 @@ details.tarjeta[open] > summary { margin-bottom: 10px; }
 .clas-fila.cat { padding-left: 16px; }
 .clas-fila.inactiva .nom { color: var(--suave); text-decoration: line-through; }
 .clas-fila .icono { width: 36px; height: 36px; font-size: 15px; }
-.clas .agregar { align-self: flex-start; margin-top: 6px; }
+.clas .agregar-fila { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
+.clas h3 .cod { color: var(--suave); font-variant-numeric: tabular-nums; margin-right: 2px; }
+.clas > .nota { margin: 0 0 4px; }
+.clas-fila.grupo .nom { font-weight: 600; }
+.clas-fila.fija { min-height: 36px; }
 
 /* ───── Instructivo ───── */
 .ayuda { display: grid; grid-template-columns: 240px 1fr; gap: 14px; align-items: start; }

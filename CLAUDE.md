@@ -71,7 +71,7 @@ Repo previsto: `euge-skill-bit/Hogarena` (sin ñ en el nombre), publicado en `ht
 
 Rubro = primer nivel (`5.1 Gtos Hogar`), categoría = segundo nivel (`5.1.1 Super/Almacén`). La app asigna los códigos; los rubros y categorías los define la familia.
 
-- **Numeración**: mientras la hoja Asientos está vacía, `renumerar()` rearma los códigos según el orden a mano (sin huecos, saltando los `.9` de primer nivel y las cuentas fijas) cada vez que se agrega, ordena (`cuentasOrdenar`) o elimina una cuenta. Desde el primer movimiento los códigos quedan fijos; lo nuevo toma el siguiente libre. El orden en pantalla (A–Z, por código o a mano; `hog.ordenCuentas` por dispositivo) es aparte. En Ajustes cada clasificador muestra su código a la izquierda.
+- **Numeración**: mientras la hoja Asientos está vacía, `renumerar()` rearma los códigos según el orden a mano (sin huecos, saltando los `.9` de primer nivel y las cuentas fijas) cada vez que se agrega, ordena (`cuentasOrdenar`) o elimina una cuenta. Desde el primer movimiento los códigos quedan fijos; lo nuevo toma el siguiente libre. El orden en pantalla (A–Z, por código o a mano; `hog.ordenCuentas` por dispositivo) es aparte. En Ajustes los clasificadores se agrupan en cajas por cuenta de primer nivel (1 Activo, 2 Pasivo, 3 Patrimonio solo lectura, 4 Ingresos, 5 Gastos), cada fila con su código a la izquierda; 4.9 y 5.9 no se muestran.
 - **Baja** (⊘): `activa = no`, se oculta al cargar y conserva lo cargado. **Eliminar** (🗑, `cuentaBorrar`): sin movimientos se borra (con sus subcuentas); con movimientos exige `reemplazo` del mismo tipo y sin subcuentas, pasa las líneas a esa cuenta y deja rastro en Historial. Se rechaza si hay movimientos en meses cerrados o si es un rubro con categorías usadas.
 
 ## Reglas contables que no hay que romper
@@ -138,4 +138,4 @@ node dev/servidor.js     # sirve la app y simula la planilla con el mismo Code.g
 
 ## Estado
 
-Versión 0.1 publicada (app 0.1.10, `CACHE` hogarena-v11, script v2). Repo `euge-skill-bit/Hogarena`. Repo público con Pages activo. Planilla creada e implementada. Se trabaja en la carpeta local de la usuaria y se sube a GitHub desde ahí. Pendiente: que pegue el script v2 (Nueva versión de la implementación) y probar con la planilla real.
+Versión 0.1 publicada (app 0.1.11, `CACHE` hogarena-v12, script v2). Repo `euge-skill-bit/Hogarena`. Repo público con Pages activo. Planilla creada e implementada. Se trabaja en la carpeta local de la usuaria y se sube a GitHub desde ahí. Pendiente: que pegue el script v2 (Nueva versión de la implementación) y probar con la planilla real.

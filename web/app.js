@@ -2,7 +2,7 @@
 // App web sin compilación: habla con un Apps Script pegado a una planilla de Google Sheets.
 'use strict';
 
-const VERSION = '0.1.10';
+const VERSION = '0.1.11';
 // Versión mínima del script que esta app necesita (la manda `estado`).
 const VERSION_SCRIPT = 2;
 const LS_CONFIG = 'hog.config';
@@ -1489,21 +1489,47 @@ function filaClas(c, clase, extra = '') {
     <button class="icono" data-eliminar="${c.codigo}" title="Eliminar" aria-label="Eliminar ${esc(c.nombre)}">🗑</button></div>`;
 }
 
-/** Alta, modificación y baja de rubros, categorías, medios de pago, tarjetas y préstamos. */
+/** Cuenta fija de la app (3.1 Saldos iniciales, etc.): se muestra con su código pero sin botones. */
+function filaFija(c, sangria) {
+  return `<div class="clas-fila cat fija" style="padding-left:${sangria * 16}px"><span class="cod">${c.codigo}</span><span class="nom">${esc(c.nombre)} <span class="etiqueta">fija</span></span></div>`;
+}
+
+/**
+ * Alta, modificación y baja de clasificadores, agrupados por cuenta contable de primer nivel
+ * (1 Activo, 2 Pasivo, 3 Patrimonio, 4 Ingresos, 5 Gastos). Dentro de cada caja, el orden elegido arriba.
+ */
 function renderClasificadores() {
   $$('#orden-cuentas button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.orden === modoOrden())));
-  const rubrosDe = (raiz) => hijos(raiz).filter((c) => !BASE.includes(c.codigo))
-    .map((r) => filaClas(r, 'rubro') + hijos(r.codigo).map((c) => filaClas(c, 'cat')).join('')).join('')
-    || '<p class="nota">Todavía no hay rubros.</p>';
-  const porUso = (uso) => ordenar(cuentas().filter((c) => c.uso === uso && esHoja(c.codigo)));
-  const lista = (cs, extra) => cs.map((c) => filaClas(c, 'hoja', extra ? extra(c) : '')).join('') || '<p class="nota">No hay ninguno.</p>';
-  const caja = (titulo, cuerpo, tipo, boton) => `<div class="clas"><h3>${titulo}</h3>${cuerpo}<button class="secundario agregar" data-nueva="${tipo}">${boton}</button></div>`;
+  const extra = (c) => c.uso === 'tarjeta' ? (c.cierre || c.vencimiento ? ` <span class="nota">cierra ${c.cierre || '?'} · vence ${c.vencimiento || '?'}</span>` : '')
+    : c.uso === 'prestamo' ? ' <span class="etiqueta">préstamo</span>' : '';
+  // Recorre el árbol bajo `raiz`. Las diferencias de arqueo (4.9 y 5.9) no se muestran: las maneja la app.
+  const arbol = (raiz, soloLectura) => {
+    const filas = [];
+    const recorrer = (cod) => hijos(cod).forEach((c) => {
+      if (c.codigo === '4.9' || c.codigo === '5.9') return;
+      const n = nivel(c.codigo);
+      if (soloLectura || BASE.includes(c.codigo)) filas.push(filaFija(c, n - 2));
+      else if (n === 2) filas.push(filaClas(c, c.uso ? 'hoja' : (raiz === '4' || raiz === '5') ? 'rubro' : 'grupo', extra(c)));
+      else filas.push(filaClas(c, 'cat', extra(c)).replace('<div class="clas-fila cat', `<div style="padding-left:${(n - 2) * 16}px" class="clas-fila cat`));
+      recorrer(c.codigo);
+    });
+    recorrer(raiz);
+    return filas.join('');
+  };
+  const boton = (tipo, texto) => `<button class="secundario agregar" data-nueva="${tipo}">${texto}</button>`;
+  const caja = (raiz, ayuda, vacio, botones, soloLectura) => {
+    const cuerpo = arbol(raiz, soloLectura);
+    return `<div class="clas"><h3><span class="cod">${raiz}</span> ${esc(nombreCuenta(raiz))}</h3><p class="nota">${ayuda}</p>
+      ${cuerpo || `<p class="nota">${vacio}</p>`}${botones ? `<div class="agregar-fila">${botones}</div>` : ''}</div>`;
+  };
   $('#clasificadores').innerHTML =
-    caja('Rubros y categorías de gasto', rubrosDe('5'), 'rubro-gasto', '+ Rubro de gasto')
-    + caja('Rubros y categorías de ingreso', rubrosDe('4'), 'rubro-ingreso', '+ Rubro de ingreso')
-    + caja('Tarjetas de crédito', lista(porUso('tarjeta'), (c) => (c.cierre || c.vencimiento ? ` <span class="nota">cierra ${c.cierre || '?'} · vence ${c.vencimiento || '?'}</span>` : '')), 'tarjeta', '+ Tarjeta')
-    + caja('Medios de pago', lista(porUso('medio')), 'medio', '+ Medio de pago')
-    + caja('Préstamos', lista(porUso('prestamo'), (c) => ` <span class="nota">${C.tipoDe(c.codigo) === 'activo' ? 'nos deben' : 'debemos'}</span>`), 'prestamo', '+ Préstamo');
+    caja('1', 'Lo que tienen: medios de pago (efectivo, bancos, billeteras) y préstamos que les deben.', 'Todavía no hay medios de pago.',
+      boton('medio', '+ Medio de pago') + boton('prestamo', '+ Préstamo'))
+    + caja('2', 'Lo que deben: tarjetas de crédito y préstamos recibidos.', 'Todavía no hay tarjetas.',
+      boton('tarjeta', '+ Tarjeta') + boton('prestamo', '+ Préstamo'))
+    + caja('3', 'Lo arma la app: no se modifica.', '', '', true)
+    + caja('4', 'Rubros y categorías de ingreso.', 'Todavía no hay rubros.', boton('rubro-ingreso', '+ Rubro de ingreso'))
+    + caja('5', 'Rubros y categorías de gasto.', 'Todavía no hay rubros.', boton('rubro-gasto', '+ Rubro de gasto'));
 }
 
 /** Sube o baja una cuenta entre sus hermanas y guarda el orden nuevo de las que cambiaron. */
