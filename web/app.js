@@ -2,7 +2,7 @@
 // App web sin compilación: habla con un Apps Script pegado a una planilla de Google Sheets.
 'use strict';
 
-const VERSION = '2.2.3';
+const VERSION = '2.2.4';
 // Versión mínima del script que esta app necesita (la manda `estado`).
 const VERSION_SCRIPT = 8;
 const LS_CONFIG = 'hog.config';
@@ -588,7 +588,7 @@ function describirAsiento(a) {
   } else if (a.tipo === 'transferencia') {
     r.rubro = 'Transferencia'; r.categoria = nombreCuenta(m.medio) + ' → ' + nombreCuenta(m.destino);
   } else if (a.tipo === 'prestamo') {
-    const s = { dado: 'Prestamos', cobro: 'Nos devuelven', recibido: 'Nos prestan', devolucion: 'Devolvemos' }[m.sentido] || '';
+    const s = { dado: 'Prestamos plata', cobro: 'Nos devolvieron', recibido: 'Pedimos un préstamo', devolucion: 'Pagamos una cuota' }[m.sentido] || '';
     r.rubro = 'Préstamo'; r.categoria = s + ' · ' + nombreCuenta(m.prestamo); r.medio = nombreCuenta(m.medio);
   } else {
     r.rubro = TIPOS_MOV[a.tipo] || a.tipo;
@@ -833,7 +833,9 @@ function renderForm() {
   $$('#tipos button').forEach((b) => b.setAttribute('aria-checked', String(b.dataset.tipo === t)));
   $$('#form-mov [data-para]').forEach((el) => { el.hidden = !el.dataset.para.split(' ').includes(t); });
   const et = ETIQUETAS[t];
-  $('#lbl-medio').textContent = et.medio;
+  $('#lbl-medio').textContent = t === 'prestamo'
+    ? ({ recibido: 'Entra en', cobro: 'Entra en', devolucion: 'Sale de', dado: 'Sale de' }[$('#m-sentido').value] || et.medio)
+    : et.medio;
   if (et.categoria) $('#lbl-categoria').textContent = et.categoria;
   if (et.destino) $('#lbl-destino').textContent = et.destino;
   const val = (id) => $(id).value;
@@ -852,8 +854,10 @@ function renderForm() {
   if (t === 'prestamo') {
     const s = val('#m-sentido');
     const raiz = s === 'dado' || s === 'cobro' ? '1' : '2';
-    $('#m-prestamo').innerHTML = opcionesAgrupadas(prestamos().filter((c) => c.codigo.startsWith(raiz + '.')), pre,
-      prestamos().some((c) => c.codigo.startsWith(raiz + '.')) ? 'Elegí…' : 'Creá el préstamo en Ajustes');
+    const lista = prestamos().filter((c) => c.codigo.startsWith(raiz + '.'));
+    // Siempre se puede crear el préstamo desde acá, sin ir a Ajustes.
+    $('#m-prestamo').innerHTML = opcionesAgrupadas(lista, pre, lista.length ? 'Elegí…' : 'Todavía no hay: creálo abajo')
+      + '<option value="__nuevo">＋ Nuevo préstamo…</option>';
   }
   if (t === 'pago_tarjeta') {
     const sugerida = cimp || (categoriasGasto().find((c) => /interes|comision|impuesto|sello/.test(sinAcentos(c.nombre))) || {}).codigo;
@@ -1134,7 +1138,7 @@ function editar(id) {
   app.tipo = a.tipo;
   app.editando = { id: a.id, numero: a.numero, fecha: a.fecha, concepto: a.concepto, tipo: a.tipo, cuotas: a.cuotas, notas: a.notas,
     origen: a.origen, vencimiento: a.lineas[0].vencimiento || '', lineas: a.lineas.map(lineaADatos) };
-  $('#m-sentido').value = m.sentido || 'dado';
+  $('#m-sentido').value = m.sentido || 'recibido';
   renderForm();
   $('#m-fecha').value = a.fecha;
   $('#m-concepto').value = a.concepto;
@@ -2586,7 +2590,7 @@ async function bajaCuenta(codigo) {
 /** ¿El nombre parece de una tarjeta de crédito? (para no crearla como medio de pago por error) */
 const pareceTarjeta = (nombre) => /\b(t\.?\s*cred\w*|tarj\w*|visa|master\w*|amex|american express|cabal|diners)\b/.test(sinAcentos(nombre)) && !/debito/.test(sinAcentos(nombre));
 
-async function dialogoCuenta(tipo, codigo) {
+async function dialogoCuenta(tipo, codigo, opciones = {}) {
   const editando = tipo === 'editar' ? cuenta(codigo) : null;
   const uso = editando ? editando.uso : { medio: 'medio', tarjeta: 'tarjeta', prestamo: 'prestamo', inversion: 'inversion' }[tipo] || '';
   const titulos = { 'rubro-gasto': 'Nuevo rubro de gasto', 'rubro-ingreso': 'Nuevo rubro de ingreso', medio: 'Nuevo medio de pago', tarjeta: 'Nueva tarjeta', prestamo: 'Nuevo préstamo', inversion: 'Nueva inversión', sub: 'Nueva categoría', editar: 'Modificar' };
@@ -2607,6 +2611,7 @@ async function dialogoCuenta(tipo, codigo) {
   if (tipo === 'medio' || tipo === 'inversion') padres = ['1'].concat(hijos('1').filter((c) => !c.uso).map((c) => c.codigo));
   if (tipo === 'tarjeta') padres = ['2'].concat(hijos('2').filter((c) => !c.uso).map((c) => c.codigo));
   if (tipo === 'prestamo') padres = ['1', '2'].concat(hijos('1').concat(hijos('2')).filter((c) => !c.uso).map((c) => c.codigo));
+  if (opciones.padre && padres.includes(opciones.padre)) padres = [opciones.padre].concat(hijos(opciones.padre).filter((c) => !c.uso).map((c) => c.codigo));
   const sugerido = codigo && padres.includes(codigo) ? codigo : tipo === 'medio' ? (hijos('1').find((c) => /dispon/i.test(c.nombre)) || {}).codigo
     : tipo === 'tarjeta' ? (hijos('2').find((c) => /tarjeta/i.test(c.nombre)) || {}).codigo
       : tipo === 'inversion' ? (hijos('1').find((c) => /invers/i.test(c.nombre)) || {}).codigo : '';
@@ -2616,6 +2621,7 @@ async function dialogoCuenta(tipo, codigo) {
   const dlg = $('#dlg-cuenta');
   dlg.returnValue = '';
   dlg.showModal();
+  if (opciones.nombre) $('#cuenta-nombre').value = opciones.nombre;
   setTimeout(() => $('#cuenta-nombre').focus(), 50);
   const ok = await new Promise((res) => dlg.addEventListener('close', () => res(dlg.returnValue === 'ok'), { once: true }));
   if (!ok) return;
@@ -2639,10 +2645,22 @@ async function dialogoCuenta(tipo, codigo) {
     datos.uso = uso || (madre && madre.uso) || '';
   }
   try {
-    await api('cuentaGuardar', datos);
+    const r = await api('cuentaGuardar', datos);
     toast('Cuenta guardada ✓');
     await cargar();
+    return (r && r.codigo) || '';
   } catch (e) { toast(e.message, true); }
+}
+
+/** "＋ Nuevo préstamo…" en el formulario: crea la cuenta del lado que corresponde (debemos o nos deben) y la deja elegida. */
+async function nuevoPrestamoDesdeForm() {
+  const sentido = $('#m-sentido').value;
+  const raiz = sentido === 'dado' || sentido === 'cobro' ? '1' : '2';
+  $('#m-prestamo').value = '';
+  const concepto = $('#m-concepto').value.trim();
+  const codigo = await dialogoCuenta('prestamo', null, { padre: raiz, nombre: concepto.slice(0, 60) });
+  renderForm();
+  if (codigo) { $('#m-prestamo').value = codigo; renderForm(); $('#btn-guardar').focus(); }
 }
 
 /**
@@ -3001,6 +3019,7 @@ function conectarEventos() {
   $('#btn-atajo').addEventListener('click', guardarAtajo);
   $('#m-concepto').addEventListener('change', completarConcepto);
   $('#m-sentido').addEventListener('change', renderForm);
+  $('#m-prestamo').addEventListener('change', () => { if ($('#m-prestamo').value === '__nuevo') nuevoPrestamoDesdeForm(); });
   $('#m-categoria').addEventListener('change', renderForm);
   $('#form-mov').addEventListener('input', actualizarPrevia);
   $('#form-mov').addEventListener('change', (e) => { if (e.target.tagName === 'SELECT') actualizarMonedaForm(); actualizarPrevia(); });

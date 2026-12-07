@@ -101,11 +101,11 @@
           <label class="c-categoria" data-para="gasto ingreso"><span id="lbl-categoria">Categoría</span><select id="m-categoria"></select></label>
           <label class="c-medio"><span id="lbl-medio">Medio de pago</span><select id="m-medio"></select></label>
           <label class="c-destino" data-para="pago_tarjeta transferencia"><span id="lbl-destino">Tarjeta</span><select id="m-destino"></select></label>
-          <label class="c-sentido" data-para="prestamo">Sentido<select id="m-sentido">
-            <option value="dado">Prestamos plata</option>
-            <option value="cobro">Nos devuelven</option>
-            <option value="recibido">Nos prestan</option>
-            <option value="devolucion">Devolvemos</option>
+          <label class="c-sentido" data-para="prestamo">¿Qué pasó?<select id="m-sentido">
+            <option value="recibido">Pedimos un préstamo (entra plata)</option>
+            <option value="devolucion">Pagamos una cuota o devolvimos</option>
+            <option value="dado">Le prestamos plata a alguien</option>
+            <option value="cobro">Nos devolvieron plata</option>
           </select></label>
           <label class="c-prestamo" data-para="prestamo">Préstamo<select id="m-prestamo"></select></label>
           <label class="c-impuestos" data-para="pago_tarjeta">Impuestos del resumen<input id="m-impuestos" inputmode="decimal" placeholder="$ 0,00"></label>
@@ -365,6 +365,7 @@
               <li>En cada dispositivo hay que poner la dirección del script, la clave familiar y tu nombre (Ajustes › Conexión), o abrir el link de invitación. Una vez conectados, la dirección y la clave familiar quedan ocultas: se ven y se cambian entrando con el PIN de administración.</li></ul></details>
             <details><summary>Cargar un movimiento</summary><ul>
               <li>Elegí el tipo: Gasto, Ingreso, Pago de tarjeta, Transferencia o Préstamo.</li>
+              <li>En Préstamo elegís "¿Qué pasó?": pedimos un préstamo (entra plata), pagamos una cuota o devolvimos, le prestamos plata a alguien o nos devolvieron. Si el préstamo todavía no existe, elegí "＋ Nuevo préstamo…" en la lista y se crea ahí mismo.</li>
               <li>En la PC completá la fila de carga: Tab pasa de campo y Enter agrega. En el celular tocá "+".</li>
               <li>Después de agregar, los campos quedan vacíos para cargar el siguiente; se mantienen el tipo y la fecha, así cargás varios del mismo día seguidos.</li>
               <li>Al escribir el concepto, Hogareña completa la categoría y el medio de pago de la última vez.</li>
