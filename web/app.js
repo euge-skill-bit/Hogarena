@@ -2,7 +2,7 @@
 // App web sin compilación: habla con un Apps Script pegado a una planilla de Google Sheets.
 'use strict';
 
-const VERSION = '2.0.1';
+const VERSION = '2.0.2';
 // Versión mínima del script que esta app necesita (la manda `estado`).
 const VERSION_SCRIPT = 6;
 const LS_CONFIG = 'hog.config';
@@ -1395,6 +1395,7 @@ function renderBalance() {
   renderSaldos();
   renderPatrimonio();
   renderPresupuesto();
+  $('#btn-revaluar').hidden = !cuentasEnMoneda().length;
   const cerrado = mesCerrado(app.mes);
   $('#btn-cerrar-mes').textContent = cerrado ? 'Reabrir mes' : 'Cerrar mes';
 }
@@ -1517,7 +1518,8 @@ function saldoMonedaTexto(c) {
   if (!c.moneda) return '';
   const m = (app.estado.monedas || {})[c.codigo];
   const saldo = m ? m.saldo : 0;
-  const cot = cotizacionHoy(c.moneda, 'compra');
+  // Se valúa con la venta (decisión de la familia: oficial del Banco Nación, venta).
+  const cot = cotizacionHoy(c.moneda, 'venta');
   const hoy = cot && saldo ? ` · hoy ≈ ${plata(C.aPesos(saldo, cot.valor))}` : '';
   return `<br><small class="nota">${SIMBOLO[c.moneda]} ${formato.format(saldo)}${hoy}</small>`;
 }
@@ -1554,6 +1556,10 @@ function volverAlBalance() {
 
 async function cerrarOReabrirMes(mes = app.mes) {
   const cerrado = mesCerrado(mes);
+  if (!cerrado && mes === app.mes && cuentasEnMoneda().length && !revaluadoEn(mes)) {
+    const seguir = await pedir({ titulo: 'Falta revaluar', texto: `Hay cuentas en dólares o euros y ${nombreMes(mes)} todavía no se revaluó: la diferencia de cambio del mes no quedaría en el resultado. ¿Cerrar igual?`, boton: 'Cerrar igual' });
+    if (!seguir) return;
+  }
   const pin = await pedirPin(cerrado ? `Reabrir ${nombreMes(mes)}` : `Cerrar ${nombreMes(mes)}`,
     cerrado ? 'Al reabrirlo se puede volver a editar. Queda registrado quién lo reabrió.'
       : 'Un mes cerrado no se puede editar ni borrar. Conviene cerrarlo cuando esté completo y conciliado.');
@@ -1563,6 +1569,70 @@ async function cerrarOReabrirMes(mes = app.mes) {
     toast(cerrado ? 'Mes reabierto' : 'Mes cerrado 🔒');
     await cargar();
   } catch (e) { toast(e.message, true); }
+}
+
+// ───────────────────────── Revaluación (diferencia de cambio) ─────────────────────────
+
+/** Cuentas en moneda extranjera con saldo o con movimientos. */
+function cuentasEnMoneda() {
+  const m = (app.estado && app.estado.monedas) || {};
+  return cuentas().filter((c) => c.moneda && (m[c.codigo] || C.saldoHasta(app.estado.resumen, c.codigo, '9999-12')));
+}
+
+/** ¿Ya hay una revaluación cargada en el mes? (el script la carga como ajuste del sistema) */
+function revaluadoEn(mes) {
+  return (app.estado.asientos || []).some((l) => l.fecha.slice(0, 7) === mes && l.tipo === 'ajuste' && l.origen === 'sistema' && /^Diferencia de cambio/.test(l.concepto));
+}
+
+function abrirRevaluar() {
+  const lista = cuentasEnMoneda();
+  if (!lista.length) return;
+  if (mesCerrado(app.mes)) { toast(`${nombreMes(app.mes)} está cerrado: revaluá en un mes abierto.`, true); return; }
+  const hoy = hoyIso();
+  $('#rev-fecha').value = hoy.slice(0, 7) === app.mes ? hoy : ultimoDia(app.mes);
+  const monedas = [...new Set(lista.map((c) => c.moneda))];
+  // Se valúa con la venta de la cotización elegida (oficial del Banco Nación por defecto).
+  $('#rev-cotiz').innerHTML = monedas.map((m) => {
+    const c = cotizacionHoy(m, 'venta');
+    return `<label>Cotización ${SIMBOLO[m]} 1 =<input inputmode="decimal" data-rev-cotiz="${m}" value="${c ? formato.format(c.valor) : ''}" placeholder="$ 0,00"></label>`;
+  }).join('');
+  if (monedas.some((m) => !cotizacionHoy(m, 'venta'))) actualizarCotizaciones();
+  previaRevaluar();
+  $('#dlg-revaluar').showModal();
+}
+
+/** Vista previa: la cuenta definitiva la hace el script con todos los movimientos hasta la fecha. */
+function previaRevaluar() {
+  const cot = {};
+  $$('[data-rev-cotiz]').forEach((i) => { cot[i.dataset.revCotiz] = leerMonto(i.value); });
+  const mes = ($('#rev-fecha').value || app.mes).slice(0, 7);
+  const lista = cuentasEnMoneda().map((c) => ({
+    codigo: c.codigo, saldoMoneda: ((app.estado.monedas || {})[c.codigo] || {}).saldo || 0, libros: C.saldoHasta(app.estado.resumen, c.codigo, mes),
+  }));
+  const rv = C.lineasRevaluacion(lista, (m) => cot[m] || 0, monedaDe, 'ganancia', 'perdida');
+  $('#lista-revaluar').innerHTML = rv.detalle.map((d) => {
+    const c = cuenta(d.codigo);
+    const signo = C.tipoDe(d.codigo) === 'activo' ? 1 : -1;
+    return `<tr><td>${esc(c.nombre)}</td><td class="num">${SIMBOLO[c.moneda]} ${formato.format(d.saldoMoneda)}</td><td class="num">${plata(d.libros)}</td>
+      <td class="num">${cot[c.moneda] ? plata(d.valor) : '–'}</td><td class="num ${d.diferencia * signo < 0 ? 'negativo' : ''}">${cot[c.moneda] ? plata(d.diferencia) : '–'}</td></tr>`;
+  }).join('');
+  const neto = rv.lineas.reduce((s, l) => s + (l.cuenta === 'ganancia' ? C.centavos(l.haber) : l.cuenta === 'perdida' ? -C.centavos(l.debe) : 0), 0);
+  const faltan = Object.keys(cot).some((m) => !cot[m]);
+  $('#rev-total').textContent = faltan ? 'Falta la cotización.' : !rv.lineas.length ? 'No hay diferencia: los saldos ya están al día.'
+    : neto > 0 ? `Ganancia por diferencia de cambio: ${plata(C.pesos(neto))}` : `Pérdida por diferencia de cambio: ${plata(C.pesos(-neto))}`;
+  $('#rev-ok').disabled = faltan || !rv.lineas.length;
+}
+
+async function confirmarRevaluar(e) {
+  e.preventDefault();
+  const cotizaciones = {};
+  $$('[data-rev-cotiz]').forEach((i) => { cotizaciones[i.dataset.revCotiz] = leerMonto(i.value); });
+  try {
+    const j = await api('revaluar', { fecha: $('#rev-fecha').value, cotizaciones });
+    $('#dlg-revaluar').close();
+    toast(j.sinCambios ? 'No había diferencia de cambio para cargar' : `Ajuste cargado: ${j.neto >= 0 ? 'ganancia' : 'pérdida'} de ${plata(Math.abs(j.neto))} ✓`);
+    await cargar();
+  } catch (err) { toast(err.message, true); }
 }
 
 // ───────────────────────── Arqueo ─────────────────────────
@@ -1903,6 +1973,9 @@ function renderAvisos() {
     C.presupuestoVsReal(cuentas(), r, C.presupuestoDelMes(app.estado.presupuesto, mes), mes, '5').filas
       .filter((f) => f.presupuesto && f.diferencia < 0)
       .forEach((f) => avisos.push(['▲', `${f.nombre} se pasó del presupuesto de ${nombreMes(mes)} en ${plata(-f.diferencia)}.`]));
+  }
+  if (cuentasEnMoneda().length && !mesCerrado(mes) && !revaluadoEn(mes)) {
+    avisos.push(['💱', `Antes de cerrar ${nombreMes(mes)}, revaluá las cuentas en dólares y euros (Balance › Revaluar US$ y €).`]);
   }
   const sinConc = (app.estado.asientos || []).filter((l) => l.conciliado !== 'si' && (cuenta(l.cuenta) || {}).uso && ['medio', 'tarjeta'].includes(cuenta(l.cuenta).uso)).length;
   if (sinConc) avisos.push(['☑', `${sinConc} movimientos de bancos y tarjetas sin conciliar en ${nombreMes(mes)}. Revisalos en Movimientos › Mayor.`]);
@@ -2669,6 +2742,9 @@ function conectarEventos() {
   });
   $('#btn-cerrar-mes').addEventListener('click', () => cerrarOReabrirMes());
   $('#btn-arqueo').addEventListener('click', abrirArqueo);
+  $('#btn-revaluar').addEventListener('click', abrirRevaluar);
+  $('#form-revaluar').addEventListener('submit', confirmarRevaluar);
+  $('#form-revaluar').addEventListener('input', previaRevaluar);
   $('#btn-presupuesto').addEventListener('click', abrirPresupuesto);
   $('#form-resumenes').addEventListener('submit', guardarFechasResumenes);
   document.addEventListener('click', (e) => {

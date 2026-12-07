@@ -196,6 +196,7 @@
             <p class="nota">El arqueo compara lo que dice cada cuenta de verdad con lo que calcula Hogareña.</p>
             <div class="botones">
               <button id="btn-arqueo" class="secundario">Hacer arqueo</button>
+              <button id="btn-revaluar" class="secundario" hidden>Revaluar US$ y €</button>
               <button id="btn-cerrar-mes" class="oscuro">Cerrar mes</button>
             </div>
           </section>
@@ -337,7 +338,8 @@
               <li>Para tener plata en dólares o euros, creá la cuenta (por ejemplo "Caja US$") y elegí la moneda en Ajustes (＋ Medio de pago › Moneda). La moneda se elige al crearla; si ya tiene movimientos no se puede cambiar.</li>
               <li>Al cargar un movimiento con esa cuenta aparecen "Monto en US$" y "Cotización": el monto en pesos se calcula solo. La cotización se completa con la del día (la que elegiste en Ajustes › Cotización: oficial del Banco Nación por defecto, MEP, blue o a mano) y se puede corregir con la que te dieron de verdad.</li>
               <li>Para comprar dólares usá Transferencia: de la cuenta en pesos a la cuenta en dólares. Para gastar dólares, un Gasto con esa cuenta como medio.</li>
-              <li>La contabilidad se lleva en pesos. En Balance › Saldos de cuentas, las cuentas en otra moneda muestran cuántos dólares o euros tienen y cuánto valen hoy.</li></ul></details>
+              <li>La contabilidad se lleva en pesos. En Balance › Saldos de cuentas, las cuentas en otra moneda muestran cuántos dólares o euros tienen y cuánto valen hoy.</li>
+              <li>Antes de cerrar cada mes, tocá Balance › "Revaluar US$ y €": con la cotización del día (oficial del Banco Nación, o la que elegiste) lleva cada cuenta a lo que vale en pesos y carga la diferencia como ganancia o pérdida del mes en "Diferencias de cambio". Si te olvidás, Avisos y "Cerrar mes" te lo recuerdan. Si te equivocaste, borrá ese ajuste y volvé a revaluar.</li></ul></details>
             <details><summary>Dictar por voz</summary><ul>
               <li>Tocá Dictar o el micrófono y decí, por ejemplo: "panadería 2.100 pesos con Mercado Pago ayer".</li>
               <li>Hogareña resalta lo que entendió: monto, categoría, medio de pago y fecha. Revisalo, corregí lo que haga falta y confirmá.</li>
@@ -441,6 +443,17 @@
       <p class="nota">Cargá el cierre y el vencimiento de cada resumen como figuran en el resumen de la tarjeta. Los meses que dejes vacíos usan el día fijo de la tarjeta (se marcan "estimado"). Las compras se asignan a cada resumen según la fecha de cierre real.</p>
       <div class="tabla-caja"><table class="tabla tabla-resumenes"><thead><tr><th>Resumen</th><th>Cierre</th><th>Vencimiento</th></tr></thead><tbody id="lista-resumenes"></tbody></table></div>
       <div class="botones fin"><button type="button" data-cerrar class="secundario">Cancelar</button><button type="submit" class="primario" value="ok">Guardar fechas</button></div>
+    </form>
+  </dialog>
+
+  <dialog id="dlg-revaluar" class="dialogo ancho">
+    <form method="dialog" class="dlg-cuerpo" id="form-revaluar">
+      <div class="dlg-cabeza"><h2>Revaluar dólares y euros</h2><button type="button" class="icono" data-cerrar aria-label="Cerrar">×</button></div>
+      <p class="nota">Lleva cada cuenta en moneda extranjera a lo que vale en pesos con la cotización de la fecha. La diferencia se carga como un ajuste contra "Diferencias de cambio": si subió el dólar es ganancia del mes; si bajó, pérdida. No toca movimientos anteriores.</p>
+      <div class="dos"><label>Fecha<input id="rev-fecha" type="date" required></label><div id="rev-cotiz" class="rev-cotiz"></div></div>
+      <div class="tabla-caja"><table class="tabla"><thead><tr><th>Cuenta</th><th class="num">Saldo</th><th class="num">En libros</th><th class="num">Vale hoy</th><th class="num">Diferencia</th></tr></thead><tbody id="lista-revaluar"></tbody></table></div>
+      <p id="rev-total" class="rev-total"></p>
+      <div class="botones fin"><button type="button" data-cerrar class="secundario">Cancelar</button><button type="submit" class="primario" value="ok" id="rev-ok">Cargar ajuste</button></div>
     </form>
   </dialog>
 
