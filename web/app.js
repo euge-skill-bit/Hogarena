@@ -2,7 +2,7 @@
 // App web sin compilación: habla con un Apps Script pegado a una planilla de Google Sheets.
 'use strict';
 
-const VERSION = '0.1.7';
+const VERSION = '0.1.8';
 // Versión mínima del script que esta app necesita (la manda `estado`).
 const VERSION_SCRIPT = 2;
 const LS_CONFIG = 'hog.config';
@@ -1495,7 +1495,7 @@ const BASE = ['1', '2', '3', '4', '5', '3.1', '4.9', '5.9'];
 
 function filaClas(c, clase, extra = '') {
   const on = activaSola(c);
-  return `<div class="clas-fila ${clase}${on ? '' : ' inactiva'}"><span class="nom">${esc(c.nombre)}${extra}</span>
+  return `<div class="clas-fila ${clase}${on ? '' : ' inactiva'}"><span class="cod">${c.codigo}</span><span class="nom">${esc(c.nombre)}${extra}</span>
     ${clase === 'rubro' && on ? `<button class="icono" data-sub-cuenta="${c.codigo}" title="Agregar categoría" aria-label="Agregar categoría en ${esc(c.nombre)}">＋</button>` : ''}
     ${modoOrden() === 'manual' ? `<button class="icono" data-mover="${c.codigo}" data-dir="-1" title="Subir" aria-label="Subir ${esc(c.nombre)}">↑</button><button class="icono" data-mover="${c.codigo}" data-dir="1" title="Bajar" aria-label="Bajar ${esc(c.nombre)}">↓</button>` : ''}
     <button class="icono" data-editar-cuenta="${c.codigo}" title="Modificar" aria-label="Modificar ${esc(c.nombre)}">✎</button>

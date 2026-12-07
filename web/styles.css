@@ -257,6 +257,7 @@ details.tarjeta[open] > summary { margin-bottom: 10px; }
 .clas h3 { margin: 0 0 4px; font-size: 14px; }
 .clas-fila { display: flex; align-items: center; gap: 4px; min-height: 40px; border-bottom: 1px solid #F1F3F5; }
 .clas-fila .nom { flex: 1; }
+.clas-fila .cod { color: var(--suave); font-variant-numeric: tabular-nums; min-width: 44px; font-size: 13px; }
 .clas-fila.rubro .nom { font-weight: 600; }
 .clas-fila.cat { padding-left: 16px; }
 .clas-fila.inactiva .nom { color: var(--suave); text-decoration: line-through; }
