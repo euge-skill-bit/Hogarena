@@ -410,6 +410,8 @@ function estado(mes) {
   // Conceptos: lo último que se usó con cada concepto, para sugerir al cargar.
   const conceptos = {};
   const porId = {};
+  // Usos: en cuántos asientos distintos aparece cada cuenta (para el chip de Ajustes).
+  const usosIds = {};
   filas.forEach((f) => {
     const m = f.fecha.slice(0, 7);
     const r = (resumen[f.cuenta] = resumen[f.cuenta] || {});
@@ -417,7 +419,10 @@ function estado(mes) {
     x[0] = redondear(x[0] + num(f.debe));
     x[1] = redondear(x[1] + num(f.haber));
     (porId[f.id] = porId[f.id] || []).push(f);
+    (usosIds[f.cuenta] = usosIds[f.cuenta] || {})[f.id] = 1;
   });
+  const usos = {};
+  Object.keys(usosIds).forEach((k) => { usos[k] = Object.keys(usosIds[k]).length; });
   Object.keys(porId).forEach((id) => {
     const ls = porId[id];
     const a = ls[0];
@@ -440,6 +445,7 @@ function estado(mes) {
     cuentas,
     asientos,
     resumen,
+    usos,
     conceptos: Object.keys(conceptos).map((k) => conceptos[k])
       .sort((a, b) => (a.creado < b.creado ? 1 : -1)).slice(0, 400),
     cierres: leer('cierres').filter((c) => c.cerrado === 'si').map((c) => c.mes),
@@ -448,7 +454,7 @@ function estado(mes) {
     ultimaFecha: ultimo,
     hayPin: !!PropertiesService.getScriptProperties().getProperty('ADMIN_PIN'),
     // La app usa este número para saber qué funciones tiene el script publicado.
-    version: 2,
+    version: 3,
   };
 }
 

@@ -242,21 +242,58 @@ details.tarjeta[open] > summary { margin-bottom: 10px; }
 .fila-lista { display: flex; align-items: center; gap: 8px; min-height: 40px; border-bottom: 1px solid #F1F3F5; }
 .fila-lista span { flex: 1; }
 
-.clas-grilla { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 12px; }
-.clas { border: 1px solid var(--borde); border-radius: 10px; padding: 10px 12px; display: flex; flex-direction: column; gap: 2px; }
-.clas h3 { margin: 0 0 4px; font-size: 14px; }
-.clas-fila { display: flex; align-items: center; gap: 4px; min-height: 40px; border-bottom: 1px solid #F1F3F5; }
-.clas-fila .nom { flex: 1; }
-.clas-fila .cod { color: var(--suave); font-variant-numeric: tabular-nums; min-width: 44px; font-size: 13px; }
-.clas-fila.rubro .nom { font-weight: 600; }
-.clas-fila.cat { padding-left: 16px; }
-.clas-fila.inactiva .nom { color: var(--suave); text-decoration: line-through; }
-.clas-fila .icono { width: 36px; height: 36px; font-size: 15px; }
-.clas .agregar-fila { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
+.clasificadores { position: relative; }
+.clas-herramientas { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; margin: 4px 0 12px; }
+.clas-herramientas input[type=search] { flex: 1 1 240px; min-height: 44px; }
+.interruptor { flex-direction: row; align-items: center; gap: 8px; min-height: 44px; font-size: 14px; color: var(--texto, inherit); }
+.interruptor input { width: 20px; height: 20px; }
+.clas-grilla { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 12px; align-items: start; }
+.clas { border: 1px solid var(--borde); border-radius: 10px; padding: 4px 12px 10px; }
+.clas > summary { list-style: none; cursor: pointer; display: flex; align-items: center; min-height: 44px; }
+.clas > summary::-webkit-details-marker { display: none; }
+.clas > summary::before { content: '▸'; color: var(--suave); width: 18px; transition: transform .15s; }
+.clas[open] > summary::before { transform: rotate(90deg); }
+.clas h3 { margin: 0; font-size: 15px; }
 .clas h3 .cod { color: var(--suave); font-variant-numeric: tabular-nums; margin-right: 2px; }
-.clas > .nota { margin: 0 0 4px; }
+.clas h3 .contador { color: var(--suave); font-weight: 400; font-size: 13px; }
+.clas > .nota { margin: 0 0 6px; }
+.clas .agregar-fila { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 8px; }
+.clas-fila { display: flex; align-items: center; gap: 6px; min-height: 44px; border-bottom: 1px solid #F1F3F5; padding-left: calc(var(--nivel, 0) * 20px); }
+.clas-fila .cod { color: var(--suave); font-variant-numeric: tabular-nums; min-width: 46px; font-size: 13px; }
+.clas-fila .nom { flex: 1; min-width: 0; text-align: left; background: none; border: 0; padding: 6px 0; font: inherit; color: inherit; cursor: pointer; }
+.clas-fila span.nom { cursor: default; }
+.clas-fila button.nom:hover { text-decoration: underline; }
+.clas-fila.grupo { background: #F4F6F8; border-radius: 8px; border-bottom-color: transparent; margin-top: 4px; padding-right: 4px; }
 .clas-fila.grupo .nom { font-weight: 600; }
-.clas-fila.fija { min-height: 36px; }
+.clas-fila.grupo .cod { padding-left: 6px; }
+.clas-fila.inactiva .nom { color: var(--suave); }
+.clas-fila.inactiva .nom { text-decoration: line-through; }
+.clas-fila .icono { width: 44px; height: 44px; font-size: 18px; }
+.clas-fila .acciones { display: flex; justify-content: flex-end; min-width: 88px; }
+.clas-grilla.manual .clas-fila .acciones { min-width: 176px; }
+@media (max-width: 760px) {
+  .clas { padding: 4px 8px 8px; }
+  .clas-fila { padding-left: calc(var(--nivel, 0) * 10px); gap: 4px; }
+  .clas-fila .cod { min-width: 36px; font-size: 12.5px; }
+  .clas-fila .nom { overflow-wrap: anywhere; }
+  .clas-fila .acciones, .clas-grilla.manual .clas-fila .acciones { min-width: 0; }
+}
+.chip-uso { font-size: 12px; border-radius: 999px; padding: 2px 8px; background: #EEF0F3; color: var(--suave); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.chip-uso.cero { background: none; border: 1px dashed var(--borde-fuerte); font-style: italic; }
+.chip-uso.top { background: #E3F1EC; color: #0F5E48; font-weight: 600; }
+.chip-uso.grupo { background: none; border: 1px solid var(--borde); }
+.menu-cuenta { position: absolute; z-index: 20; min-width: 250px; background: #fff; border: 1px solid var(--borde); border-radius: 10px; box-shadow: 0 8px 24px rgba(16, 24, 40, .16); padding: 6px; display: flex; flex-direction: column; }
+.menu-cuenta[hidden] { display: none; }
+.menu-cuenta .menu-titulo { font-size: 12.5px; color: var(--suave); padding: 6px 10px; }
+.menu-cuenta button { text-align: left; background: none; border: 0; border-radius: 8px; padding: 8px 10px; min-height: 44px; font: inherit; font-weight: 500; display: flex; flex-direction: column; cursor: pointer; }
+.menu-cuenta button:hover, .menu-cuenta button:focus-visible { background: #F1F3F5; }
+.menu-cuenta button small { font-weight: 400; color: var(--suave); font-size: 12.5px; }
+.menu-cuenta button.peligro { color: #B42318; }
+/* En la PC las acciones aparecen al pasar el mouse (o con el teclado); en el celular siempre se ven. */
+@media (hover: hover) and (pointer: fine) {
+  .clas-fila .acciones { opacity: 0; transition: opacity .12s; }
+  .clas-fila:hover .acciones, .clas-fila:focus-within .acciones, .clas-fila .acciones:has([aria-expanded=true]) { opacity: 1; }
+}
 
 /* ───── Instructivo ───── */
 .ayuda { display: grid; grid-template-columns: 240px 1fr; gap: 14px; align-items: start; }

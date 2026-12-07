@@ -2,9 +2,9 @@
 // App web sin compilación: habla con un Apps Script pegado a una planilla de Google Sheets.
 'use strict';
 
-const VERSION = '0.1.11';
+const VERSION = '0.1.12';
 // Versión mínima del script que esta app necesita (la manda `estado`).
-const VERSION_SCRIPT = 2;
+const VERSION_SCRIPT = 3;
 const LS_CONFIG = 'hog.config';
 const LS_CACHE = 'hog.cache';
 const LS_COLA = 'hog.cola';
@@ -130,8 +130,8 @@ const ordenCodigo = (lista) => lista.slice().sort((a, b) => {
   for (let i = 0; i < Math.max(x.length, y.length); i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) - (y[i] || 0);
   return 0;
 });
-/** Cómo se listan rubros, categorías y cuentas en este dispositivo: 'az' (alfabético, por defecto), 'codigo' o 'manual'. */
-const modoOrden = () => leerLS(LS_ORDEN, 'az');
+/** Cómo se listan rubros, categorías y cuentas en este dispositivo: 'codigo' (por defecto), 'az' o 'manual'. */
+const modoOrden = () => leerLS(LS_ORDEN, 'codigo');
 const ordenar = (lista) => {
   const m = modoOrden();
   return m === 'manual' ? ordenManual(lista) : m === 'codigo' ? ordenCodigo(lista) : ordenAlfabetico(lista);
@@ -1479,57 +1479,157 @@ function renderAjustes() {
 
 const BASE = ['1', '2', '3', '4', '5', '3.1', '4.9', '5.9'];
 
-function filaClas(c, clase, extra = '') {
-  const on = activaSola(c);
-  return `<div class="clas-fila ${clase}${on ? '' : ' inactiva'}"><span class="cod">${c.codigo}</span><span class="nom">${esc(c.nombre)}${extra}</span>
-    ${clase === 'rubro' && on ? `<button class="icono" data-sub-cuenta="${c.codigo}" title="Agregar categoría" aria-label="Agregar categoría en ${esc(c.nombre)}">＋</button>` : ''}
-    ${modoOrden() === 'manual' ? `<button class="icono" data-mover="${c.codigo}" data-dir="-1" title="Subir" aria-label="Subir ${esc(c.nombre)}">↑</button><button class="icono" data-mover="${c.codigo}" data-dir="1" title="Bajar" aria-label="Bajar ${esc(c.nombre)}">↓</button>` : ''}
-    <button class="icono" data-editar-cuenta="${c.codigo}" title="Modificar" aria-label="Modificar ${esc(c.nombre)}">✎</button>
-    <button class="icono" data-baja="${c.codigo}" title="${on ? 'Dar de baja' : 'Volver a activar'}" aria-label="${on ? 'Dar de baja' : 'Activar'} ${esc(c.nombre)}">${on ? '⊘' : '↺'}</button>
-    <button class="icono" data-eliminar="${c.codigo}" title="Eliminar" aria-label="Eliminar ${esc(c.nombre)}">🗑</button></div>`;
-}
+const LS_VER_BAJAS = 'hog.verBajas';
+const LS_CLAS_CERRADAS = 'hog.clasCerradas';
+let buscarCuenta = '';
 
-/** Cuenta fija de la app (3.1 Saldos iniciales, etc.): se muestra con su código pero sin botones. */
-function filaFija(c, sangria) {
-  return `<div class="clas-fila cat fija" style="padding-left:${sangria * 16}px"><span class="cod">${c.codigo}</span><span class="nom">${esc(c.nombre)} <span class="etiqueta">fija</span></span></div>`;
+/** Qué se agrega con el ＋ de un grupo de Activo o Pasivo (medio, tarjeta o préstamo). */
+function tipoParaGrupo(c) {
+  const usos = cuentas().filter((x) => x.padre === c.codigo && x.uso).map((x) => x.uso);
+  if (usos.length) {
+    const cuenta = {};
+    usos.forEach((u) => { cuenta[u] = (cuenta[u] || 0) + 1; });
+    return Object.keys(cuenta).sort((a, b) => cuenta[b] - cuenta[a])[0];
+  }
+  if (/pr[eé]stamo/i.test(c.nombre)) return 'prestamo';
+  return c.codigo.charAt(0) === '2' ? 'tarjeta' : 'medio';
 }
 
 /**
- * Alta, modificación y baja de clasificadores, agrupados por cuenta contable de primer nivel
- * (1 Activo, 2 Pasivo, 3 Patrimonio, 4 Ingresos, 5 Gastos). Dentro de cada caja, el orden elegido arriba.
+ * Cantidad de movimientos por cuenta (de toda la historia), sumando las hijas en los grupos.
+ * Devuelve null si el script publicado es viejo y no manda `usos`.
+ */
+function usosPorCuenta() {
+  const u = app.estado && app.estado.usos;
+  if (!u) return null;
+  const total = {};
+  cuentas().forEach((c) => {
+    const n = Number(u[c.codigo]) || 0;
+    if (!n) return;
+    for (let x = c.codigo; x; x = x.includes('.') ? x.slice(0, x.lastIndexOf('.')) : '') total[x] = (total[x] || 0) + n;
+  });
+  // "Más usadas": el 20 % de las cuentas imputables con más movimientos (al menos una).
+  const hojasUsadas = cuentas().filter((c) => esHoja(c.codigo) && Number(u[c.codigo]) > 0)
+    .map((c) => Number(u[c.codigo])).sort((a, b) => b - a);
+  const corte = hojasUsadas.length ? hojasUsadas[Math.max(0, Math.ceil(hojasUsadas.length * 0.2) - 1)] : Infinity;
+  return { total, corte: Math.max(corte, 2) };
+}
+
+/** Chip con la cantidad de movimientos: "sin uso", "12 mov." o "★ 40 mov." para las más usadas. */
+function chipUsos(c, usos) {
+  if (!usos) return '';
+  const n = usos.total[c.codigo] || 0;
+  const grupo = !esHoja(c.codigo);
+  if (!n) return `<span class="chip-uso cero" title="Nunca se usó en un movimiento">sin uso</span>`;
+  const top = !grupo && n >= usos.corte;
+  const texto = `${top ? '★ ' : ''}${n} mov.`;
+  const titulo = `${n} ${n === 1 ? 'movimiento' : 'movimientos'}${grupo ? ' sumando sus cuentas' : ''}${top ? ' · de las más usadas' : ''}`;
+  return `<span class="chip-uso${top ? ' top' : ''}${grupo ? ' grupo' : ''}" title="${titulo}">${texto}</span>`;
+}
+
+function filaClas(c, nivelFila, opciones) {
+  const { grupo, nuevaTipo, sub, usos } = opciones;
+  const on = activaSola(c);
+  const extra = c.uso === 'tarjeta' ? (c.cierre || c.vencimiento ? ` <span class="nota">cierra ${c.cierre || '?'} · vence ${c.vencimiento || '?'}</span>` : '')
+    : c.uso === 'prestamo' ? ' <span class="etiqueta">préstamo</span>' : '';
+  const agregar = !on ? '' : sub ? `<button class="icono" data-sub-cuenta="${c.codigo}" title="Agregar categoría" aria-label="Agregar categoría en ${esc(c.nombre)}">＋</button>`
+    : nuevaTipo ? `<button class="icono" data-nueva="${nuevaTipo}" data-padre="${c.codigo}" title="Agregar dentro" aria-label="Agregar dentro de ${esc(c.nombre)}">＋</button>` : '';
+  const mover = modoOrden() === 'manual'
+    ? `<button class="icono" data-mover="${c.codigo}" data-dir="-1" title="Subir" aria-label="Subir ${esc(c.nombre)}">↑</button><button class="icono" data-mover="${c.codigo}" data-dir="1" title="Bajar" aria-label="Bajar ${esc(c.nombre)}">↓</button>` : '';
+  return `<div class="clas-fila${grupo ? ' grupo' : ''}${on ? '' : ' inactiva'}" style="--nivel:${nivelFila}">
+    <span class="cod">${c.codigo}</span>
+    <button type="button" class="nom" data-editar-cuenta="${c.codigo}" title="Modificar">${esc(c.nombre)}${on ? '' : ' <span class="etiqueta">de baja</span>'}${extra}</button>
+    ${chipUsos(c, usos)}
+    <span class="acciones">${agregar}${mover}<button class="icono" data-menu-cuenta="${c.codigo}" title="Más opciones" aria-label="Opciones de ${esc(c.nombre)}" aria-haspopup="menu">⋯</button></span></div>`;
+}
+
+/** Cuenta fija de la app (3.1 Saldos iniciales, etc.): se muestra con su código pero sin botones. */
+function filaFija(c, nivelFila, usos) {
+  return `<div class="clas-fila fija" style="--nivel:${nivelFila}"><span class="cod">${c.codigo}</span><span class="nom">${esc(c.nombre)} <span class="etiqueta">fija</span></span>${chipUsos(c, usos)}</div>`;
+}
+
+/**
+ * Plan de cuentas en Ajustes: una caja plegable por cuenta de primer nivel (1 Activo … 5 Gastos),
+ * cada fila con su código, un chip con la cantidad de movimientos y el menú ⋯.
  */
 function renderClasificadores() {
   $$('#orden-cuentas button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.orden === modoOrden())));
-  const extra = (c) => c.uso === 'tarjeta' ? (c.cierre || c.vencimiento ? ` <span class="nota">cierra ${c.cierre || '?'} · vence ${c.vencimiento || '?'}</span>` : '')
-    : c.uso === 'prestamo' ? ' <span class="etiqueta">préstamo</span>' : '';
-  // Recorre el árbol bajo `raiz`. Las diferencias de arqueo (4.9 y 5.9) no se muestran: las maneja la app.
-  const arbol = (raiz, soloLectura) => {
+  const verBajas = leerLS(LS_VER_BAJAS, false);
+  $('#ver-bajas').checked = verBajas;
+  const cerradas = leerLS(LS_CLAS_CERRADAS, ['3']);
+  const usos = usosPorCuenta();
+  const filtro = sinAcentos(buscarCuenta.trim());
+  const coincide = (c) => !filtro || sinAcentos(c.codigo + ' ' + c.nombre).includes(filtro);
+  // ¿Se muestra? Las de baja solo con el interruptor; con búsqueda, si coincide ella o alguna hija.
+  // `todas`: la madre coincide con la búsqueda, así que se muestran todas sus hijas.
+  const visible = (c, todas) => {
+    if (c.codigo === '4.9' || c.codigo === '5.9') return false;
+    if (!verBajas && !activaSola(c)) return false;
+    if (todas || coincide(c)) return true;
+    return cuentas().some((h) => h.padre === c.codigo && visible(h));
+  };
+  const caja = (raiz, ayuda, botones, soloLectura) => {
     const filas = [];
-    const recorrer = (cod) => hijos(cod).forEach((c) => {
-      if (c.codigo === '4.9' || c.codigo === '5.9') return;
-      const n = nivel(c.codigo);
-      if (soloLectura || BASE.includes(c.codigo)) filas.push(filaFija(c, n - 2));
-      else if (n === 2) filas.push(filaClas(c, c.uso ? 'hoja' : (raiz === '4' || raiz === '5') ? 'rubro' : 'grupo', extra(c)));
-      else filas.push(filaClas(c, 'cat', extra(c)).replace('<div class="clas-fila cat', `<div style="padding-left:${(n - 2) * 16}px" class="clas-fila cat`));
-      recorrer(c.codigo);
+    let cantidad = 0;
+    const recorrer = (cod, todas) => hijos(cod).forEach((c) => {
+      if (!visible(c, todas)) return;
+      const n = nivel(c.codigo) - 2;
+      const tieneHijas = !esHoja(c.codigo);
+      cantidad++;
+      if (soloLectura || BASE.includes(c.codigo)) filas.push(filaFija(c, n, usos));
+      else if (raiz === '4' || raiz === '5') filas.push(filaClas(c, n, { grupo: n === 0, sub: n === 0, usos }));
+      else filas.push(filaClas(c, n, { grupo: !c.uso && (tieneHijas || n === 0), nuevaTipo: !c.uso ? tipoParaGrupo(c) : '', usos }));
+      // Si la cuenta coincide con la búsqueda, se muestran todas sus hijas.
+      recorrer(c.codigo, todas || (filtro && coincide(c)));
     });
-    recorrer(raiz);
-    return filas.join('');
+    recorrer(raiz, false);
+    if (filtro && !filas.length) return '';
+    const abierta = filtro ? true : !cerradas.includes(raiz);
+    const titulo = `<span class="cod">${raiz}</span> ${esc(nombreCuenta(raiz))} <span class="contador">· ${cantidad} ${cantidad === 1 ? 'cuenta' : 'cuentas'}</span>`;
+    return `<details class="clas" data-raiz="${raiz}"${abierta ? ' open' : ''}><summary><h3>${titulo}</h3></summary>
+      <p class="nota">${ayuda}</p>${botones ? `<div class="agregar-fila">${botones}</div>` : ''}
+      ${filas.join('') || '<p class="nota">Todavía no hay ninguna.</p>'}</details>`;
   };
   const boton = (tipo, texto) => `<button class="secundario agregar" data-nueva="${tipo}">${texto}</button>`;
-  const caja = (raiz, ayuda, vacio, botones, soloLectura) => {
-    const cuerpo = arbol(raiz, soloLectura);
-    return `<div class="clas"><h3><span class="cod">${raiz}</span> ${esc(nombreCuenta(raiz))}</h3><p class="nota">${ayuda}</p>
-      ${cuerpo || `<p class="nota">${vacio}</p>`}${botones ? `<div class="agregar-fila">${botones}</div>` : ''}</div>`;
-  };
-  $('#clasificadores').innerHTML =
-    caja('1', 'Lo que tienen: medios de pago (efectivo, bancos, billeteras) y préstamos que les deben.', 'Todavía no hay medios de pago.',
-      boton('medio', '+ Medio de pago') + boton('prestamo', '+ Préstamo'))
-    + caja('2', 'Lo que deben: tarjetas de crédito y préstamos recibidos.', 'Todavía no hay tarjetas.',
-      boton('tarjeta', '+ Tarjeta') + boton('prestamo', '+ Préstamo'))
-    + caja('3', 'Lo arma la app: no se modifica.', '', '', true)
-    + caja('4', 'Rubros y categorías de ingreso.', 'Todavía no hay rubros.', boton('rubro-ingreso', '+ Rubro de ingreso'))
-    + caja('5', 'Rubros y categorías de gasto.', 'Todavía no hay rubros.', boton('rubro-gasto', '+ Rubro de gasto'));
+  const html = caja('1', 'Lo que tienen: medios de pago (efectivo, bancos, billeteras) y préstamos que les deben.', boton('medio', '＋ Medio de pago') + boton('prestamo', '＋ Préstamo'))
+    + caja('2', 'Lo que deben: tarjetas de crédito y préstamos recibidos.', boton('tarjeta', '＋ Tarjeta') + boton('prestamo', '＋ Préstamo'))
+    + caja('3', 'Lo arma la app: no se modifica.', '', true)
+    + caja('4', 'Rubros y categorías de ingreso.', boton('rubro-ingreso', '＋ Rubro de ingreso'))
+    + caja('5', 'Rubros y categorías de gasto.', boton('rubro-gasto', '＋ Rubro de gasto'));
+  $('#clasificadores').classList.toggle('manual', modoOrden() === 'manual');
+  $('#clasificadores').innerHTML = html || `<p class="nota">No hay cuentas que coincidan con "${esc(buscarCuenta)}".</p>`;
+  $('#aviso-usos').hidden = !!usos;
+}
+
+/** Menú ⋯ de una cuenta: Modificar, Dar de baja o Volver a activar, Eliminar. */
+function abrirMenuCuenta(boton) {
+  const c = cuenta(boton.dataset.menuCuenta);
+  const menu = $('#menu-cuenta');
+  if (!c) return;
+  if (!menu.hidden && menu.dataset.cuenta === c.codigo) { cerrarMenuCuenta(); return; }
+  const on = activaSola(c);
+  menu.dataset.cuenta = c.codigo;
+  menu.innerHTML = `<div class="menu-titulo">${esc(c.codigo)} ${esc(c.nombre)}</div>
+    <button type="button" role="menuitem" data-editar-cuenta="${c.codigo}">✎ Modificar<small>Cambiar el nombre${c.uso === 'tarjeta' ? ', el cierre o el vencimiento' : ''}</small></button>
+    <button type="button" role="menuitem" data-baja="${c.codigo}">${on ? '⊘ Dar de baja<small>Se oculta al cargar; no se pierde nada</small>' : '↺ Volver a activar<small>Vuelve a aparecer al cargar</small>'}</button>
+    <button type="button" role="menuitem" class="peligro" data-eliminar="${c.codigo}">🗑 Eliminar<small>Si tiene movimientos, elegís a qué cuenta pasarlos</small></button>`;
+  const caja = $('#aj-cuentas').getBoundingClientRect();
+  const b = boton.getBoundingClientRect();
+  menu.hidden = false;
+  const ancho = menu.offsetWidth;
+  menu.style.top = (b.bottom - caja.top + 4) + 'px';
+  menu.style.left = Math.max(8, Math.min(b.right - caja.left - ancho, caja.width - ancho - 8)) + 'px';
+  boton.setAttribute('aria-expanded', 'true');
+  menu.querySelector('button').focus();
+}
+
+function cerrarMenuCuenta() {
+  const menu = $('#menu-cuenta');
+  if (menu.hidden) return;
+  menu.hidden = true;
+  const b = $(`[data-menu-cuenta="${menu.dataset.cuenta}"]`);
+  if (b) b.setAttribute('aria-expanded', 'false');
+  menu.dataset.cuenta = '';
 }
 
 /** Sube o baja una cuenta entre sus hermanas y guarda el orden nuevo de las que cambiaron. */
@@ -1640,7 +1740,7 @@ async function dialogoCuenta(tipo, codigo) {
   if (tipo === 'medio') padres = ['1'].concat(hijos('1').filter((c) => !c.uso).map((c) => c.codigo));
   if (tipo === 'tarjeta') padres = ['2'].concat(hijos('2').filter((c) => !c.uso).map((c) => c.codigo));
   if (tipo === 'prestamo') padres = ['1', '2'].concat(hijos('1').concat(hijos('2')).filter((c) => !c.uso).map((c) => c.codigo));
-  const sugerido = tipo === 'medio' ? (hijos('1').find((c) => /dispon/i.test(c.nombre)) || {}).codigo
+  const sugerido = codigo && padres.includes(codigo) ? codigo : tipo === 'medio' ? (hijos('1').find((c) => /dispon/i.test(c.nombre)) || {}).codigo
     : tipo === 'tarjeta' ? (hijos('2').find((c) => /tarjeta/i.test(c.nombre)) || {}).codigo : '';
   const etiquetaPadre = (p) => p === '1' ? 'Activo (nos deben / tenemos)' : p === '2' ? 'Pasivo (debemos)' : nombreCuenta(p);
   $('#cuenta-campo-padre').hidden = !padres.length;
@@ -2052,11 +2152,31 @@ function conectarEventos() {
     const nb = e.target.closest('[data-baja]');
     if (nb) bajaCuenta(nb.dataset.baja);
     const nv = e.target.closest('[data-nueva]');
-    if (nv) dialogoCuenta(nv.dataset.nueva);
+    if (nv) dialogoCuenta(nv.dataset.nueva, nv.dataset.padre);
+    const mc = e.target.closest('[data-menu-cuenta]');
+    if (mc) { abrirMenuCuenta(mc); return; }
+    if (e.target.closest('#menu-cuenta button')) cerrarMenuCuenta();
     const s = e.target.closest('[data-sub-cuenta]');
     if (s) dialogoCuenta('sub', s.dataset.subCuenta);
     const ed = e.target.closest('[data-editar-cuenta]');
     if (ed) dialogoCuenta('editar', ed.dataset.editarCuenta);
+  });
+  $('#buscar-cuenta').addEventListener('input', (e) => { buscarCuenta = e.target.value; renderClasificadores(); });
+  $('#ver-bajas').addEventListener('change', (e) => { guardarLS(LS_VER_BAJAS, e.target.checked); renderClasificadores(); });
+  // Plegar o desplegar una caja del plan de cuentas se recuerda en el dispositivo (sin búsqueda activa).
+  $('#clasificadores').addEventListener('toggle', (e) => {
+    const d = e.target.closest('details[data-raiz]');
+    if (!d || buscarCuenta.trim()) return;
+    const cerradas = leerLS(LS_CLAS_CERRADAS, ['3']).filter((r) => r !== d.dataset.raiz);
+    if (!d.open) cerradas.push(d.dataset.raiz);
+    guardarLS(LS_CLAS_CERRADAS, cerradas);
+  }, true);
+  document.addEventListener('click', (e) => { if (!e.target.closest('#menu-cuenta, [data-menu-cuenta]')) cerrarMenuCuenta(); });
+  document.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape' || $('#menu-cuenta').hidden) return;
+    const b = $(`[data-menu-cuenta="${$('#menu-cuenta').dataset.cuenta}"]`);
+    cerrarMenuCuenta();
+    if (b) b.focus();
   });
   $('#lista-atajos').addEventListener('click', async (e) => {
     const b = e.target.closest('[data-borrar-atajo]');
