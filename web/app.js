@@ -2,7 +2,7 @@
 // App web sin compilación: habla con un Apps Script pegado a una planilla de Google Sheets.
 'use strict';
 
-const VERSION = '2.2.1';
+const VERSION = '2.2.2';
 // Versión mínima del script que esta app necesita (la manda `estado`).
 const VERSION_SCRIPT = 8;
 const LS_CONFIG = 'hog.config';
@@ -643,7 +643,7 @@ function renderMovimientos() {
   const vb = $('#volver-balance');
   vb.hidden = !app.desdeBalance;
   if (app.desdeBalance) $('#volver-balance-txt').textContent = `Mostrando ${chipsTexto().join(' · ')} de ${nombreMes(app.mes)}`;
-  if (app.sub === 'planilla') renderPlanilla(lista);
+  if (app.sub === 'planilla') { renderPlanilla(lista); renderCuotasMes(); }
   if (app.sub === 'diario') renderDiario(lista);
   if (app.sub === 'mayor') renderMayor();
   $('#fab-voz').hidden = !Voz.disponible();
@@ -2063,6 +2063,32 @@ async function valuarInversion(codigo) {
     toast(`Valor actualizado: ${dif > 0 ? 'ganancia' : 'pérdida'} de ${plata(Math.abs(dif))} ✓`);
     await cargar();
   } catch (err) { toast(err.message, true); }
+}
+
+/**
+ * Movimientos › Cuotas de este mes: las cuotas de compras de meses anteriores que entran en los resúmenes que
+ * cierran en el mes que se mira (solo informativo: el gasto ya se contó completo el mes de la compra).
+ */
+function renderCuotasMes() {
+  const sec = $('#cuotas-mes');
+  if (!app.estado || !app.estado.tarjetas) { sec.hidden = true; return; }
+  const inicio = app.mes + '-01';
+  let total = 0;
+  const bloques = tarjetas().map((c) => {
+    const r = resumenesDe(c).resumenes.find((x) => x.mes === app.mes);
+    const items = r ? r.items.filter((i) => i.cuota && i.fecha < inicio) : [];
+    if (!items.length) return '';
+    const suma = items.reduce((s, i) => s + C.centavos(i.monto), 0);
+    total += suma;
+    return `<div class="tarj-bloque"><div class="tarj-cabeza"><b>${esc(c.nombre)}</b><span class="num">${plata(C.pesos(suma))}</span></div>
+      <ul class="lista-simple">${items.map((i) => `<li><span>${fechaCorta(i.fecha)} · ${esc(i.concepto || '')} <span class="etiqueta">cuota ${i.cuota}</span></span><span class="num">${plata(i.monto)}</span></li>`).join('')}</ul>
+      ${r ? `<p class="nota">Resumen ${nombreMes(r.mes, true)}: ${textoFechasResumen(r)}</p>` : ''}</div>`;
+  }).join('');
+  sec.hidden = !bloques;
+  if (!bloques) return;
+  $('#cuotas-mes-total').textContent = `· ${plata(C.pesos(total))}`;
+  $('#cuotas-mes-nota').textContent = `Cuotas de compras anteriores que entran en los resúmenes de ${nombreMes(app.mes)}. Son informativas: cada compra ya se contó completa el mes en que se hizo.`;
+  $('#cuotas-mes-lista').innerHTML = bloques;
 }
 
 // ───────────────────────── Tarjetas a pagar ─────────────────────────

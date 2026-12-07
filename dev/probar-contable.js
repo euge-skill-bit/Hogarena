@@ -393,6 +393,17 @@ prueba('tarjeta: la devolución se descuenta del resumen de su fecha', () => {
   assert.strictEqual(r.deuda, 75000 - 25000 - 1000);
 });
 
+prueba('cuotas: compra de octubre en 6 cuotas, la 3 cae en el resumen de diciembre', () => {
+  const r = C.resumenesTarjeta({ cierre: 20, vencimiento: 10, hoy: '2026-12-07', desde: '2026-07-01', saldoAnterior: 0, lineas: [
+    { fecha: '2026-10-10', concepto: 'Remedios Mica', haber: 41370.55, cuotas: '3/6', tipo: 'gasto' },
+  ] });
+  const dic = r.resumenes.find((x) => x.mes === '2026-12');
+  assert.deepStrictEqual(dic.items.map((i) => [i.cuota, i.monto]), [['3/6', 6895.09]]);
+  assert.strictEqual(r.resumenes[0].mes, '2026-10');
+  assert.strictEqual(r.resumenes[0].items[0].monto, 6895.1); // el resto de centavos va en la primera
+  assert.strictEqual(r.deuda, 41370.55);
+});
+
 prueba('ticket: QR fiscal de ARCA', () => {
   const T = require('../web/ticket.js');
   const qr = (o, base = 'https://www.afip.gob.ar/fe/qr/?p=') => base + Buffer.from(JSON.stringify(o)).toString('base64');
