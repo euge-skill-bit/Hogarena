@@ -2,7 +2,7 @@
 // App web sin compilación: habla con un Apps Script pegado a una planilla de Google Sheets.
 'use strict';
 
-const VERSION = '2.3.0';
+const VERSION = '2.3.1';
 // Versión mínima del script que esta app necesita (la manda `estado`).
 const VERSION_SCRIPT = 10;
 const LS_CONFIG = 'hog.config';
@@ -2263,6 +2263,32 @@ function renderPrestamos() {
 }
 
 /** Abre Movimientos con la cuota del préstamo completa: capital, intereses y "k/N". La fecha y la cuenta se pueden cambiar. */
+/**
+ * Registrar el pago de un resumen de tarjeta: abre "Pago de tarjeta" con la tarjeta, lo que falta pagar del resumen
+ * y la fecha de vencimiento (editable, por si se pagó otro día). La cuenta que paga la elige la persona.
+ */
+function pagarResumen(codigo, mes) {
+  const c = cuenta(codigo);
+  const x = c && resumenesDe(c).resumenes.find((r) => r.mes === mes);
+  if (!x) return;
+  if (app.editando) cancelarEdicion();
+  app.tipo = 'pago_tarjeta';
+  renderForm();
+  $('#m-fecha').value = x.vence || hoyIso();
+  $('#m-destino').value = codigo;
+  $('#m-concepto').value = `Pago resumen ${nombreMes(mes, true)} ${c.nombre}`.slice(0, 100);
+  $('#m-monto').value = formato.format(x.pendiente);
+  $('#m-impuestos').value = '';
+  const ult = (leerLS(LS_ULTIMOS, {}).pago_tarjeta || {}).medio;
+  if (ult && [...$('#m-medio').options].some((o) => o.value === ult)) $('#m-medio').value = ult;
+  renderForm();
+  actualizarPrevia();
+  irA('movimientos');
+  abrirFormCelular();
+  toast('Revisá la fecha de pago (dice la del vencimiento), la cuenta de la que sale y el monto, y tocá Agregar.');
+  $('#m-fecha').focus();
+}
+
 function pagarCuota(codigo) {
   const p = datosPrestamo(codigo);
   const q = p.proxima;
@@ -2385,6 +2411,7 @@ function renderTarjetasAPagar() {
         <span class="num r-monto">${plata(x.pendiente)}</span></summary>
       <ul class="lista-simple">${x.items.map((i) => `<li><span>${fechaCorta(i.fecha)} · ${esc(i.concepto || '')}${i.cuota ? ` <span class="etiqueta">cuota ${i.cuota}</span>` : ''}</span><span class="num">${plata(i.monto)}</span></li>`).join('')}
       ${x.pagado ? `<li><span>Ya pagado de este resumen</span><span class="num">−${plata(x.pagado).replace('$ ', '$ ')}</span></li>` : ''}</ul>
+      ${x.estado !== 'futuro' ? `<div class="botones"><button type="button" class="secundario" data-pagar-resumen="${c.codigo}" data-mes="${x.mes}">💳 Registrar pago</button></div>` : ''}
     </details>`).join('');
     return `<div class="tarj-bloque"><div class="tarj-cabeza"><b>${esc(c.nombre)}</b><span class="num">Debe ${plata(deuda)}</span></div>
       <button type="button" class="enlace" data-fechas-tarj="${c.codigo}">📅 Cargar fechas de los resúmenes</button>
@@ -3259,6 +3286,7 @@ function conectarEventos() {
   $('#btn-cerrar-mes').addEventListener('click', () => cerrarOReabrirMes());
   $('#btn-arqueo').addEventListener('click', abrirArqueo);
   $('#btn-revaluar').addEventListener('click', abrirRevaluar);
+  $('#ind-tarjetas').addEventListener('click', (e) => { const b = e.target.closest('[data-pagar-resumen]'); if (b) pagarResumen(b.dataset.pagarResumen, b.dataset.mes); });
   $('#ind-inversiones').addEventListener('click', (e) => { const b = e.target.closest('[data-valuar]'); if (b) valuarInversion(b.dataset.valuar); });
   $('#form-revaluar').addEventListener('submit', confirmarRevaluar);
   $('#form-revaluar').addEventListener('input', previaRevaluar);
