@@ -2,7 +2,7 @@
 // App web sin compilación: habla con un Apps Script pegado a una planilla de Google Sheets.
 'use strict';
 
-const VERSION = '0.1.4';
+const VERSION = '0.1.5';
 // Versión mínima del script que esta app necesita (la manda `estado`).
 const VERSION_SCRIPT = 2;
 const LS_CONFIG = 'hog.config';
@@ -407,7 +407,7 @@ function toast(msg, error = false, accion = null) {
 }
 
 /** Diálogo para confirmar, pedir el PIN o un texto. Devuelve el valor, true, o null si cancela. */
-function pedir({ titulo, texto, campo = '', etiqueta = 'PIN de administración', valor = '', boton = 'Confirmar', opciones = '' }) {
+function pedir({ titulo, texto, campo = '', etiqueta = 'PIN de administración', valor = '', boton = 'Confirmar', opciones = '', destructivo = false }) {
   const dlg = $('#dlg-pin');
   $('#dlg-pin-titulo').textContent = titulo;
   $('#dlg-pin-texto').textContent = texto || '';
@@ -425,7 +425,13 @@ function pedir({ titulo, texto, campo = '', etiqueta = 'PIN de administración',
   $('#dlg-pin-ok').textContent = boton;
   dlg.returnValue = '';
   dlg.showModal();
-  if (campo && campo !== 'select') setTimeout(() => { inp.focus(); inp.select(); }, 50);
+  // Enter confirma. En lo que borra o da de baja, sin campo para completar, el foco arranca en Cancelar
+  // para que un Enter apurado no borre nada.
+  setTimeout(() => {
+    if (campo === 'select') $('#dlg-pin-sel').focus();
+    else if (campo) { inp.focus(); inp.select(); }
+    else (destructivo ? $('#dlg-pin-cancelar') : $('#dlg-pin-ok')).focus();
+  }, 50);
   return new Promise((ok) => {
     dlg.addEventListener('close', () => {
       if (dlg.returnValue !== 'ok') return ok(null);
@@ -971,7 +977,7 @@ function cancelarEdicion() {
 async function borrar(id) {
   const a = asientoPorId(id);
   if (!a) return;
-  const ok = await pedir({ titulo: 'Borrar movimiento', texto: `¿Borrar "${a.concepto}" del ${fechaCorta(a.fecha)}? Se puede deshacer enseguida.`, boton: 'Borrar' });
+  const ok = await pedir({ titulo: 'Borrar movimiento', texto: `¿Borrar "${a.concepto}" del ${fechaCorta(a.fecha)}? Se puede deshacer enseguida.`, boton: 'Borrar', destructivo: true });
   if (!ok) return;
   let pin;
   if (a.tipo === 'apertura') {
@@ -1549,7 +1555,7 @@ async function eliminarCuenta(codigo) {
   const subcuentas = cuentas().filter((x) => x.codigo.startsWith(codigo + '.'));
   if (!usosDe(codigo)) {
     const texto = `¿Eliminar "${c.nombre}"${subcuentas.length ? ` y sus ${subcuentas.length} categorías` : ''}? No tiene movimientos, así que se borra del todo.`;
-    if (!(await pedir({ titulo: 'Eliminar', texto, boton: 'Eliminar' }))) return;
+    if (!(await pedir({ titulo: 'Eliminar', texto, boton: 'Eliminar', destructivo: true }))) return;
     return borrarCuentaEnScript({ codigo }, 'Eliminada ✓');
   }
   if (subcuentas.length) {
@@ -1595,7 +1601,7 @@ async function bajaCuenta(codigo) {
     const conSaldo = saldo && ['activo', 'pasivo'].includes(C.tipoDe(codigo));
     const texto = `"${c.nombre}" deja de aparecer al cargar${esHoja(codigo) ? '' : ', junto con sus categorías'}. Lo ya cargado se conserva y sigue en el balance. Se puede volver a activar cuando quieras.`
       + (conSaldo ? ` Ojo: todavía tiene saldo (${plata(saldo)}); conviene pasarlo a otra cuenta con una transferencia.` : '');
-    if (!(await pedir({ titulo: 'Dar de baja', texto, boton: 'Dar de baja' }))) return;
+    if (!(await pedir({ titulo: 'Dar de baja', texto, boton: 'Dar de baja', destructivo: true }))) return;
   }
   try {
     await api('cuentaGuardar', { codigo, nombre: c.nombre, activa: on ? 'no' : 'si' });
@@ -1902,6 +1908,9 @@ function conectarEventos() {
   $('#mes-ant').addEventListener('click', () => cambiarMes(C.mesAnterior(app.mes)));
   $('#mes-sig').addEventListener('click', () => cambiarMes(C.mesSiguiente(app.mes)));
   document.addEventListener('click', (e) => {
+    // Cerrar y Cancelar de los diálogos: son type="button" para que Enter active el botón de aceptar.
+    const cerrar = e.target.closest('[data-cerrar]');
+    if (cerrar) { const d = cerrar.closest('dialog'); d.returnValue = ''; d.close(); return; }
     const ir = e.target.closest('[data-ir]');
     if (ir) irA(ir.dataset.ir);
     const q = e.target.closest('[data-quitar]');
@@ -2022,6 +2031,11 @@ function conectarEventos() {
 
   // Bienvenida
   $('#paso-sig').addEventListener('click', pasoSiguiente);
+  // En la bienvenida, Enter en un campo de una línea pasa al paso siguiente.
+  $('#paso-cuerpo').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && e.target.tagName === 'INPUT') { e.preventDefault(); if (!$('#paso-sig').disabled) pasoSiguiente(); }
+  });
+  $('#form-bienvenida').addEventListener('submit', (e) => e.preventDefault());
   $('#paso-atras').addEventListener('click', () => { leerPasoBienvenida(); bien.paso = Math.max(0, bien.paso - 1); renderBienvenida(); });
 
   // Teclado: N nuevo, / buscar, Ctrl+Z deshacer.

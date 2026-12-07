@@ -118,7 +118,7 @@
           </table>
         </div>
         <div id="vacio-mov" class="vacio" hidden></div>
-        <p class="ayuda-teclado solo-pc">Teclado: <b>N</b> nuevo · <b>/</b> buscar · <b>Enter</b> agrega · <b>Ctrl+Z</b> deshace · doble clic edita. Montos: <span class="m-gasto">− gasto</span>, <span class="m-ingreso">+ ingreso</span>, ⇄ entre cuentas.</p>
+        <p class="ayuda-teclado solo-pc">Teclado: <b>N</b> nuevo · <b>/</b> buscar · <b>Enter</b> agrega · <b>Ctrl+Z</b> deshace · doble clic edita · en los carteles <b>Enter</b> acepta y <b>Esc</b> cancela. Montos: <span class="m-gasto">− gasto</span>, <span class="m-ingreso">+ ingreso</span>, ⇄ entre cuentas.</p>
       </div>
 
       <div id="sub-diario" class="sub" hidden>
@@ -332,53 +332,53 @@
   <!-- ───────────── Diálogos ───────────── -->
   <dialog id="dlg-voz" class="dialogo">
     <form method="dialog" class="dlg-cuerpo">
-      <div class="dlg-cabeza"><h2>Dictar movimiento</h2><button class="icono" value="cancelar" aria-label="Cerrar">×</button></div>
+      <div class="dlg-cabeza"><h2>Dictar movimiento</h2><button type="button" class="icono" data-cerrar aria-label="Cerrar">×</button></div>
       <button type="button" id="voz-mic" class="mic" aria-label="Escuchar"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>
       <p id="voz-estado" class="nota centro">Tocá el micrófono y decí, por ejemplo: "panadería 2.100 pesos con Mercado Pago ayer".</p>
       <p id="voz-texto" class="voz-texto"></p>
       <div id="voz-resultado" class="voz-resultado"></div>
-      <div class="botones fin"><button value="cancelar" class="secundario">Cancelar</button><button type="button" id="voz-usar" class="primario" disabled>Revisar y guardar</button></div>
+      <div class="botones fin"><button type="button" data-cerrar class="secundario">Cancelar</button><button type="button" id="voz-usar" class="primario" disabled>Revisar y guardar</button></div>
     </form>
   </dialog>
 
   <dialog id="dlg-arqueo" class="dialogo ancho">
     <form method="dialog" class="dlg-cuerpo">
-      <div class="dlg-cabeza"><h2>Arqueo de caja</h2><button class="icono" value="cancelar" aria-label="Cerrar">×</button></div>
+      <div class="dlg-cabeza"><h2>Arqueo de caja</h2><button type="button" class="icono" data-cerrar aria-label="Cerrar">×</button></div>
       <p class="nota">Cargá lo que dice cada cuenta de verdad. Hogareña lo compara con lo que calcula a hoy y muestra la diferencia.</p>
       <div class="tabla-caja"><table class="tabla"><thead><tr><th>Cuenta</th><th class="num">Según Hogareña</th><th class="num">Saldo real</th><th class="num">Diferencia</th><th><span class="oculto">Acción</span></th></tr></thead><tbody id="lista-arqueo"></tbody></table></div>
       <p class="nota">Antes de ajustar, revisá en el libro mayor si falta cargar o conciliar algo. "Ajustar" crea un asiento contra Diferencias de arqueo y no toca movimientos viejos.</p>
-      <div class="botones fin"><button value="cancelar" class="secundario">Cerrar</button></div>
+      <div class="botones fin"><button type="button" data-cerrar class="secundario">Cerrar</button></div>
     </form>
   </dialog>
 
   <dialog id="dlg-compensaciones" class="dialogo ancho">
     <form method="dialog" class="dlg-cuerpo">
-      <div class="dlg-cabeza"><h2>Descargar compensaciones</h2><button class="icono" value="cancelar" aria-label="Cerrar">×</button></div>
+      <div class="dlg-cabeza"><h2>Descargar compensaciones</h2><button type="button" class="icono" data-cerrar aria-label="Cerrar">×</button></div>
       <p class="nota" id="comp-desc"></p>
       <div class="tabla-caja"><table class="tabla"><thead><tr><th>Vencimiento</th><th>IMPUESTOS / SERVICIOS</th><th class="num">Valor factura</th></tr></thead><tbody id="lista-comp"></tbody></table></div>
       <p id="comp-aviso" class="aviso aviso-amarillo" hidden></p>
-      <div class="botones fin"><button value="cancelar" class="secundario">Cancelar</button><button type="button" id="comp-descargar" class="primario">Descargar .xlsx</button></div>
+      <div class="botones fin"><button type="button" data-cerrar class="secundario">Cancelar</button><button type="button" id="comp-descargar" class="primario">Descargar .xlsx</button></div>
     </form>
   </dialog>
 
   <dialog id="dlg-pin" class="dialogo">
     <form method="dialog" class="dlg-cuerpo" id="form-dlg-pin">
-      <div class="dlg-cabeza"><h2 id="dlg-pin-titulo">Confirmar</h2><button class="icono" value="cancelar" aria-label="Cerrar">×</button></div>
+      <div class="dlg-cabeza"><h2 id="dlg-pin-titulo">Confirmar</h2><button type="button" class="icono" data-cerrar aria-label="Cerrar">×</button></div>
       <p id="dlg-pin-texto"></p>
       <label id="dlg-pin-campo">PIN de administración<input id="dlg-pin-valor" type="password" inputmode="numeric" autocomplete="off"></label>
       <label id="dlg-pin-campo-sel" hidden><span id="dlg-pin-sel-txt">Elegí</span><select id="dlg-pin-sel"></select></label>
-      <div class="botones fin"><button value="cancelar" class="secundario">Cancelar</button><button value="ok" class="primario" id="dlg-pin-ok">Confirmar</button></div>
+      <div class="botones fin"><button type="button" data-cerrar class="secundario" id="dlg-pin-cancelar">Cancelar</button><button value="ok" class="primario" id="dlg-pin-ok">Confirmar</button></div>
     </form>
   </dialog>
 
   <dialog id="dlg-cuenta" class="dialogo">
     <form method="dialog" class="dlg-cuerpo" id="form-cuenta">
-      <div class="dlg-cabeza"><h2 id="cuenta-titulo">Cuenta</h2><button class="icono" value="cancelar" aria-label="Cerrar">×</button></div>
+      <div class="dlg-cabeza"><h2 id="cuenta-titulo">Cuenta</h2><button type="button" class="icono" data-cerrar aria-label="Cerrar">×</button></div>
       <label>Nombre<input id="cuenta-nombre" maxlength="60" required></label>
       <label id="cuenta-campo-padre">Dentro de<select id="cuenta-padre"></select></label>
       <div class="dos" id="cuenta-campos-tarjeta"><label>Día de cierre<input id="cuenta-cierre" inputmode="numeric" maxlength="2"></label><label>Día de vencimiento<input id="cuenta-venc" inputmode="numeric" maxlength="2"></label></div>
       <label class="fila-check"><input type="checkbox" id="cuenta-activa" checked> Activa (se puede elegir al cargar)</label>
-      <div class="botones fin"><button value="cancelar" class="secundario">Cancelar</button><button value="ok" class="primario">Guardar</button></div>
+      <div class="botones fin"><button type="button" data-cerrar class="secundario">Cancelar</button><button value="ok" class="primario">Guardar</button></div>
     </form>
   </dialog>
 
