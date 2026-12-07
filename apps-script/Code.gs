@@ -51,6 +51,13 @@ const HOJAS = {
     cols: ['tarjeta', 'mes', 'cierre', 'vencimiento', 'actualizado', 'usuario'],
     texto: ['tarjeta', 'mes', 'cierre', 'vencimiento'],
   },
+  // Cronograma de cuotas de un préstamo (script v10): vencimiento y monto total de cada cuota, como lo da el banco.
+  // No es contabilidad: solo sirve para mostrar la próxima cuota y completar el formulario al pagar.
+  cronogramas: {
+    nombre: 'Cronogramas',
+    cols: ['prestamo', 'cuota', 'vencimiento', 'monto', 'actualizado', 'usuario'],
+    texto: ['prestamo', 'vencimiento'],
+  },
   historial: {
     nombre: 'Historial',
     cols: ['fecha', 'accion', 'usuario', 'detalle'],
@@ -450,6 +457,28 @@ const ACCIONES = {
     return {};
   },
 
+  /**
+   * Cronograma de un préstamo: { prestamo, cuotas: [{ vencimiento: 'AAAA-MM-DD', monto }] }. Reemplaza el cronograma
+   * anterior de ese préstamo (solo estas filas, nunca asientos). Sin cuotas, lo borra.
+   */
+  cronogramaGuardar: (d, usuario) => {
+    const prestamo = String(d.prestamo || '');
+    const c = leer('cuentas').find((x) => x.codigo === prestamo);
+    if (!c || c.uso !== 'prestamo') throw new Error('Esa cuenta no es un préstamo');
+    const cuotas = (d.cuotas || []).map((q, i) => {
+      const venc = String(q.vencimiento || '');
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(venc)) throw new Error('Falta el vencimiento de la cuota ' + (i + 1));
+      const monto = Math.round(Number(q.monto) * 100) / 100;
+      if (!(monto > 0)) throw new Error('Falta el monto de la cuota ' + (i + 1));
+      return { prestamo, cuota: i + 1, vencimiento: venc, monto, actualizado: ahoraIso(), usuario };
+    });
+    if (cuotas.length > 480) throw new Error('Demasiadas cuotas');
+    const viejas = leer('cronogramas').filter((r) => r.prestamo === prestamo);
+    if (viejas.length) borrarFilas('cronogramas', viejas);
+    insertarVarias('cronogramas', cuotas);
+    return { cuotas: cuotas.length };
+  },
+
   /** Cotizaciones del día (DolarAPI), con caché de 30 minutos. Si la fuente falla, devuelve la última guardada. */
   cotizaciones: () => ({ cotizaciones: cotizacionesAlDia(true) }),
 
@@ -633,6 +662,7 @@ function estado(mes) {
     monedas,
     inversiones,
     resumenes: leer('resumenes').map((r) => ({ tarjeta: r.tarjeta, mes: r.mes, cierre: r.cierre, vencimiento: r.vencimiento })),
+    cronogramas: leer('cronogramas').map((r) => ({ prestamo: r.prestamo, cuota: num(r.cuota), vencimiento: r.vencimiento, monto: num(r.monto) })),
     cotizaciones: cotizacionesAlDia(false),
     ipc: ipcAlDia(false),
     config: configFamilia(),
@@ -644,7 +674,7 @@ function estado(mes) {
     ultimaFecha: ultimo,
     hayPin: !!PropertiesService.getScriptProperties().getProperty('ADMIN_PIN'),
     // La app usa este número para saber qué funciones tiene el script publicado.
-    version: 9,
+    version: 10,
   };
 }
 

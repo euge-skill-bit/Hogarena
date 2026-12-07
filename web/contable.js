@@ -645,6 +645,51 @@
     return m;
   }
 
+  /**
+   * Cronograma de un préstamo con solo el total de cada cuota: separa capital e intereses como el sistema francés.
+   * Busca la tasa mensual que hace que las cuotas, descontadas, sumen lo prestado; cada cuota paga primero el interés
+   * sobre lo que se debe y el resto es capital. La última ajusta los centavos para que el capital sume exacto.
+   * Devuelve [{ cuota, monto, capital, interes, saldo }] (saldo = capital que queda después de pagarla).
+   */
+  function amortizacion(principal, montos) {
+    const P = centavos(principal);
+    const ms = (montos || []).map(centavos);
+    if (!P || !ms.length) return [];
+    const vp = (r) => ms.reduce((s, m, i) => s + m / Math.pow(1 + r, i + 1), 0);
+    let r = 0;
+    if (ms.reduce((s, m) => s + m, 0) > P) {
+      let lo = 0;
+      let hi = 1;
+      while (vp(hi) > P && hi < 64) hi *= 2;
+      for (let i = 0; i < 200; i++) { const mid = (lo + hi) / 2; if (vp(mid) > P) lo = mid; else hi = mid; }
+      r = (lo + hi) / 2;
+    }
+    let saldo = P;
+    return ms.map((m, i) => {
+      const ultima = i === ms.length - 1;
+      let interes = Math.round(saldo * r);
+      let capital = m - interes;
+      if (capital > saldo || ultima) { capital = saldo; interes = Math.max(0, m - capital); }
+      if (capital < 0) { capital = 0; interes = m; }
+      saldo -= capital;
+      return { cuota: i + 1, monto: pesos(m), capital: pesos(capital), interes: pesos(interes), saldo: pesos(saldo) };
+    });
+  }
+
+  /**
+   * Próxima cuota a pagar según el capital que ya bajó: la primera cuya amortización acumulada todavía no se cubrió.
+   * `pagado` = capital devuelto hasta ahora. Devuelve la fila de `amortizacion` o null si está todo pagado.
+   */
+  function proximaCuota(tabla, pagado) {
+    const p = centavos(pagado);
+    let acum = 0;
+    for (const q of tabla || []) {
+      acum += centavos(q.capital);
+      if (acum > p + 50) return q;
+    }
+    return null;
+  }
+
   const api = {
     TIPOS, CUENTA_INICIAL, ARQUEO_SOBRANTE, ARQUEO_FALTANTE,
     centavos, pesos, tipoDe, rubroDe, padreDe, saldoNatural,
@@ -656,6 +701,7 @@
     mesAnioAnterior, variacion, comparacionAnual, fijosVariables,
     aPesos, anotarMoneda, cotizacionDe, lineasRevaluacion, rendimientoInversion, lineasValuacion,
     indicesIPC, inflacionMensual, inflacionEntre, enPesosDe, variacionReal,
+    amortizacion, proximaCuota,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else raiz.Contable = api;

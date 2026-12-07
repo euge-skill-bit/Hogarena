@@ -2,9 +2,9 @@
 // App web sin compilación: habla con un Apps Script pegado a una planilla de Google Sheets.
 'use strict';
 
-const VERSION = '2.2.5';
+const VERSION = '2.3.0';
 // Versión mínima del script que esta app necesita (la manda `estado`).
-const VERSION_SCRIPT = 8;
+const VERSION_SCRIPT = 10;
 const LS_CONFIG = 'hog.config';
 const LS_CACHE = 'hog.cache';
 const LS_COLA = 'hog.cola';
@@ -1799,6 +1799,7 @@ function renderIndicadores() {
   renderAnual();
   renderFijos();
   renderInversiones();
+  renderPrestamos();
   renderInflacion();
   // Gastos por rubro del mes.
   const porRubro = rubros('5').map((c) => ({ c, v: C.saldoDelMes(r, c.codigo, mes) })).filter((x) => x.v > 0).sort((a, b) => b.v - a.v);
@@ -2214,6 +2215,155 @@ function tilePrestamos(tile, r, mes) {
     + (nosDeben.length ? tile('Préstamos que nos deben', plata(total(nosDeben)), detalle(nosDeben)) : '');
 }
 
+// ─── Préstamos: cronograma de cuotas (script v10) ───
+
+/** Lo prestado y lo devuelto de un préstamo (toda la historia), según el lado: debemos (pasivo) o nos deben (activo). */
+function movPrestamo(codigo) {
+  const meses = (app.estado.resumen || {})[codigo] || {};
+  let d = 0;
+  let h = 0;
+  Object.keys(meses).forEach((m) => { d += C.centavos(meses[m][0]); h += C.centavos(meses[m][1]); });
+  const debemos = C.tipoDe(codigo) === 'pasivo';
+  return { prestado: C.pesos(debemos ? h : d), devuelto: C.pesos(debemos ? d : h) };
+}
+
+function cronogramaDe(codigo) {
+  return ((app.estado && app.estado.cronogramas) || []).filter((q) => q.prestamo === codigo).sort((a, b) => a.cuota - b.cuota);
+}
+
+/** Tabla de amortización del préstamo con vencimientos, y la próxima cuota a pagar. */
+function datosPrestamo(codigo) {
+  const crono = cronogramaDe(codigo);
+  const { prestado, devuelto } = movPrestamo(codigo);
+  const tabla = C.amortizacion(prestado, crono.map((q) => q.monto)).map((q, i) => Object.assign(q, { vencimiento: crono[i].vencimiento }));
+  return { crono, prestado, devuelto, tabla, proxima: C.proximaCuota(tabla, devuelto), pendiente: C.pesos(C.centavos(prestado) - C.centavos(devuelto)) };
+}
+
+function renderPrestamos() {
+  const sec = $('#ind-prestamos-sec');
+  const lista = prestamos().filter((c) => C.centavos(movPrestamo(c.codigo).prestado));
+  sec.hidden = !lista.length;
+  if (!lista.length) return;
+  const hayScript = !!app.estado.cronogramas;
+  $('#ind-prestamos').innerHTML = lista.map((c) => {
+    const p = datosPrestamo(c.codigo);
+    const debemos = C.tipoDe(c.codigo) === 'pasivo';
+    const q = p.proxima;
+    const prox = !p.crono.length ? '<p class="nota">Sin cronograma cargado.</p>'
+      : q ? `<p><strong>Próxima: cuota ${q.cuota}/${p.tabla.length}</strong> · vence ${fechaDMA(q.vencimiento)} · ${plata(q.monto)}<br><small class="nota">capital ${plata(q.capital)} + intereses ${plata(q.interes)}</small></p>`
+        : '<p>✓ Todas las cuotas pagadas.</p>';
+    return `<div class="prest-tarjeta"><h3>${esc(c.nombre)}</h3>
+      <p>${debemos ? 'Falta pagar' : 'Nos deben'}: <strong>${plata(p.pendiente)}</strong> <small class="nota">de ${plata(p.prestado)} (capital)</small></p>
+      ${prox}
+      <div class="botones">
+        ${hayScript ? `<button type="button" class="secundario" data-cronograma="${c.codigo}">📅 Cronograma</button>` : ''}
+        ${debemos && q ? `<button type="button" class="primario" data-pagar-cuota="${c.codigo}">Pagar cuota ${q.cuota}</button>` : ''}
+      </div></div>`;
+  }).join('') + (hayScript ? '' : '<p class="nota">Para cargar el cronograma de cuotas hay que actualizar el script de la planilla (versión 10).</p>');
+}
+
+/** Abre Movimientos con la cuota del préstamo completa: capital, intereses y "k/N". La fecha y la cuenta se pueden cambiar. */
+function pagarCuota(codigo) {
+  const p = datosPrestamo(codigo);
+  const q = p.proxima;
+  if (!q) return;
+  if (app.editando) cancelarEdicion();
+  app.tipo = 'prestamo';
+  $('#m-sentido').value = 'devolucion';
+  renderForm();
+  $('#m-fecha').value = hoyIso();
+  $('#m-prestamo').value = codigo;
+  $('#m-concepto').value = `Cuota ${q.cuota}/${p.tabla.length} ${nombreCuenta(codigo)}`.slice(0, 100);
+  $('#m-monto').value = formato.format(q.capital);
+  $('#m-impuestos').value = q.interes ? formato.format(q.interes) : '';
+  $('#m-cuotas').value = `${q.cuota}/${p.tabla.length}`;
+  const ult = (leerLS(LS_ULTIMOS, {}).prestamo || {}).medio;
+  if (ult && [...$('#m-medio').options].some((o) => o.value === ult)) $('#m-medio').value = ult;
+  renderForm();
+  actualizarPrevia();
+  irA('movimientos');
+  abrirFormCelular();
+  toast('Revisá la fecha, la cuenta de la que sale y la de intereses, y tocá Agregar.');
+  $('#m-fecha').focus();
+}
+
+/** Diálogo del cronograma de un préstamo. */
+function abrirCronograma(codigo) {
+  const c = cuenta(codigo);
+  if (!c) return;
+  if (!app.estado.cronogramas) { toast('Para cargar el cronograma hay que actualizar el script de la planilla (versión 10).', true); return; }
+  $('#cro-titulo').textContent = c.nombre;
+  $('#form-cronograma').dataset.prestamo = codigo;
+  const crono = cronogramaDe(codigo);
+  $('#cro-cant').value = crono.length || '';
+  $('#cro-primero').value = crono[0] ? crono[0].vencimiento : '';
+  $('#cro-monto').value = crono[0] ? formato.format(crono[0].monto) : '';
+  $('#lista-cronograma').innerHTML = '';
+  crono.forEach((q) => filaCronograma(q.vencimiento, q.monto));
+  previaCronograma();
+  $('#dlg-cronograma').showModal();
+}
+
+function filaCronograma(venc, monto) {
+  const n = $$('#lista-cronograma tr').length + 1;
+  $('#lista-cronograma').insertAdjacentHTML('beforeend', `<tr><td>${n}</td>
+    <td><input type="date" data-cro="venc" value="${venc || ''}" aria-label="Vencimiento de la cuota ${n}"></td>
+    <td class="num"><input inputmode="decimal" data-cro="monto" value="${monto ? formato.format(monto) : ''}" placeholder="$ 0,00" aria-label="Monto de la cuota ${n}"></td>
+    <td class="num" data-cro="capital"></td><td class="num" data-cro="interes"></td></tr>`);
+}
+
+function sumarMeses(fecha, n) {
+  const [a, m, d] = fecha.split('-').map(Number);
+  const fin = new Date(a, m - 1 + n + 1, 0).getDate();
+  const x = new Date(a, m - 1 + n, Math.min(d, fin));
+  return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`;
+}
+
+function armarCronograma() {
+  const n = Number($('#cro-cant').value);
+  const primero = $('#cro-primero').value;
+  const monto = leerMonto($('#cro-monto').value);
+  if (!(n > 0 && n <= 480)) { toast('Poné la cantidad de cuotas', true); $('#cro-cant').focus(); return; }
+  if (!primero) { toast('Poné el vencimiento de la primera cuota', true); $('#cro-primero').focus(); return; }
+  $('#lista-cronograma').innerHTML = '';
+  for (let i = 0; i < n; i++) filaCronograma(sumarMeses(primero, i), monto);
+  previaCronograma();
+}
+
+function leerCronograma() {
+  return $$('#lista-cronograma tr').map((tr) => ({ vencimiento: tr.querySelector('[data-cro="venc"]').value, monto: leerMonto(tr.querySelector('[data-cro="monto"]').value) }));
+}
+
+function previaCronograma() {
+  const codigo = $('#form-cronograma').dataset.prestamo;
+  const cuotas = leerCronograma();
+  const { prestado } = movPrestamo(codigo);
+  const tabla = C.amortizacion(prestado, cuotas.map((q) => q.monto || 0));
+  $$('#lista-cronograma tr').forEach((tr, i) => {
+    const q = tabla[i];
+    tr.querySelector('[data-cro="capital"]').textContent = q ? plata(q.capital) : '';
+    tr.querySelector('[data-cro="interes"]').textContent = q ? plata(q.interes) : '';
+  });
+  const total = C.pesos(cuotas.reduce((s, q) => s + C.centavos(q.monto || 0), 0));
+  $('#cro-total').textContent = cuotas.length
+    ? `${cuotas.length} cuotas · total ${plata(total)} · prestado ${plata(prestado)} · intereses y gastos ${plata(C.pesos(Math.max(0, C.centavos(total) - C.centavos(prestado))))}`
+    : 'Todavía no hay cuotas.';
+}
+
+async function guardarCronograma(e) {
+  e.preventDefault();
+  const prestamo = $('#form-cronograma').dataset.prestamo;
+  const cuotas = leerCronograma();
+  const mala = cuotas.findIndex((q) => !q.vencimiento || !(q.monto > 0));
+  if (mala >= 0) { toast(`Completá el vencimiento y el monto de la cuota ${mala + 1}`, true); return; }
+  try {
+    await api('cronogramaGuardar', { prestamo, cuotas });
+    $('#dlg-cronograma').close();
+    toast(cuotas.length ? `Cronograma guardado: ${cuotas.length} cuotas ✓` : 'Cronograma borrado');
+    await cargar();
+  } catch (err) { toast(err.message, true); }
+}
+
 function renderTarjetasAPagar() {
   const cont = $('#ind-tarjetas');
   const lista = tarjetas();
@@ -2275,6 +2425,13 @@ function renderAvisos() {
     let falta = d - hoy.getDate();
     if (falta < 0) falta += new Date(hoy.getFullYear(), hoy.getMonth() + 1, 0).getDate();
     if (falta <= 7) avisos.push(['💳', `${c.nombre} vence ${falta === 0 ? 'hoy' : `en ${falta} ${falta === 1 ? 'día' : 'días'}`} (día ${d}). Deuda: ${plata(C.saldoHasta(r, c.codigo, '9999-12'))}.`]);
+  });
+  prestamos().filter((c) => C.tipoDe(c.codigo) === 'pasivo').forEach((c) => {
+    const q = cronogramaDe(c.codigo).length ? datosPrestamo(c.codigo).proxima : null;
+    if (!q || !q.vencimiento) return;
+    const n = diasHasta(q.vencimiento);
+    if (n < 0) avisos.push(['⚠️', `${c.nombre}: la cuota ${q.cuota} venció el ${fechaDMA(q.vencimiento)} (${plata(q.monto)}) y no figura pagada.`]);
+    else if (n <= 7) avisos.push(['🏦', `${c.nombre}: la cuota ${q.cuota} vence ${n === 0 ? 'hoy' : `en ${n} ${n === 1 ? 'día' : 'días'}`} (${fechaDMA(q.vencimiento)}): ${plata(q.monto)}.`]);
   });
   if (app.estado.presupuesto) {
     C.presupuestoVsReal(cuentas(), r, C.presupuestoDelMes(app.estado.presupuesto, mes), mes, '5').filas
@@ -2502,6 +2659,7 @@ function abrirMenuCuenta(boton) {
   menu.innerHTML = `<div class="menu-titulo">${esc(c.codigo)} ${esc(c.nombre)}</div>
     <button type="button" role="menuitem" data-editar-cuenta="${c.codigo}">✎ Modificar<small>Cambiar el nombre${c.uso === 'tarjeta' ? ', el cierre o el vencimiento' : ''}</small></button>
     <button type="button" role="menuitem" data-baja="${c.codigo}">${on ? '⊘ Dar de baja<small>Se oculta al cargar; no se pierde nada</small>' : '↺ Volver a activar<small>Vuelve a aparecer al cargar</small>'}</button>
+    ${c.uso === 'prestamo' ? `<button type="button" role="menuitem" data-cronograma="${c.codigo}">📅 Cronograma de cuotas<small>Vencimiento y monto de cada cuota, como te lo dio el banco</small></button>` : ''}
     ${c.uso === 'tarjeta' ? `<button type="button" role="menuitem" data-fechas-tarj="${c.codigo}">📅 Fechas de los resúmenes<small>Cierre y vencimiento de cada mes, como figuran en el resumen</small></button>` : ''}
     <button type="button" role="menuitem" class="peligro" data-eliminar="${c.codigo}">🗑 Eliminar<small>Si tiene movimientos, elegís a qué cuenta pasarlos</small></button>`;
   const caja = $('#aj-cuentas').getBoundingClientRect();
@@ -3106,6 +3264,21 @@ function conectarEventos() {
   $('#form-revaluar').addEventListener('input', previaRevaluar);
   $('#btn-presupuesto').addEventListener('click', abrirPresupuesto);
   $('#form-resumenes').addEventListener('submit', guardarFechasResumenes);
+  $('#form-cronograma').addEventListener('submit', guardarCronograma);
+  $('#form-cronograma').addEventListener('input', previaCronograma);
+  $('#cro-armar').addEventListener('click', armarCronograma);
+  $('#cro-mas').addEventListener('click', () => {
+    const filas = leerCronograma();
+    const ult = filas[filas.length - 1];
+    filaCronograma(ult && ult.vencimiento ? sumarMeses(ult.vencimiento, 1) : '', ult ? ult.monto : 0);
+    previaCronograma();
+  });
+  document.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-cronograma]');
+    if (b) { cerrarMenuCuenta(); abrirCronograma(b.dataset.cronograma); }
+    const p = e.target.closest('[data-pagar-cuota]');
+    if (p) pagarCuota(p.dataset.pagarCuota);
+  });
   document.addEventListener('click', (e) => {
     const b = e.target.closest('[data-fechas-tarj]');
     if (b) { cerrarMenuCuenta(); abrirFechasResumenes(b.dataset.fechasTarj); }

@@ -57,6 +57,27 @@ prueba('cuota de préstamo con intereses: capital baja la deuda, intereses a gas
   assert.strictEqual(m.cuentaImpuestos, '5.6.1'); assert.strictEqual(m.prestamo, '2.5'); assert.strictEqual(m.medio, '1.1.2');
 });
 
+prueba('cronograma de préstamo: capital e intereses a partir del total de cada cuota', () => {
+  // 1.000.000 en 12 cuotas fijas de 100.000: la tasa sale sola y el capital suma exacto lo prestado.
+  const t = C.amortizacion(1000000, Array(12).fill(100000));
+  assert.strictEqual(t.length, 12);
+  assert.strictEqual(C.pesos(t.reduce((s, q) => s + C.centavos(q.capital), 0)), 1000000);
+  assert.strictEqual(C.pesos(t.reduce((s, q) => s + C.centavos(q.interes), 0)), 200000);
+  assert(t[0].interes > t[11].interes, 'el interés baja con el tiempo');
+  assert.strictEqual(t[11].saldo, 0);
+  t.forEach((q) => assert.strictEqual(C.pesos(C.centavos(q.capital) + C.centavos(q.interes)), 100000));
+  // Cuotas distintas (como da el banco) también cierran.
+  const u = C.amortizacion(500000, [60000, 59000, 58000, 57000, 56000, 55000, 54000, 53000, 52000, 51000]);
+  assert.strictEqual(C.pesos(u.reduce((s, q) => s + C.centavos(q.capital), 0)), 500000);
+  // Sin intereses (las cuotas suman lo prestado): todo es capital.
+  const z = C.amortizacion(300, [100, 100, 100]);
+  assert.deepStrictEqual(z.map((q) => q.interes), [0, 0, 0]);
+  // Próxima cuota según el capital ya devuelto.
+  assert.strictEqual(C.proximaCuota(t, 0).cuota, 1);
+  assert.strictEqual(C.proximaCuota(t, C.pesos(C.centavos(t[0].capital) + C.centavos(t[1].capital))).cuota, 3);
+  assert.strictEqual(C.proximaCuota(t, 1000000), null);
+});
+
 prueba('centavos sin errores de redondeo', () => {
   const ls = C.armarLineas({ tipo: 'gasto', monto: 0.1 + 0.2, categoria: '5.1.1', medio: '1.4' });
   assert.strictEqual(ls[0].debe, 0.3); assert(C.balanceado(ls));

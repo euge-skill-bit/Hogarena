@@ -574,3 +574,14 @@ mark.r-fecha { background: #EDE4FA; }
 
 body.cargando .marca img { animation: pulso 1s infinite alternate; }
 @keyframes pulso { to { opacity: .45; } }
+
+/* Cronograma de préstamos */
+.cro-armar { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)) auto; gap: 10px; align-items: end; margin-bottom: 10px; }
+.cro-armar button { min-height: 44px; }
+#lista-cronograma input { width: 100%; min-height: 40px; }
+#lista-cronograma tr.pagada td { color: var(--suave); }
+.prest-tarjeta { border: 1px solid var(--borde); border-radius: 10px; padding: 12px; display: flex; flex-direction: column; gap: 6px; }
+.prest-tarjeta h3 { margin: 0; font-size: 15px; }
+.prest-tarjeta .botones { display: flex; gap: 8px; flex-wrap: wrap; }
+.prest-tarjeta .botones button { min-height: 44px; }
+@media (max-width: 760px) { .cro-armar { grid-template-columns: 1fr 1fr; } .cro-armar button { grid-column: 1 / -1; } }

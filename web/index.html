@@ -245,6 +245,11 @@
         <p class="nota">Cada compra entra en el resumen según el día de cierre; las compras en cuotas se reparten en los resúmenes siguientes. Tocá un resumen para ver el detalle.</p>
         <div id="ind-tarjetas" class="tarj-grilla"></div>
       </section>
+      <section class="tarjeta" id="ind-prestamos-sec" hidden>
+        <div class="tarjeta-cabeza"><h2>Préstamos</h2></div>
+        <p class="nota">Capital que falta pagar y la próxima cuota según el cronograma. Cargá el cronograma una vez (vencimiento y monto de cada cuota, como te lo dio el banco): la app separa capital e intereses de cada cuota y al pagar la completa sola.</p>
+        <div id="ind-prestamos" class="tarj-grilla"></div>
+      </section>
       <section class="tarjeta" id="ind-inversiones-sec" hidden>
         <div class="tarjeta-cabeza"><h2>Inversiones</h2></div>
         <p class="nota">Aportado = lo que pusieron menos lo que sacaron. Rendimiento = valor − aportado (intereses cobrados y cambios de valor). Para fondos y acciones, tocá "Actualizar valor" con lo que valen hoy.</p>
@@ -365,7 +370,7 @@
               <li>En cada dispositivo hay que poner la dirección del script, la clave familiar y tu nombre (Ajustes › Conexión), o abrir el link de invitación. Una vez conectados, la dirección y la clave familiar quedan ocultas: se ven y se cambian entrando con el PIN de administración.</li></ul></details>
             <details><summary>Cargar un movimiento</summary><ul>
               <li>Elegí el tipo: Gasto, Ingreso, Pago de tarjeta, Transferencia o Préstamo.</li>
-              <li>En Préstamo elegís "¿Qué pasó?": pedimos un préstamo (entra plata), pagamos una cuota o devolvimos, le prestamos plata a alguien o nos devolvieron. Si el préstamo todavía no existe, elegí "＋ Nuevo préstamo…" en la lista y se crea ahí mismo. Al pagar una cuota poné en Capital lo que baja la deuda y en "Intereses de la cuota" los intereses, comisiones e impuestos (eso es gasto); en Cuotas, cuál pagás (ej. 3/12). Así la suma de las cuotas puede ser mayor que el préstamo y en Indicadores › "Deuda de préstamos" ves el capital que falta pagar.</li>
+              <li>En Préstamo elegís "¿Qué pasó?": pedimos un préstamo (entra plata), pagamos una cuota o devolvimos, le prestamos plata a alguien o nos devolvieron. Si el préstamo todavía no existe, elegí "＋ Nuevo préstamo…" en la lista y se crea ahí mismo. Al pagar una cuota poné en Capital lo que baja la deuda y en "Intereses de la cuota" los intereses, comisiones e impuestos (eso es gasto); en Cuotas, cuál pagás (ej. 3/12). Así la suma de las cuotas puede ser mayor que el préstamo y en Indicadores › "Deuda de préstamos" ves el capital que falta pagar. Si tenés el cronograma del banco, cargalo en Indicadores › Préstamos › "📅 Cronograma" (o en Ajustes, menú ⋯ del préstamo): con el vencimiento y el monto de cada cuota la app calcula capital e intereses, te muestra la próxima cuota y "Pagar cuota" completa el formulario.</li>
               <li>En la PC completá la fila de carga: Tab pasa de campo y Enter agrega. En el celular tocá "+".</li>
               <li>Después de agregar, los campos quedan vacíos para cargar el siguiente; se mantienen el tipo y la fecha, así cargás varios del mismo día seguidos.</li>
               <li>Al escribir el concepto, Hogareña completa la categoría y el medio de pago de la última vez.</li>
@@ -498,6 +503,22 @@
       <p class="nota">Cargá el cierre y el vencimiento de cada resumen como figuran en el resumen de la tarjeta. Los meses que dejes vacíos usan el día fijo de la tarjeta (se marcan "estimado"). Las compras se asignan a cada resumen según la fecha de cierre real.</p>
       <div class="tabla-caja"><table class="tabla tabla-resumenes"><thead><tr><th>Resumen</th><th>Cierre</th><th>Vencimiento</th></tr></thead><tbody id="lista-resumenes"></tbody></table></div>
       <div class="botones fin"><button type="button" data-cerrar class="secundario">Cancelar</button><button type="submit" class="primario" value="ok">Guardar fechas</button></div>
+    </form>
+  </dialog>
+
+  <dialog id="dlg-cronograma" class="dialogo ancho">
+    <form method="dialog" class="dlg-cuerpo" id="form-cronograma">
+      <div class="dlg-cabeza"><h2>Cronograma de cuotas · <span id="cro-titulo"></span></h2><button type="button" class="icono" data-cerrar aria-label="Cerrar">×</button></div>
+      <p class="nota">Cargá el vencimiento y el monto total de cada cuota, como figuran en el cronograma del banco. Si son todas iguales, completá los tres datos de arriba y tocá "Armar cuotas"; después podés corregir cada una. La app calcula cuánto de cada cuota es capital y cuánto intereses, a partir de lo que te prestaron.</p>
+      <div class="cro-armar">
+        <label>Cantidad<input id="cro-cant" type="number" min="1" max="480" inputmode="numeric" placeholder="ej. 12"></label>
+        <label>Primer vencimiento<input id="cro-primero" type="date"></label>
+        <label>Monto de cada cuota<input id="cro-monto" inputmode="decimal" placeholder="$ 0,00"></label>
+        <button type="button" id="cro-armar" class="secundario">Armar cuotas</button>
+      </div>
+      <div class="tabla-caja"><table class="tabla"><thead><tr><th>Cuota</th><th>Vencimiento</th><th class="num">Monto</th><th class="num">Capital</th><th class="num">Intereses</th></tr></thead><tbody id="lista-cronograma"></tbody></table></div>
+      <p id="cro-total" class="nota"></p>
+      <div class="botones fin"><button type="button" id="cro-mas" class="secundario">＋ Cuota</button><button type="button" data-cerrar class="secundario">Cancelar</button><button type="submit" class="primario" value="ok">Guardar cronograma</button></div>
     </form>
   </dialog>
 
