@@ -217,7 +217,7 @@
       <section class="tarjeta clasificadores" id="aj-cuentas">
         <div class="tarjeta-cabeza"><h2>Rubros, categorías y cuentas</h2>
           <div class="segmentado" id="orden-cuentas" role="group" aria-label="Orden de las listas"><button type="button" data-orden="az" aria-pressed="true">Orden A–Z</button><button type="button" data-orden="manual" aria-pressed="false">Orden a mano</button></div></div>
-        <p class="nota">✎ cambia el nombre · ⊘ da de baja (se oculta, sin perder lo cargado) · ↺ la vuelve a activar. Con "Orden A–Z" lo nuevo se ubica solo en su lugar; con "Orden a mano" se acomoda con ↑ ↓. El orden vale también para las listas al cargar.</p>
+        <p class="nota">✎ cambia el nombre · ⊘ da de baja (se oculta, sin perder lo cargado) · ↺ la vuelve a activar · 🗑 la elimina (si tiene movimientos, te pide por cuál reemplazarla). Con "Orden A–Z" lo nuevo se ubica solo en su lugar; con "Orden a mano" se acomoda con ↑ ↓. El orden vale también para las listas al cargar.</p>
         <div id="clasificadores" class="clas-grilla"></div>
         <details class="plan-completo"><summary>Ver el plan de cuentas completo con códigos</summary><div id="plan-cuentas"></div></details>
       </section>
@@ -277,7 +277,7 @@
           <div id="ayuda-contenido">
             <details open><summary>Primeros pasos</summary><ul>
               <li>La primera vez, la bienvenida pide sus nombres, los rubros con sus categorías, los medios de pago y el saldo de cada cuenta. Con eso arma el asiento de apertura.</li>
-              <li>Todo se puede cambiar después en Ajustes › Rubros, categorías y cuentas: ＋ agrega, ✎ cambia el nombre, ⊘ da de baja y ↺ vuelve a activar. Arriba se elige el orden: A–Z (lo nuevo se acomoda solo) o a mano con ↑ ↓. Las compensaciones siempre salen en el orden a mano. Dar de baja no borra lo cargado: la cuenta deja de aparecer al cargar. La bienvenida se puede volver a abrir desde Ajustes › Datos.</li>
+              <li>Todo se puede cambiar después en Ajustes › Rubros, categorías y cuentas: ＋ agrega, ✎ cambia el nombre, ⊘ da de baja, ↺ vuelve a activar y 🗑 elimina. Si lo que eliminás tiene movimientos, elegís por cuál cuenta reemplazarlo y esos movimientos pasan a la nueva (no se puede si alguno es de un mes cerrado). Mientras no haya ningún movimiento, los códigos de cuenta se rearman solos según el orden; desde el primer movimiento quedan fijos. Arriba se elige el orden: A–Z (lo nuevo se acomoda solo) o a mano con ↑ ↓. Las compensaciones siempre salen en el orden a mano. Dar de baja no borra lo cargado: la cuenta deja de aparecer al cargar. La bienvenida se puede volver a abrir desde Ajustes › Datos.</li>
               <li>En cada dispositivo hay que poner la dirección del script, la clave familiar y tu nombre (Ajustes › Conexión), o abrir el link de invitación.</li></ul></details>
             <details><summary>Cargar un movimiento</summary><ul>
               <li>Elegí el tipo: Gasto, Ingreso, Pago de tarjeta, Transferencia o Préstamo.</li>
@@ -366,6 +366,7 @@
       <div class="dlg-cabeza"><h2 id="dlg-pin-titulo">Confirmar</h2><button class="icono" value="cancelar" aria-label="Cerrar">×</button></div>
       <p id="dlg-pin-texto"></p>
       <label id="dlg-pin-campo">PIN de administración<input id="dlg-pin-valor" type="password" inputmode="numeric" autocomplete="off"></label>
+      <label id="dlg-pin-campo-sel" hidden><span id="dlg-pin-sel-txt">Elegí</span><select id="dlg-pin-sel"></select></label>
       <div class="botones fin"><button value="cancelar" class="secundario">Cancelar</button><button value="ok" class="primario" id="dlg-pin-ok">Confirmar</button></div>
     </form>
   </dialog>

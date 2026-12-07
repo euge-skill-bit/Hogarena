@@ -267,44 +267,74 @@ const ACCIONES = {
     return {};
   },
 
-  /** Alta o edición de una cuenta del plan. Sin código, se le asigna el siguiente libre bajo `padre`. */
+  /** Alta o edición de una cuenta del plan. Mientras no haya movimientos, renumera según el orden a mano. */
   cuentaGuardar: (d, usuario) => {
+    const r = guardarCuenta(d, usuario);
+    const mapa = renumerar();
+    return { codigo: mapa[r.codigo] || r.codigo };
+  },
+
+  /** Cambia el orden a mano de varias cuentas hermanas de una vez (y renumera si todavía no hay movimientos). */
+  cuentasOrdenar: (d, usuario) => {
+    const lista = (d.codigos || []).map(String);
     const cuentas = leer('cuentas');
-    const nombre = texto(d.nombre, 60);
-    if (!nombre) throw new Error('Falta el nombre de la cuenta');
-    let c = d.codigo ? cuentas.find((x) => x.codigo === String(d.codigo)) : null;
-    if (!c) {
-      const padre = String(d.padre || '');
-      if (!cuentas.some((x) => x.codigo === padre)) throw new Error('No existe la cuenta madre ' + padre);
-      if (cuentas.some((x) => x.padre === padre && x.nombre.toLowerCase() === nombre.toLowerCase() && x.activa !== 'no')) {
-        throw new Error('Ya existe "' + nombre + '"');
-      }
-      const codigo = d.codigo && !cuentas.some((x) => x.codigo === String(d.codigo))
-        ? String(d.codigo) : siguienteCodigo(cuentas, padre);
-      c = { codigo, padre, tipo: tipoDe(codigo), orden: cuentas.filter((x) => x.padre === padre).length };
-      c.nombre = nombre;
-      c.uso = validarUso(d.uso, c.tipo);
-      c.activa = d.activa === 'no' ? 'no' : 'si';
-      c.cierre = dia(d.cierre);
-      c.vencimiento = dia(d.vencimiento);
+    lista.forEach((codigo, i) => {
+      const c = cuentas.find((x) => x.codigo === codigo);
+      if (!c || num(c.orden) === i) return;
+      c.orden = i;
       c.actualizado = ahoraIso();
       c.usuario = usuario;
-      insertar('cuentas', c);
-      return { codigo };
+      escribir('cuentas', c);
+    });
+    renumerar();
+    return {};
+  },
+
+  /**
+   * Elimina una cuenta (y sus subcuentas). Sin movimientos se borra. Con movimientos hace falta
+   * `reemplazo`: las líneas pasan a esa cuenta (mismo tipo, sin subcuentas) y queda en Historial.
+   * No toca meses cerrados: en ese caso hay que darla de baja o reabrir el mes.
+   */
+  cuentaBorrar: (d, usuario) => {
+    const codigo = String(d.codigo || '');
+    if (CUENTAS_BASE.some((b) => b[0] === codigo)) throw new Error('Esa cuenta la necesita la app y no se puede eliminar');
+    const cuentas = leer('cuentas');
+    const c = cuentas.find((x) => x.codigo === codigo);
+    if (!c) throw new Error('La cuenta ' + codigo + ' no existe (puede que ya la hayan eliminado)');
+    const familia = cuentas.filter((x) => x.codigo === codigo || x.codigo.indexOf(codigo + '.') === 0);
+    const codigos = familia.map((x) => x.codigo);
+    const usadas = leer('asientos').filter((f) => codigos.indexOf(f.cuenta) >= 0);
+    let reemplazo = '';
+    if (usadas.length) {
+      if (familia.length > 1) {
+        throw new Error('"' + c.nombre + '" tiene categorías con movimientos. Eliminá primero esas categorías eligiendo por cuál reemplazarlas.');
+      }
+      reemplazo = String(d.reemplazo || '');
+      const r = cuentas.find((x) => x.codigo === reemplazo);
+      if (!reemplazo) throw new Error('Tiene movimientos: elegí por cuál cuenta reemplazarla');
+      if (!r || reemplazo === codigo) throw new Error('La cuenta de reemplazo no existe');
+      if (cuentas.some((x) => x.padre === reemplazo)) throw new Error('La cuenta de reemplazo tiene subcuentas: elegí una de ellas');
+      if (tipoDe(reemplazo) !== tipoDe(codigo)) throw new Error('El reemplazo tiene que ser del mismo tipo (' + tipoDe(codigo) + ')');
+      const cerrados = mesesCerrados();
+      const enCerrados = usadas.map((f) => f.fecha.slice(0, 7)).filter((m, i, a) => cerrados.has(m) && a.indexOf(m) === i);
+      if (enCerrados.length) {
+        throw new Error('Tiene movimientos en meses cerrados (' + enCerrados.join(', ') + '). Dala de baja en lugar de eliminarla, o reabrí esos meses.');
+      }
+      const ahora = ahoraIso();
+      usadas.forEach((f) => { f.cuenta = reemplazo; f.actualizado = ahora; escribir('asientos', f); });
     }
-    if (CUENTAS_BASE.some((b) => b[0] === c.codigo) && d.activa === 'no') {
-      throw new Error('Esa cuenta la necesita la app y no se puede desactivar');
-    }
-    c.nombre = nombre;
-    if (d.uso !== undefined) c.uso = validarUso(d.uso, c.tipo);
-    if (d.activa !== undefined) c.activa = d.activa === 'no' ? 'no' : 'si';
-    if (d.cierre !== undefined) c.cierre = dia(d.cierre);
-    if (d.vencimiento !== undefined) c.vencimiento = dia(d.vencimiento);
-    if (d.orden !== undefined) c.orden = num(d.orden);
-    c.actualizado = ahoraIso();
-    c.usuario = usuario;
-    escribir('cuentas', c);
-    return { codigo: c.codigo };
+    leer('atajos').forEach((a) => {
+      let cambio = false;
+      ['categoria', 'medio'].forEach((k) => { if (codigos.indexOf(a[k]) >= 0) { a[k] = reemplazo; cambio = true; } });
+      if (cambio) escribir('atajos', a);
+    });
+    insertar('historial', {
+      fecha: ahoraIso(), accion: 'cuenta eliminada', usuario,
+      detalle: codigos.join(', ') + ' ' + c.nombre + (reemplazo ? ' · ' + usadas.length + ' líneas pasaron a ' + reemplazo : ''),
+    });
+    borrarFilas('cuentas', familia);
+    renumerar();
+    return { movidas: usadas.length };
   },
 
   /**
@@ -316,9 +346,11 @@ const ACCIONES = {
     (d.cuentas || []).slice(0, 300).forEach((c) => {
       const padre = refs[c.padre] || String(c.padre || '');
       const ya = leer('cuentas').find((x) => x.padre === padre && x.nombre.toLowerCase() === String(c.nombre || '').trim().toLowerCase());
-      const codigo = ya ? ya.codigo : ACCIONES.cuentaGuardar(Object.assign({}, c, { padre, codigo: '' }), usuario).codigo;
+      const codigo = ya ? ya.codigo : guardarCuenta(Object.assign({}, c, { padre, codigo: '' }), usuario).codigo;
       if (c.ref) refs[c.ref] = codigo;
     });
+    const mapa = renumerar();
+    Object.keys(refs).forEach((k) => { refs[k] = mapa[refs[k]] || refs[k]; });
     return { refs };
   },
 
@@ -416,8 +448,90 @@ function estado(mes) {
     ultimaFecha: ultimo,
     hayPin: !!PropertiesService.getScriptProperties().getProperty('ADMIN_PIN'),
     // La app usa este número para saber qué funciones tiene el script publicado.
-    version: 1,
+    version: 2,
   };
+}
+
+/** Alta o edición de una cuenta del plan. Sin código, se le asigna el siguiente libre bajo `padre`. */
+function guardarCuenta(d, usuario) {
+  const cuentas = leer('cuentas');
+  const nombre = texto(d.nombre, 60);
+  if (!nombre) throw new Error('Falta el nombre de la cuenta');
+  let c = d.codigo ? cuentas.find((x) => x.codigo === String(d.codigo)) : null;
+  if (!c) {
+    const padre = String(d.padre || '');
+    if (!cuentas.some((x) => x.codigo === padre)) throw new Error('No existe la cuenta madre ' + padre);
+    if (cuentas.some((x) => x.padre === padre && x.nombre.toLowerCase() === nombre.toLowerCase() && x.activa !== 'no')) {
+      throw new Error('Ya existe "' + nombre + '"');
+    }
+    const codigo = d.codigo && !cuentas.some((x) => x.codigo === String(d.codigo))
+      ? String(d.codigo) : siguienteCodigo(cuentas, padre);
+    c = { codigo, padre, tipo: tipoDe(codigo), orden: cuentas.filter((x) => x.padre === padre).length };
+    c.nombre = nombre;
+    c.uso = validarUso(d.uso, c.tipo);
+    c.activa = d.activa === 'no' ? 'no' : 'si';
+    c.cierre = dia(d.cierre);
+    c.vencimiento = dia(d.vencimiento);
+    c.actualizado = ahoraIso();
+    c.usuario = usuario;
+    insertar('cuentas', c);
+    return { codigo };
+  }
+  if (CUENTAS_BASE.some((b) => b[0] === c.codigo) && d.activa === 'no') {
+    throw new Error('Esa cuenta la necesita la app y no se puede desactivar');
+  }
+  c.nombre = nombre;
+  if (d.uso !== undefined) c.uso = validarUso(d.uso, c.tipo);
+  if (d.activa !== undefined) c.activa = d.activa === 'no' ? 'no' : 'si';
+  if (d.cierre !== undefined) c.cierre = dia(d.cierre);
+  if (d.vencimiento !== undefined) c.vencimiento = dia(d.vencimiento);
+  if (d.orden !== undefined) c.orden = num(d.orden);
+  c.actualizado = ahoraIso();
+  c.usuario = usuario;
+  escribir('cuentas', c);
+  return { codigo: c.codigo };
+}
+
+/**
+ * Mientras no haya ningún movimiento, los códigos siguen el orden a mano y no dejan huecos.
+ * Desde el primer movimiento quedan fijos (las cuentas nuevas toman el siguiente libre).
+ * Devuelve { codigoViejo: codigoNuevo } con los que cambiaron.
+ */
+function renumerar() {
+  const cambios = {};
+  if (leer('asientos').length) return cambios;
+  const cuentas = leer('cuentas');
+  const fijas = CUENTAS_BASE.map((b) => b[0]);
+  const nuevos = {};
+  const recorrer = (padreViejo, padreNuevo) => {
+    const hijas = cuentas.filter((c) => c.padre === padreViejo && fijas.indexOf(c.codigo) < 0)
+      .sort((a, b) => num(a.orden) - num(b.orden) || String(a.codigo).localeCompare(String(b.codigo), 'es', { numeric: true }));
+    let n = 1;
+    hijas.forEach((c) => {
+      // Los .9 de primer nivel quedan para la app (diferencias de arqueo) y no se pisan las cuentas fijas.
+      while (fijas.indexOf(padreNuevo + '.' + n) >= 0 || (padreNuevo.indexOf('.') < 0 && n === 9)) n++;
+      const nuevo = padreNuevo + '.' + n++;
+      nuevos[c.codigo] = { codigo: nuevo, padre: padreNuevo };
+      recorrer(c.codigo, nuevo);
+    });
+  };
+  ['1', '2', '3', '4', '5'].forEach((r) => recorrer(r, r));
+  cuentas.forEach((c) => {
+    const m = nuevos[c.codigo];
+    if (!m || (m.codigo === c.codigo && m.padre === c.padre)) return;
+    cambios[c.codigo] = m.codigo;
+    c.codigo = m.codigo;
+    c.padre = m.padre;
+    escribir('cuentas', c);
+  });
+  if (Object.keys(cambios).length) {
+    leer('atajos').forEach((a) => {
+      let cambio = false;
+      ['categoria', 'medio'].forEach((k) => { if (cambios[a[k]]) { a[k] = cambios[a[k]]; cambio = true; } });
+      if (cambio) escribir('atajos', a);
+    });
+  }
+  return cambios;
 }
 
 function hayApertura(filas) {

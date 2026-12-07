@@ -2,9 +2,9 @@
 // App web sin compilación: habla con un Apps Script pegado a una planilla de Google Sheets.
 'use strict';
 
-const VERSION = '0.1.3';
+const VERSION = '0.1.4';
 // Versión mínima del script que esta app necesita (la manda `estado`).
-const VERSION_SCRIPT = 1;
+const VERSION_SCRIPT = 2;
 const LS_CONFIG = 'hog.config';
 const LS_CACHE = 'hog.cache';
 const LS_COLA = 'hog.cola';
@@ -407,26 +407,29 @@ function toast(msg, error = false, accion = null) {
 }
 
 /** Diálogo para confirmar, pedir el PIN o un texto. Devuelve el valor, true, o null si cancela. */
-function pedir({ titulo, texto, campo = '', etiqueta = 'PIN de administración', valor = '', boton = 'Confirmar' }) {
+function pedir({ titulo, texto, campo = '', etiqueta = 'PIN de administración', valor = '', boton = 'Confirmar', opciones = '' }) {
   const dlg = $('#dlg-pin');
   $('#dlg-pin-titulo').textContent = titulo;
   $('#dlg-pin-texto').textContent = texto || '';
   $('#dlg-pin-texto').hidden = !texto;
   const lab = $('#dlg-pin-campo');
   const inp = $('#dlg-pin-valor');
-  lab.hidden = !campo;
+  lab.hidden = !campo || campo === 'select';
   lab.firstChild.textContent = etiqueta;
+  $('#dlg-pin-campo-sel').hidden = campo !== 'select';
+  $('#dlg-pin-sel-txt').textContent = etiqueta;
+  if (campo === 'select') $('#dlg-pin-sel').innerHTML = opciones;
   inp.type = campo === 'pin' ? 'password' : 'text';
   inp.inputMode = campo === 'pin' ? 'numeric' : 'text';
   inp.value = campo === 'pin' ? (valor || app.pin) : valor;
   $('#dlg-pin-ok').textContent = boton;
   dlg.returnValue = '';
   dlg.showModal();
-  if (campo) setTimeout(() => { inp.focus(); inp.select(); }, 50);
+  if (campo && campo !== 'select') setTimeout(() => { inp.focus(); inp.select(); }, 50);
   return new Promise((ok) => {
     dlg.addEventListener('close', () => {
       if (dlg.returnValue !== 'ok') return ok(null);
-      ok(campo ? inp.value.trim() : true);
+      ok(campo === 'select' ? $('#dlg-pin-sel').value : campo ? inp.value.trim() : true);
     }, { once: true });
   });
 }
@@ -1491,7 +1494,8 @@ function filaClas(c, clase, extra = '') {
     ${clase === 'rubro' && on ? `<button class="icono" data-sub-cuenta="${c.codigo}" title="Agregar categoría" aria-label="Agregar categoría en ${esc(c.nombre)}">＋</button>` : ''}
     ${modoOrden() === 'manual' ? `<button class="icono" data-mover="${c.codigo}" data-dir="-1" title="Subir" aria-label="Subir ${esc(c.nombre)}">↑</button><button class="icono" data-mover="${c.codigo}" data-dir="1" title="Bajar" aria-label="Bajar ${esc(c.nombre)}">↓</button>` : ''}
     <button class="icono" data-editar-cuenta="${c.codigo}" title="Modificar" aria-label="Modificar ${esc(c.nombre)}">✎</button>
-    <button class="icono" data-baja="${c.codigo}" title="${on ? 'Dar de baja' : 'Volver a activar'}" aria-label="${on ? 'Dar de baja' : 'Activar'} ${esc(c.nombre)}">${on ? '⊘' : '↺'}</button></div>`;
+    <button class="icono" data-baja="${c.codigo}" title="${on ? 'Dar de baja' : 'Volver a activar'}" aria-label="${on ? 'Dar de baja' : 'Activar'} ${esc(c.nombre)}">${on ? '⊘' : '↺'}</button>
+    <button class="icono" data-eliminar="${c.codigo}" title="Eliminar" aria-label="Eliminar ${esc(c.nombre)}">🗑</button></div>`;
 }
 
 /** Alta, modificación y baja de rubros, categorías, medios de pago, tarjetas y préstamos. */
@@ -1522,12 +1526,63 @@ async function moverCuenta(codigo, dir) {
   if (i < 0 || j < 0 || j >= hermanas.length) return;
   [hermanas[i], hermanas[j]] = [hermanas[j], hermanas[i]];
   const cambios = hermanas.map((x, k) => ({ x, k })).filter(({ x, k }) => Number(x.orden) !== k);
+  if (!cambios.length) return;
   cambios.forEach(({ x, k }) => { x.orden = k; });
   renderClasificadores();
   try {
-    for (const { x, k } of cambios) await api('cuentaGuardar', { codigo: x.codigo, nombre: x.nombre, orden: k });
+    await api('cuentasOrdenar', { codigos: hermanas.map((x) => x.codigo) });
+    await cargar(true);
+  } catch (e) { toast(e.message, true); cargar(true); }
+}
+
+/** Cuántas veces se usó una cuenta (o sus subcuentas) en toda la historia, según el resumen del script. */
+function usosDe(codigo) {
+  const r = (app.estado && app.estado.resumen) || {};
+  return Object.keys(r).filter((c) => c === codigo || c.startsWith(codigo + '.'))
+    .reduce((n, c) => n + Object.keys(r[c]).filter((m) => C.centavos(r[c][m][0]) || C.centavos(r[c][m][1])).length, 0);
+}
+
+/** Eliminar: sin movimientos se borra; con movimientos se elige por cuál cuenta reemplazarla. */
+async function eliminarCuenta(codigo) {
+  const c = cuenta(codigo);
+  if (!c) return;
+  const subcuentas = cuentas().filter((x) => x.codigo.startsWith(codigo + '.'));
+  if (!usosDe(codigo)) {
+    const texto = `¿Eliminar "${c.nombre}"${subcuentas.length ? ` y sus ${subcuentas.length} categorías` : ''}? No tiene movimientos, así que se borra del todo.`;
+    if (!(await pedir({ titulo: 'Eliminar', texto, boton: 'Eliminar' }))) return;
+    return borrarCuentaEnScript({ codigo }, 'Eliminada ✓');
+  }
+  if (subcuentas.length) {
+    const usadas = subcuentas.filter((x) => esHoja(x.codigo) && usosDe(x.codigo)).map((x) => x.nombre);
+    await pedir({ titulo: 'No se puede eliminar todavía', texto: `"${c.nombre}" tiene categorías con movimientos (${usadas.join(', ')}). Eliminá primero cada una eligiendo por cuál reemplazarla, o dala de baja con ⊘.`, boton: 'Entendido' });
+    return;
+  }
+  // Candidatas: cuentas del mismo tipo, activas y sin subcuentas; primero las del mismo uso.
+  const tipo = C.tipoDe(codigo);
+  const candidatas = hojas(codigo.charAt(0)).filter((x) => x.codigo !== codigo && C.tipoDe(x.codigo) === tipo
+    && !['3.1', C.ARQUEO_FALTANTE, C.ARQUEO_SOBRANTE].includes(x.codigo));
+  const mismas = candidatas.filter((x) => (x.uso || '') === (c.uso || ''));
+  const otras = candidatas.filter((x) => (x.uso || '') !== (c.uso || ''));
+  if (!candidatas.length) {
+    toast('No hay otra cuenta del mismo tipo para pasarle los movimientos. Creala primero o dala de baja con ⊘.', true);
+    return;
+  }
+  const opciones = opcionesAgrupadas(mismas, '', '') + (otras.length ? `<optgroup label="Otras cuentas">${otras.map((x) => `<option value="${esc(x.codigo)}">${esc(x.nombre)} (${esc(nombreCuenta(x.padre))})</option>`).join('')}</optgroup>` : '');
+  const reemplazo = await pedir({
+    titulo: `Eliminar "${c.nombre}"`,
+    texto: `Tiene movimientos cargados. Elegí a qué cuenta pasarlos: se cambia la cuenta en esos movimientos (los montos no cambian y el balance sigue cuadrando) y después se elimina "${c.nombre}". Si alguno es de un mes cerrado no se puede: en ese caso dala de baja con ⊘.`,
+    campo: 'select', etiqueta: 'Reemplazar por', opciones, boton: 'Reemplazar y eliminar',
+  });
+  if (!reemplazo) return;
+  return borrarCuentaEnScript({ codigo, reemplazo }, `Eliminada. Los movimientos pasaron a ${nombreCuenta(reemplazo)} ✓`);
+}
+
+async function borrarCuentaEnScript(datos, mensaje) {
+  try {
+    await api('cuentaBorrar', datos);
+    toast(mensaje);
+    await cargar();
   } catch (e) { toast(e.message, true); }
-  refrescarPronto();
 }
 
 /** Baja = desactivar: la cuenta no se borra (puede tener movimientos), deja de aparecer al cargar. */
@@ -1931,6 +1986,8 @@ function conectarEventos() {
     if (or) { guardarLS(LS_ORDEN, or.dataset.orden); render(); }
     const mv = e.target.closest('[data-mover]');
     if (mv) moverCuenta(mv.dataset.mover, Number(mv.dataset.dir));
+    const el = e.target.closest('[data-eliminar]');
+    if (el) eliminarCuenta(el.dataset.eliminar);
     const nb = e.target.closest('[data-baja]');
     if (nb) bajaCuenta(nb.dataset.baja);
     const nv = e.target.closest('[data-nueva]');
