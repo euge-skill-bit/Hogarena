@@ -2,7 +2,7 @@
 // App web sin compilación: habla con un Apps Script pegado a una planilla de Google Sheets.
 'use strict';
 
-const VERSION = '0.1.12';
+const VERSION = '0.1.13';
 // Versión mínima del script que esta app necesita (la manda `estado`).
 const VERSION_SCRIPT = 3;
 const LS_CONFIG = 'hog.config';
@@ -1457,8 +1457,12 @@ function renderAvisos() {
 
 function renderAjustes() {
   $('#cfg-nombre').value = config.nombre || '';
-  $('#cfg-url').value = config.url || '';
-  $('#cfg-clave').value = config.clave || '';
+  // Ya conectados y sin PIN: la dirección y la clave no se muestran (ni quedan en la página).
+  const bloqueada = conexionBloqueada();
+  $('#conexion-datos').hidden = bloqueada;
+  $('#conexion-bloqueada').hidden = !bloqueada;
+  $('#cfg-url').value = bloqueada ? '' : config.url || '';
+  $('#cfg-clave').value = bloqueada ? '' : config.clave || '';
   $('#btn-invitar').hidden = !app.pin || !config.url;
   const e = app.estado;
   $('#pin-estado').textContent = !e ? '' : !e.hayPin ? 'Todavía no hay PIN: el primero que pongas queda como PIN de administración.'
@@ -1466,6 +1470,8 @@ function renderAjustes() {
   $('#btn-salir-admin').hidden = !app.pin;
   avisarVersionScript();
   if (!e) {
+    // Sin conexión funcionando, la sección Conexión se abre para poder corregirla.
+    $('#aj-conexion').open = true;
     $('#clasificadores').innerHTML = '<p class="nota">Completá la conexión (más abajo) para ver y cargar rubros, categorías, medios de pago y tarjetas.</p>';
     return;
   }
@@ -1775,10 +1781,19 @@ async function dialogoCuenta(tipo, codigo) {
   } catch (e) { toast(e.message, true); }
 }
 
+/**
+ * La dirección y la clave familiar solo se ven con PIN, salvo que todavía no estén cargadas
+ * o que la conexión no funcione (para poder corregirlas sin quedar trabados).
+ */
+function conexionBloqueada() {
+  return !!(config.url && config.clave && app.estado) && !app.pin;
+}
+
 async function guardarConexion(e) {
   e.preventDefault();
-  const url = $('#cfg-url').value.trim();
-  const clave = $('#cfg-clave').value.trim();
+  const bloqueada = conexionBloqueada();
+  const url = bloqueada ? config.url : $('#cfg-url').value.trim();
+  const clave = bloqueada ? config.clave : $('#cfg-clave').value.trim();
   const nombre = $('#cfg-nombre').value.trim();
   if (!nombre) { toast('Poné tu nombre: queda guardado en cada movimiento que cargues', true); $('#cfg-nombre').focus(); return; }
   if (url && !/^https?:\/\//.test(url)) { toast('La dirección tiene que empezar con https://', true); return; }
@@ -2161,6 +2176,7 @@ function conectarEventos() {
     const ed = e.target.closest('[data-editar-cuenta]');
     if (ed) dialogoCuenta('editar', ed.dataset.editarCuenta);
   });
+  $('#aj-conexion').open = !(config.url && config.clave);
   $('#buscar-cuenta').addEventListener('input', (e) => { buscarCuenta = e.target.value; renderClasificadores(); });
   $('#ver-bajas').addEventListener('change', (e) => { guardarLS(LS_VER_BAJAS, e.target.checked); renderClasificadores(); });
   // Plegar o desplegar una caja del plan de cuentas se recuerda en el dispositivo (sin búsqueda activa).

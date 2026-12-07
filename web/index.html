@@ -217,7 +217,7 @@
       <section class="tarjeta clasificadores" id="aj-cuentas">
         <div class="tarjeta-cabeza"><h2>Rubros, categorías y cuentas</h2>
           <div class="segmentado" id="orden-cuentas" role="group" aria-label="Orden de las listas"><button type="button" data-orden="codigo" aria-pressed="true">Por código</button><button type="button" data-orden="az" aria-pressed="false">Orden A–Z</button><button type="button" data-orden="manual" aria-pressed="false">Orden a mano</button></div></div>
-        <p class="nota">Tocá el nombre para cambiarlo, o ⋯ para darla de baja o eliminarla. A la izquierda va el código contable; a la derecha, cuántos movimientos tiene.</p>
+        <p class="nota">Tocá el nombre para cambiarlo, o ⋯ para darla de baja o eliminarla. A la izquierda va el código contable y, junto al nombre, cuántos movimientos tiene.</p>
         <div class="clas-herramientas">
           <input id="buscar-cuenta" type="search" placeholder="Buscar cuenta (nombre o código)" aria-label="Buscar cuenta por nombre o código">
           <label class="interruptor"><input type="checkbox" id="ver-bajas"> Mostrar dadas de baja</label>
@@ -228,12 +228,15 @@
       </section>
       <div class="ajustes">
         <div class="col">
-          <details class="tarjeta" open id="aj-conexion">
+          <details class="tarjeta" id="aj-conexion">
             <summary>Conexión <small>dirección del script y clave familiar</small></summary>
             <form id="form-conexion" class="form-simple">
               <label>Tu nombre en este dispositivo<input id="cfg-nombre" maxlength="40" placeholder="Tu nombre"></label>
-              <label>Dirección del script (termina en /exec)<input id="cfg-url" type="url" placeholder="https://script.google.com/macros/s/…/exec"></label>
-              <label>Clave familiar<input id="cfg-clave" autocomplete="off"></label>
+              <div id="conexion-datos">
+                <label>Dirección del script (termina en /exec)<input id="cfg-url" type="url" placeholder="https://script.google.com/macros/s/…/exec"></label>
+                <label>Clave familiar<input id="cfg-clave" autocomplete="off"></label>
+              </div>
+              <p id="conexion-bloqueada" class="nota" hidden>Ya están conectados. La dirección del script y la clave familiar se ven y se cambian con el PIN de administración (en Personas y permisos).</p>
               <div class="botones"><button class="primario">Guardar y conectar</button><button type="button" id="btn-invitar" class="secundario" hidden>Copiar link de invitación</button></div>
             </form>
           </details>
@@ -282,8 +285,8 @@
           <div id="ayuda-contenido">
             <details open><summary>Primeros pasos</summary><ul>
               <li>La primera vez, la bienvenida pide sus nombres, los rubros con sus categorías, los medios de pago y el saldo de cada cuenta. Con eso arma el asiento de apertura.</li>
-              <li>Todo se puede cambiar después en Ajustes › Rubros, categorías y cuentas: ＋ agrega (arriba de cada caja o dentro de un grupo), tocar el nombre lo cambia y el menú ⋯ de cada cuenta da de baja, vuelve a activar o elimina. El chip de la derecha dice cuántos movimientos tiene la cuenta en toda la historia: "sin uso" si nunca se usó y ★ en las más usadas (en los grupos, la suma de sus cuentas). Arriba hay un buscador por nombre o código y el interruptor "Mostrar dadas de baja"; cada caja se pliega tocando su título. Si lo que eliminás tiene movimientos, elegís por cuál cuenta reemplazarlo y esos movimientos pasan a la nueva (no se puede si alguno es de un mes cerrado). Mientras no haya ningún movimiento, los códigos de cuenta se rearman solos según el orden; desde el primer movimiento quedan fijos. Están agrupados por cuenta contable, en orden: 1 Activo (medios de pago y préstamos que les deben), 2 Pasivo (tarjetas y préstamos recibidos), 3 Patrimonio (lo arma la app), 4 Ingresos y 5 Gastos. Cada uno muestra su código contable a la izquierda. Arriba se elige el orden: por código (el de entrada) o A–Z (lo nuevo se acomoda solo), o a mano con ↑ ↓. Las compensaciones siempre salen en el orden a mano. Dar de baja no borra lo cargado: la cuenta deja de aparecer al cargar. La bienvenida se puede volver a abrir desde Ajustes › Datos.</li>
-              <li>En cada dispositivo hay que poner la dirección del script, la clave familiar y tu nombre (Ajustes › Conexión), o abrir el link de invitación.</li></ul></details>
+              <li>Todo se puede cambiar después en Ajustes › Rubros, categorías y cuentas: ＋ agrega (arriba de cada caja o dentro de un grupo), tocar el nombre lo cambia y el menú ⋯ de cada cuenta da de baja, vuelve a activar o elimina. El chip junto al nombre dice cuántos movimientos tiene la cuenta en toda la historia: "sin uso" si nunca se usó y ★ en las más usadas (en los grupos, la suma de sus cuentas). Arriba hay un buscador por nombre o código y el interruptor "Mostrar dadas de baja". El plan se lee de arriba abajo (1 Activo, 2 Pasivo, 3 Patrimonio, 4 Ingresos, 5 Gastos) y cada cuenta de primer nivel se pliega tocando su título. Si lo que eliminás tiene movimientos, elegís por cuál cuenta reemplazarlo y esos movimientos pasan a la nueva (no se puede si alguno es de un mes cerrado). Mientras no haya ningún movimiento, los códigos de cuenta se rearman solos según el orden; desde el primer movimiento quedan fijos. Están agrupados por cuenta contable, en orden: 1 Activo (medios de pago y préstamos que les deben), 2 Pasivo (tarjetas y préstamos recibidos), 3 Patrimonio (lo arma la app), 4 Ingresos y 5 Gastos. Cada uno muestra su código contable a la izquierda. Arriba se elige el orden: por código (el de entrada) o A–Z (lo nuevo se acomoda solo), o a mano con ↑ ↓. Las compensaciones siempre salen en el orden a mano. Dar de baja no borra lo cargado: la cuenta deja de aparecer al cargar. La bienvenida se puede volver a abrir desde Ajustes › Datos.</li>
+              <li>En cada dispositivo hay que poner la dirección del script, la clave familiar y tu nombre (Ajustes › Conexión), o abrir el link de invitación. Una vez conectados, la dirección y la clave familiar quedan ocultas: se ven y se cambian entrando con el PIN de administración.</li></ul></details>
             <details><summary>Cargar un movimiento</summary><ul>
               <li>Elegí el tipo: Gasto, Ingreso, Pago de tarjeta, Transferencia o Préstamo.</li>
               <li>En la PC completá la fila de carga: Tab pasa de campo y Enter agrega. En el celular tocá "+".</li>

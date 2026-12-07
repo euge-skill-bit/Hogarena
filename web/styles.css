@@ -247,7 +247,7 @@ details.tarjeta[open] > summary { margin-bottom: 10px; }
 .clas-herramientas input[type=search] { flex: 1 1 240px; min-height: 44px; }
 .interruptor { flex-direction: row; align-items: center; gap: 8px; min-height: 44px; font-size: 14px; color: var(--texto, inherit); }
 .interruptor input { width: 20px; height: 20px; }
-.clas-grilla { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 12px; align-items: start; }
+.clas-grilla { display: grid; grid-template-columns: 1fr; gap: 10px; }
 .clas { border: 1px solid var(--borde); border-radius: 10px; padding: 4px 12px 10px; }
 .clas > summary { list-style: none; cursor: pointer; display: flex; align-items: center; min-height: 44px; }
 .clas > summary::-webkit-details-marker { display: none; }
@@ -260,7 +260,7 @@ details.tarjeta[open] > summary { margin-bottom: 10px; }
 .clas .agregar-fila { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 8px; }
 .clas-fila { display: flex; align-items: center; gap: 6px; min-height: 44px; border-bottom: 1px solid #F1F3F5; padding-left: calc(var(--nivel, 0) * 20px); }
 .clas-fila .cod { color: var(--suave); font-variant-numeric: tabular-nums; min-width: 46px; font-size: 13px; }
-.clas-fila .nom { flex: 1; min-width: 0; text-align: left; background: none; border: 0; padding: 6px 0; font: inherit; color: inherit; cursor: pointer; }
+.clas-fila .nom { flex: 0 1 auto; min-width: 0; text-align: left; background: none; border: 0; padding: 6px 0; font: inherit; color: inherit; cursor: pointer; }
 .clas-fila span.nom { cursor: default; }
 .clas-fila button.nom:hover { text-decoration: underline; }
 .clas-fila.grupo { background: #F4F6F8; border-radius: 8px; border-bottom-color: transparent; margin-top: 4px; padding-right: 4px; }
@@ -269,7 +269,7 @@ details.tarjeta[open] > summary { margin-bottom: 10px; }
 .clas-fila.inactiva .nom { color: var(--suave); }
 .clas-fila.inactiva .nom { text-decoration: line-through; }
 .clas-fila .icono { width: 44px; height: 44px; font-size: 18px; }
-.clas-fila .acciones { display: flex; justify-content: flex-end; min-width: 88px; }
+.clas-fila .acciones { display: flex; justify-content: flex-end; min-width: 88px; margin-left: auto; }
 .clas-grilla.manual .clas-fila .acciones { min-width: 176px; }
 @media (max-width: 760px) {
   .clas { padding: 4px 8px 8px; }
@@ -278,6 +278,7 @@ details.tarjeta[open] > summary { margin-bottom: 10px; }
   .clas-fila .nom { overflow-wrap: anywhere; }
   .clas-fila .acciones, .clas-grilla.manual .clas-fila .acciones { min-width: 0; }
 }
+.clas-fila .chip-uso { margin-right: auto; }
 .chip-uso { font-size: 12px; border-radius: 999px; padding: 2px 8px; background: #EEF0F3; color: var(--suave); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .chip-uso.cero { background: none; border: 1px dashed var(--borde-fuerte); font-style: italic; }
 .chip-uso.top { background: #E3F1EC; color: #0F5E48; font-weight: 600; }
