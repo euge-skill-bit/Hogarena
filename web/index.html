@@ -76,6 +76,7 @@
             <button type="button" data-tipo="transferencia" aria-checked="false" role="radio">Transferencia</button>
             <button type="button" data-tipo="prestamo" aria-checked="false" role="radio">Préstamo</button>
           </div>
+          <button type="button" id="btn-ticket" class="dictar" title="Leer el QR fiscal de un ticket"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h2v2h-2zM18 14h2v2h-2zM14 18h2v2h-2zM18 18h2v2h-2zM16 16h2v2h-2z"/></svg>Ticket</button>
           <button type="button" id="btn-dictar" class="dictar" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>Dictar</button>
         </div>
         <div class="form-campos">
@@ -152,6 +153,7 @@
       </div>
 
       <div class="flotantes solo-celular">
+        <button id="fab-ticket" class="fab-chico" aria-label="Cargar un ticket con QR"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h2v2h-2zM18 14h2v2h-2zM14 18h2v2h-2zM18 18h2v2h-2zM16 16h2v2h-2z"/></svg></button>
         <button id="fab-voz" class="fab-chico" aria-label="Dictar un movimiento" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>
         <button id="fab-nuevo" class="fab" aria-label="Nuevo movimiento">+</button>
       </div>
@@ -311,6 +313,10 @@
               <li>Al escribir el concepto, Hogareña completa la categoría y el medio de pago de la última vez.</li>
               <li>Si te equivocaste, tocá Deshacer en el aviso, o editá el movimiento con doble clic (en el celular, tocándolo).</li>
               <li>Los atajos cargan de un toque las combinaciones de siempre. Se crean con "Guardar como atajo".</li></ul></details>
+            <details><summary>Tickets con QR</summary><ul>
+              <li>Los tickets y facturas tienen un código QR de ARCA. Tocá "Ticket" (en el celular, el botón del QR, arriba del +) y apuntá la cámara al QR. Si no tenés cámara o no lo lee, usá "Desde una foto".</li>
+              <li>Hogareña completa la fecha y el monto del ticket y anota el comprobante y el CUIT del comercio en las notas. El QR no trae el nombre del comercio: la primera vez escribí el concepto y elegí categoría y medio; las siguientes veces, con el mismo comercio, los completa solo (se recuerda en cada dispositivo).</li>
+              <li>Nunca guarda solo: revisá los datos y tocá Agregar. Si el ticket está en otra moneda, el monto se pasa a pesos con la cotización del ticket. Si es una nota de crédito, te avisa para que la cargues como devolución.</li></ul></details>
             <details><summary>Dictar por voz</summary><ul>
               <li>Tocá Dictar o el micrófono y decí, por ejemplo: "panadería 2.100 pesos con Mercado Pago ayer".</li>
               <li>Hogareña resalta lo que entendió: monto, categoría, medio de pago y fecha. Revisalo, corregí lo que haga falta y confirmá.</li>
@@ -441,7 +447,26 @@
 
   <div id="toast" class="toast" role="status" hidden><span id="toast-txt"></span><button id="toast-accion" hidden></button></div>
 
+  <!-- Cámara para el QR de los tickets -->
+  <div id="camara" class="camara" hidden>
+    <video id="video" playsinline muted></video>
+    <div id="lector-respaldo" hidden></div>
+    <div id="lector-foto" hidden></div>
+    <div class="mira"></div>
+    <div class="camara-pie">
+      <p id="camara-msg">Apuntá al código QR del ticket</p>
+      <p id="camara-diag" class="camara-diag"></p>
+      <div class="botones centro">
+        <button type="button" id="cam-linterna" class="secundario" hidden>💡 Linterna</button>
+        <button type="button" id="cam-cambiar" class="secundario" hidden>🔄 Cambiar cámara</button>
+        <label class="secundario boton-foto">🖼 Desde una foto<input type="file" id="cam-foto" accept="image/*" hidden></label>
+        <button type="button" id="cam-cerrar" class="primario">Cerrar</button>
+      </div>
+    </div>
+  </div>
+
   <script src="contable.js"></script>
+  <script src="ticket.js"></script>
   <script src="voz.js"></script>
   <script src="xlsx.js"></script>
   <script src="app.js"></script>

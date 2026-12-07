@@ -2,13 +2,15 @@
 // App web sin compilación: habla con un Apps Script pegado a una planilla de Google Sheets.
 'use strict';
 
-const VERSION = '0.2.2';
+const VERSION = '0.2.3';
 // Versión mínima del script que esta app necesita (la manda `estado`).
 const VERSION_SCRIPT = 4;
 const LS_CONFIG = 'hog.config';
 const LS_CACHE = 'hog.cache';
 const LS_COLA = 'hog.cola';
 const LS_ULTIMOS = 'hog.ultimos';
+/** Comercios ya cargados con ticket: { cuit: { concepto, categoria, medio } } (por dispositivo). */
+const LS_CUITS = 'hog.cuits';
 const SS_PIN = 'hog.pin';
 
 const $ = (sel, raiz = document) => raiz.querySelector(sel);
@@ -878,6 +880,7 @@ function limpiarForm(mantenerFecha) {
     '#m-categoria', '#m-medio', '#m-destino', '#m-prestamo'].forEach((id) => { $(id).value = ''; });
   $('#m-fecha').value = mantenerFecha && fecha ? fecha : fechaPorDefecto();
   app.origen = 'manual';
+  app.ticketCuit = null;
   app.editando = null;
   renderForm();
 }
@@ -908,6 +911,12 @@ async function guardarMovimiento(otro) {
   const ult = leerLS(LS_ULTIMOS, {});
   ult[app.tipo] = { medio: m.medio };
   guardarLS(LS_ULTIMOS, ult);
+  // Lo cargado con un ticket se recuerda por CUIT, para completar solo la próxima vez.
+  if (datos.origen === 'ticket' && app.ticketCuit) {
+    const cuits = leerLS(LS_CUITS, {});
+    cuits[app.ticketCuit] = { concepto, categoria: m.categoria, medio: m.medio };
+    guardarLS(LS_CUITS, cuits);
+  }
   limpiarForm(true);
   if (!otro) cerrarFormCelular();
   try {
@@ -1128,6 +1137,38 @@ function interpretarVoz(texto) {
   $('#voz-resultado').innerHTML = filas.map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join('');
   $('#voz-estado').textContent = 'Revisá lo que entendí. Lo que falte lo completás en el formulario.';
   $('#voz-usar').disabled = false;
+}
+
+// ───────────────────────── Tickets con QR ─────────────────────────
+
+/** Lee el QR fiscal de un ticket y completa el formulario de gasto. Nunca guarda solo. */
+async function cargarTicket() {
+  const texto = await Ticket.escanear();
+  if (!texto) return;
+  const t = Ticket.leerQr(texto);
+  if (!t) { toast('Ese QR no es el de un ticket o factura de ARCA. Probá con el QR fiscal (suele estar abajo del ticket).', true); return; }
+  if (app.editando) cancelarEdicion();
+  app.tipo = 'gasto';
+  renderForm();
+  const previo = leerLS(LS_CUITS, {})[t.cuit] || {};
+  $('#m-fecha').value = t.fecha;
+  $('#m-monto').value = formato.format(t.importe);
+  $('#m-concepto').value = previo.concepto || '';
+  const poner = (id, v) => { if (v && [...$(id).options].some((o) => o.value === v)) $(id).value = v; };
+  poner('#m-categoria', previo.categoria);
+  poner('#m-medio', previo.medio);
+  const moneda = t.moneda !== 'PES' ? ` · ${t.moneda} ${formato.format(t.importeOriginal)} a ${formato.format(t.cotizacion)}` : '';
+  $('#m-notas').value = [t.comprobante, t.cuit ? `CUIT ${t.cuit}` : ''].filter(Boolean).join(' · ') + moneda;
+  app.origen = 'ticket';
+  app.ticketCuit = t.cuit || null;
+  renderForm();
+  actualizarPrevia();
+  irA('movimientos');
+  abrirFormCelular();
+  if (t.notaCredito) toast('Es una nota de crédito (una devolución): revisá si conviene cargarla como Ingreso › Reintegros.', true);
+  else if (mesCerrado(t.fecha.slice(0, 7))) toast(`El ticket es de ${nombreMes(t.fecha.slice(0, 7))}, que está cerrado: cambiá la fecha a un mes abierto.`, true);
+  else toast(previo.concepto ? 'Leído del ticket: revisá los datos y tocá Agregar.' : 'Leído del ticket: escribí el concepto, elegí categoría y medio, y tocá Agregar.');
+  (previo.concepto ? $('#btn-guardar') : $('#m-concepto')).focus();
 }
 
 function usarVoz() {
@@ -2410,6 +2451,8 @@ function conectarEventos() {
   $('#fab-nuevo').addEventListener('click', nuevoMovimiento);
   $('#fab-voz').addEventListener('click', abrirVoz);
   $('#btn-dictar').addEventListener('click', abrirVoz);
+  $('#btn-ticket').addEventListener('click', cargarTicket);
+  $('#fab-ticket').addEventListener('click', cargarTicket);
   $('#voz-mic').addEventListener('click', escuchar);
   $('#voz-usar').addEventListener('click', usarVoz);
   $('#dlg-voz').addEventListener('close', () => { if (escucha) escucha.parar(); });

@@ -242,4 +242,22 @@ prueba('gastos fijos contra variables (la marca del rubro alcanza a sus categor√
   assert.deepStrictEqual(f.detalle.map((d) => d.codigo), ['5.1.2', '5.2.1']);
 });
 
+prueba('ticket: QR fiscal de ARCA', () => {
+  const T = require('../web/ticket.js');
+  const qr = (o, base = 'https://www.afip.gob.ar/fe/qr/?p=') => base + Buffer.from(JSON.stringify(o)).toString('base64');
+  const d = { ver: 1, fecha: '2026-12-05', cuit: 30712345678, ptoVta: 3, tipoCmp: 6, nroCmp: 12345, importe: 48199.5, moneda: 'PES', ctz: 1, tipoDocRec: 99, nroDocRec: 0, tipoCodAut: 'E', codAut: 70417054367476 };
+  const r = T.leerQr(qr(d));
+  assert.strictEqual(r.fecha, '2026-12-05');
+  assert.strictEqual(r.cuit, '30-71234567-8');
+  assert.strictEqual(r.importe, 48199.5);
+  assert.strictEqual(r.comprobante, 'Factura B 0003-00012345');
+  assert.strictEqual(r.notaCredito, false);
+  // Otra moneda: se pasa a pesos con la cotizaci√≥n. Dominio nuevo de ARCA y base64 sin relleno.
+  const u = T.leerQr(qr(Object.assign({}, d, { moneda: 'DOL', ctz: 1000, importe: 12.5, tipoCmp: 8 }), 'https://www.arca.gob.ar/fe/qr/?p=').replace(/=+$/, ''));
+  assert.strictEqual(u.importe, 12500); assert.strictEqual(u.importeOriginal, 12.5); assert.strictEqual(u.notaCredito, true);
+  assert.strictEqual(T.leerQr('https://example.com/?p=abc'), null);
+  assert.strictEqual(T.leerQr('7790001234567'), null);
+  assert.strictEqual(T.leerQr('https://www.afip.gob.ar/fe/qr/?p=@@@'), null);
+});
+
 console.log(`\n${n} pruebas contables OK`);

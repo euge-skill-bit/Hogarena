@@ -27,6 +27,7 @@ web/index.html        Una sola página con pestañas (Movimientos, Balance, Indi
 web/app.js            Lógica principal (secciones con "// ───")
 web/contable.js       Reglas contables puras: armar asientos por tipo, saldos, mayor, balance, patrimonio
 web/xlsx.js           Escritor mínimo de .xlsx (compensaciones), sin librerías
+web/ticket.js         Tickets: `Ticket.leerQr` (QR fiscal de ARCA, lógica pura) y `Ticket.escanear` (cámara: BarcodeDetector + html5-qrcode de respaldo, patrón de Provista; también "Desde una foto")
 web/voz.js            Dictado: Web Speech API + interpretación de la frase (monto, concepto, medio, fecha)
 web/styles.css
 web/sw.js             Service worker (cache de la app)
@@ -138,4 +139,4 @@ node dev/servidor.js     # sirve la app y simula la planilla con el mismo Code.g
 
 ## Estado
 
-Versión 0.2 en curso (app 0.2.2, `CACHE` hogarena-v20, script v4). Repo `euge-skill-bit/Hogarena`. Repo público con Pages activo. Planilla creada e implementada. Se trabaja en la carpeta local de la usuaria y se sube a GitHub desde ahí. La usuaria pegó e implementó el script v4 (según avisó el 7/12/2026; trae `usos`, `tarjetas`/`desdeTarjetas`, la hoja Presupuesto con `presupuestoGuardar` y la columna `fijo` de Cuentas). Pendiente: probar con la planilla real.
+Versión 0.2 en curso (app 0.2.3, `CACHE` hogarena-v21, script v4). Repo `euge-skill-bit/Hogarena`. Repo público con Pages activo. Planilla creada e implementada. Se trabaja en la carpeta local de la usuaria y se sube a GitHub desde ahí. La usuaria pegó e implementó el script v4 (según avisó el 7/12/2026; trae `usos`, `tarjetas`/`desdeTarjetas`, la hoja Presupuesto con `presupuestoGuardar` y la columna `fijo` de Cuentas). Pendiente: probar con la planilla real.
