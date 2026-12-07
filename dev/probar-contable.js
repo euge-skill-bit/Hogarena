@@ -204,4 +204,42 @@ prueba('presupuesto contra real: rubro propio o suma de categorías', () => {
   assert.strictEqual(p.total.real, 48199);
 });
 
+prueba('mismo mes del año anterior', () => {
+  const r2 = resumenDe([
+    { fecha: '2025-12-05', lineas: C.armarLineas({ tipo: 'gasto', monto: 40000, categoria: '5.1.1', medio: '1.1' }) },
+    { fecha: '2025-12-01', lineas: C.armarLineas({ tipo: 'ingreso', monto: 1000000, categoria: '4.1.1', medio: '1.1' }) },
+    { fecha: '2026-12-05', lineas: C.armarLineas({ tipo: 'gasto', monto: 50000, categoria: '5.1.1', medio: '1.1' }) },
+    { fecha: '2026-12-06', lineas: C.armarLineas({ tipo: 'gasto', monto: 8000, categoria: '5.2.1', medio: '1.1' }) },
+    { fecha: '2026-12-01', lineas: C.armarLineas({ tipo: 'ingreso', monto: 1200000, categoria: '4.1.1', medio: '1.1' }) },
+  ]);
+  assert.strictEqual(C.mesAnioAnterior('2026-01'), '2025-01');
+  const c = C.comparacionAnual(cuentas, r2, '2026-12');
+  assert.strictEqual(c.anterior, '2025-12');
+  const hogar = c.gastos.find((g) => g.codigo === '5.1');
+  assert.strictEqual(hogar.actual, 50000); assert.strictEqual(hogar.anterior, 40000); assert.strictEqual(hogar.variacion, 0.25);
+  assert.strictEqual(c.gastos.find((g) => g.codigo === '5.2').variacion, null);
+  assert.strictEqual(c.totales.resultado.actual, 1200000 - 58000);
+  assert.strictEqual(c.totales.resultado.anterior, 1000000 - 40000);
+  assert(!c.gastos.some((g) => g.codigo === '5.6'));
+});
+
+prueba('gastos fijos contra variables (la marca del rubro alcanza a sus categorías)', () => {
+  const cs = [
+    { codigo: '5', padre: '' }, { codigo: '5.1', padre: '5', nombre: 'Gtos Hogar' }, { codigo: '5.1.1', padre: '5.1', nombre: 'Super' },
+    { codigo: '5.1.2', padre: '5.1', nombre: 'Alquiler', fijo: 'si' }, { codigo: '5.2', padre: '5', nombre: 'Imp-Serv', fijo: 'si' },
+    { codigo: '5.2.1', padre: '5.2', nombre: 'Luz' }, { codigo: '5.3', padre: '5', nombre: 'Varios' },
+  ];
+  const r3 = resumenDe([
+    { fecha: '2026-12-02', lineas: C.armarLineas({ tipo: 'gasto', monto: 30000, categoria: '5.1.1', medio: '1.1' }) },
+    { fecha: '2026-12-03', lineas: C.armarLineas({ tipo: 'gasto', monto: 200000, categoria: '5.1.2', medio: '1.1' }) },
+    { fecha: '2026-12-04', lineas: C.armarLineas({ tipo: 'gasto', monto: 15000, categoria: '5.2.1', medio: '1.1' }) },
+    { fecha: '2026-12-05', lineas: C.armarLineas({ tipo: 'gasto', monto: 5000, categoria: '5.3', medio: '1.1' }) },
+  ]);
+  const f = C.fijosVariables(cs, r3, '2026-12');
+  assert.strictEqual(f.fijos, 215000);
+  assert.strictEqual(f.variables, 35000);
+  assert.strictEqual(f.total, C.saldoDelMes(r3, '5', '2026-12'));
+  assert.deepStrictEqual(f.detalle.map((d) => d.codigo), ['5.1.2', '5.2.1']);
+});
+
 console.log(`\n${n} pruebas contables OK`);

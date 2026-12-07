@@ -2,7 +2,7 @@
 // App web sin compilación: habla con un Apps Script pegado a una planilla de Google Sheets.
 'use strict';
 
-const VERSION = '0.2.1';
+const VERSION = '0.2.2';
 // Versión mínima del script que esta app necesita (la manda `estado`).
 const VERSION_SCRIPT = 4;
 const LS_CONFIG = 'hog.config';
@@ -1480,6 +1480,8 @@ function renderIndicadores() {
     + tile('Gasto promedio', conGasto.length ? plata(promGasto) : '—', conGasto.length ? `meses anteriores (${conGasto.length} con datos)` : 'todavía no hay meses anteriores');
   renderGrafico();
   renderTarjetasAPagar();
+  renderAnual();
+  renderFijos();
   // Gastos por rubro del mes.
   const porRubro = rubros('5').map((c) => ({ c, v: C.saldoDelMes(r, c.codigo, mes) })).filter((x) => x.v > 0).sort((a, b) => b.v - a.v);
   const max = porRubro.length ? porRubro[0].v : 1;
@@ -1536,6 +1538,48 @@ function renderGrafico() {
     globo.hidden = false;
   });
   svg.addEventListener('pointerleave', () => { globo.hidden = true; });
+}
+
+// ───────────────────────── Año anterior, fijos y variables ─────────────────────────
+
+/** "▲ 25 %", "▼ 10 %", "= igual" o "nuevo" (si el año pasado no hubo nada). En gastos subir es malo; en ingresos, bueno. */
+function textoVariacion(v, actual, esGasto) {
+  if (v === null) return actual ? '<span class="var-nuevo">nuevo</span>' : '';
+  const pct = Math.round(v * 100);
+  if (!pct) return '<span class="var-igual">= igual</span>';
+  const malo = esGasto ? pct > 0 : pct < 0;
+  return `<span class="${malo ? 'var-malo' : 'var-bueno'}">${pct > 0 ? '▲' : '▼'} ${Math.abs(pct)} %</span>`;
+}
+
+/** Indicadores › Contra el año anterior: el mes que se mira contra el mismo mes del año pasado. */
+function renderAnual() {
+  const c = C.comparacionAnual(cuentas(), app.estado.resumen, app.mes);
+  $('#ind-anual-titulo').textContent = `${nombreMes(app.mes)} contra ${nombreMes(c.anterior)}`;
+  const t = c.totales;
+  if (!t.ingresos.anterior && !t.gastos.anterior) {
+    $('#ind-anual').innerHTML = `<p class="nota">Todavía no hay movimientos de ${nombreMes(c.anterior)} para comparar. Cuando pase un año de carga, acá vas a ver cuánto subió o bajó cada rubro.</p>`;
+    return;
+  }
+  const fila = (f, esGasto, clase = '') => `<tr class="${clase}"><td>${esc(f.nombre)}</td><td class="num">${plata(f.anterior)}</td><td class="num">${plata(f.actual)}</td><td class="num">${textoVariacion(f.variacion, f.actual, esGasto)}</td></tr>`;
+  $('#ind-anual').innerHTML = `<div class="tabla-caja"><table class="tabla tabla-anual"><thead><tr><th>Rubro</th><th class="num">${nombreMes(c.anterior, true)}</th><th class="num">${nombreMes(app.mes, true)}</th><th class="num">Variación</th></tr></thead><tbody>
+    ${c.gastos.map((f) => fila(f, true)).join('')}${fila(t.gastos, true, 'total')}
+    ${c.ingresos.map((f) => fila(f, false)).join('')}${fila(t.ingresos, false, 'total')}
+    ${fila(Object.assign({}, t.resultado, { nombre: 'Resultado del mes' }), false, 'total')}</tbody></table></div>`;
+}
+
+/** Indicadores › Gastos fijos y variables del mes. */
+function renderFijos() {
+  const f = C.fijosVariables(cuentas(), app.estado.resumen, app.mes);
+  const hayMarcas = cuentas().some((c) => c.fijo === 'si');
+  if (!hayMarcas) {
+    $('#ind-fijos').innerHTML = '<p class="nota">Todavía no hay gastos marcados como fijos. En Ajustes, tocá el nombre de una categoría o rubro (alquiler, expensas, servicios…) y marcá "Gasto fijo".</p>';
+    return;
+  }
+  if (!f.total) { $('#ind-fijos').innerHTML = '<p class="nota">Sin gastos este mes.</p>'; return; }
+  const pf = Math.round((f.fijos / f.total) * 100);
+  $('#ind-fijos').innerHTML = `<div class="fijos-barra" role="img" aria-label="Fijos ${pf} %, variables ${100 - pf} %"><i class="fijos-f" style="width:${pf}%"></i><i class="fijos-v" style="width:${100 - pf}%"></i></div>
+    <div class="fijos-leyenda"><span><i class="punto fijos-f"></i>Fijos <b>${plata(f.fijos)}</b> (${pf} %)</span><span><i class="punto fijos-v"></i>Variables <b>${plata(f.variables)}</b> (${100 - pf} %)</span></div>
+    ${f.detalle.length ? `<ol class="lista-simple">${f.detalle.map((d) => `<li><span>${esc(d.nombre)} <span class="etiqueta">fijo</span></span><span class="num">${plata(d.monto)}</span></li>`).join('')}</ol>` : '<p class="nota">Este mes no hubo gastos fijos.</p>'}`;
 }
 
 // ───────────────────────── Tarjetas a pagar ─────────────────────────
@@ -1737,8 +1781,9 @@ function chipUsos(c, usos) {
 function filaClas(c, nivelFila, opciones) {
   const { grupo, nuevaTipo, sub, usos, pliegue } = opciones;
   const on = activaSola(c);
-  const extra = c.uso === 'tarjeta' ? (c.cierre || c.vencimiento ? ` <span class="nota">cierra ${c.cierre || '?'} · vence ${c.vencimiento || '?'}</span>` : '')
-    : c.uso === 'prestamo' ? ' <span class="etiqueta">préstamo</span>' : '';
+  const extra = c.uso === 'tarjeta' ? ` ${diasTarjeta(c)}`
+    : c.uso === 'prestamo' ? ' <span class="etiqueta">préstamo</span>'
+      : c.fijo === 'si' ? ' <span class="etiqueta">fijo</span>' : '';
   const agregar = !on ? '' : sub ? `<button class="icono" data-sub-cuenta="${c.codigo}" title="Agregar categoría" aria-label="Agregar categoría en ${esc(c.nombre)}">＋</button>`
     : nuevaTipo ? `<button class="icono" data-nueva="${nuevaTipo}" data-padre="${c.codigo}" title="Agregar dentro" aria-label="Agregar dentro de ${esc(c.nombre)}">＋</button>` : '';
   const mover = modoOrden() === 'manual'
@@ -1755,6 +1800,15 @@ function codigoPlegable(c, pliegue) {
   if (!pliegue) return `<span class="cod">${c.codigo}</span>`;
   const accion = pliegue.cerrado ? 'Desplegar' : 'Plegar';
   return `<button type="button" class="cod plegar" data-plegar="${c.codigo}" aria-expanded="${!pliegue.cerrado}" title="${accion}" aria-label="${accion} ${esc(c.nombre)}"><span aria-hidden="true">${pliegue.cerrado ? '▸' : '▾'}</span> ${c.codigo}</button>`;
+}
+
+/** "cierre 25 · vto 5" de una tarjeta; si falta alguno de los dos días, lo dice. */
+function diasTarjeta(c) {
+  const ci = Number(c.cierre);
+  const ve = Number(c.vencimiento);
+  if (ci && ve) return `<span class="dias-tarj">cierre ${ci} · vto ${ve}</span>`;
+  const falta = !ci && !ve ? 'día de cierre y vto' : !ci ? 'día de cierre' : 'día de vto';
+  return `<span class="dias-tarj falta">${ci ? `cierre ${ci} · ` : ''}${ve ? `vto ${ve} · ` : ''}falta ${falta}</span>`;
 }
 
 /** Cuenta fija de la app (3.1 Saldos iniciales, etc.): se muestra con su código pero sin botones. */
@@ -1957,6 +2011,9 @@ async function dialogoCuenta(tipo, codigo) {
   $('#cuenta-activa').checked = editando ? activa(editando) : true;
   $('#cuenta-campos-tarjeta').hidden = uso !== 'tarjeta';
   $('#cuenta-activa').parentElement.hidden = true;
+  const esGasto = editando ? C.tipoDe(editando.codigo) === 'gasto' : tipo === 'rubro-gasto' || (tipo === 'sub' && C.tipoDe(codigo) === 'gasto');
+  $('#cuenta-campo-fijo').hidden = !esGasto;
+  $('#cuenta-fijo').checked = !!(editando && editando.fijo === 'si');
   let padres = [];
   if (tipo === 'medio') padres = ['1'].concat(hijos('1').filter((c) => !c.uso).map((c) => c.codigo));
   if (tipo === 'tarjeta') padres = ['2'].concat(hijos('2').filter((c) => !c.uso).map((c) => c.codigo));
@@ -1983,6 +2040,7 @@ async function dialogoCuenta(tipo, codigo) {
     if (comoTarjeta) return dialogoCuentaConNombre('tarjeta', nombre);
   }
   const datos = { nombre, cierre: $('#cuenta-cierre').value, vencimiento: $('#cuenta-venc').value };
+  if (esGasto) datos.fijo = $('#cuenta-fijo').checked ? 'si' : '';
   if (editando) datos.codigo = editando.codigo;
   else {
     datos.padre = tipo === 'rubro-gasto' ? '5' : tipo === 'rubro-ingreso' ? '4' : tipo === 'sub' ? codigo : $('#cuenta-padre').value;

@@ -356,6 +356,70 @@
     return { filas, total: { presupuesto: pesos(p), real: pesos(real), diferencia: pesos(p - real), uso: p ? real / p : 0 } };
   }
 
+  // ───────────── Comparaciones ─────────────
+
+  /** El mismo mes del año anterior: '2026-12' → '2025-12'. */
+  function mesAnioAnterior(mes) {
+    const [a, m] = mes.split('-');
+    return `${Number(a) - 1}-${m}`;
+  }
+
+  /** Variación relativa (0,25 = +25 %). null si antes no hubo nada (no se puede comparar). */
+  function variacion(actual, anterior) {
+    const a = centavos(anterior);
+    return a ? (centavos(actual) - a) / a : null;
+  }
+
+  /**
+   * Este mes contra el mismo mes del año anterior, por rubro de ingreso y de gasto, más los totales.
+   * Devuelve { mes, anterior, ingresos: [filas], gastos: [filas], totales: { ingresos, gastos, resultado } };
+   * cada fila/total es { codigo, nombre, actual, anterior, variacion }.
+   */
+  function comparacionAnual(cuentas, resumen, mes) {
+    const ant = mesAnioAnterior(mes);
+    const ordenar = (lista) => lista.slice().sort((a, b) => (a.orden || 0) - (b.orden || 0) || a.codigo.localeCompare(b.codigo, 'es', { numeric: true }));
+    const fila = (codigo, nombre, f) => {
+      const actual = f ? f(mes) : saldoDelMes(resumen, codigo, mes);
+      const anterior = f ? f(ant) : saldoDelMes(resumen, codigo, ant);
+      return { codigo, nombre, actual, anterior, variacion: variacion(actual, anterior) };
+    };
+    const rubros = (r) => ordenar(cuentas.filter((c) => c.padre === r && c.codigo !== r + '.9'))
+      .map((c) => fila(c.codigo, c.nombre)).filter((x) => x.actual || x.anterior);
+    return {
+      mes, anterior: ant,
+      ingresos: rubros('4'), gastos: rubros('5'),
+      totales: {
+        ingresos: fila('4', 'Ingresos'), gastos: fila('5', 'Gastos'),
+        resultado: fila('', 'Resultado', (m) => resultado(resumen, m)),
+      },
+    };
+  }
+
+  /**
+   * Gastos fijos contra variables en un mes. Una cuenta de gasto es fija si ella o su rubro tienen fijo = 'si'.
+   * Devuelve { fijos, variables, total, detalle: [{ codigo, nombre, monto }] } (detalle = cuentas fijas con gasto).
+   */
+  function fijosVariables(cuentas, resumen, mes) {
+    const porCodigo = {};
+    cuentas.forEach((c) => { porCodigo[c.codigo] = c; });
+    const esFija = (cod) => {
+      for (let x = cod; x && x.includes('.'); x = padreDe(x)) if (porCodigo[x] && porCodigo[x].fijo === 'si') return true;
+      return false;
+    };
+    const hojas = cuentas.filter((c) => tipoDe(c.codigo) === 'gasto' && c.codigo.includes('.') && !cuentas.some((h) => h.padre === c.codigo));
+    let fijos = 0;
+    let variables = 0;
+    const detalle = [];
+    hojas.forEach((c) => {
+      const v = centavos(saldoDelMes(resumen, c.codigo, mes));
+      if (!v) return;
+      if (esFija(c.codigo)) { fijos += v; detalle.push({ codigo: c.codigo, nombre: c.nombre, monto: pesos(v) }); } else variables += v;
+    });
+    // Lo cargado directamente en un rubro sin categorías también cuenta (ya está en `hojas` si no tiene hijas).
+    detalle.sort((a, b) => b.monto - a.monto);
+    return { fijos: pesos(fijos), variables: pesos(variables), total: pesos(fijos + variables), detalle };
+  }
+
   /** Montos de presupuesto de un mes: { cuenta: monto }, a partir de la lista que manda el script. */
   function presupuestoDelMes(lista, mes) {
     const m = {};
@@ -371,6 +435,7 @@
     resultado, resultadoHasta, patrimonio, balance, mayor, agrupar,
     fechaDia, mesResumen, vencimientoResumen, cantidadCuotas, resumenesTarjeta,
     presupuestoVsReal, presupuestoDelMes,
+    mesAnioAnterior, variacion, comparacionAnual, fijosVariables,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else raiz.Contable = api;

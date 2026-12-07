@@ -217,6 +217,10 @@
         <p class="nota">Cada compra entra en el resumen según el día de cierre; las compras en cuotas se reparten en los resúmenes siguientes. Tocá un resumen para ver el detalle.</p>
         <div id="ind-tarjetas" class="tarj-grilla"></div>
       </section>
+      <div class="ind-medio">
+        <section class="tarjeta"><h2 id="ind-anual-titulo">Contra el año anterior</h2><div id="ind-anual"></div></section>
+        <section class="tarjeta"><h2>Gastos fijos y variables</h2><div id="ind-fijos"></div></section>
+      </div>
       <div class="ind-abajo">
         <section class="tarjeta"><h2 id="ind-cat-titulo">Gastos por categoría</h2><div id="ind-categorias"></div></section>
         <section class="tarjeta"><h2>Dónde más gastan</h2><div id="ind-top"></div></section>
@@ -339,6 +343,10 @@
               <li>En Balance › Presupuesto tocá "Cargar presupuesto" y poné cuánto piensan gastar en cada rubro o categoría (y, si quieren, cuánto piensan cobrar). Se carga por mes; "Copiar del mes anterior" repite lo del mes pasado.</li>
               <li>La tabla compara lo presupuestado con lo real: cuánto queda o cuánto se pasaron, con una barra y el porcentaje usado. Los rubros pasados se marcan con ▲ y en Avisos.</li>
               <li>En Indicadores, el cuadro "Presupuesto de gastos" dice cuánto usaron y cuánto queda del mes.</li></ul></details>
+            <details><summary>Año anterior, fijos y variables</summary><ul>
+              <li>En Indicadores › Contra el año anterior se compara el mes que mirás con el mismo mes del año pasado, por rubro: cuánto fue cada uno y cuánto subió (▲) o bajó (▼). Si el año pasado no hubo nada en ese rubro, dice "nuevo".</li>
+              <li>Para separar gastos fijos de variables, marcá "Gasto fijo" al modificar una categoría o un rubro en Ajustes (si lo marcás en el rubro, vale para todas sus categorías). Las cuentas fijas muestran la etiqueta "fijo" en el plan de cuentas.</li>
+              <li>En Indicadores › Gastos fijos y variables ves cuánto del gasto del mes es fijo y cuánto variable, con el detalle de los fijos.</li></ul></details>
             <details><summary>Cierre de mes</summary><ul>
               <li>Cuando el mes está completo y conciliado, se cierra con el PIN desde Balance o Ajustes. Un mes cerrado no se puede editar ni borrar.</li>
               <li>Para corregir algo de un mes cerrado se carga un movimiento de ajuste en el mes abierto. Reabrir un mes también necesita el PIN y queda registrado.</li></ul></details>
@@ -416,6 +424,7 @@
       <label>Nombre<input id="cuenta-nombre" maxlength="60" required></label>
       <label id="cuenta-campo-padre">Dentro de<select id="cuenta-padre"></select></label>
       <div class="dos" id="cuenta-campos-tarjeta"><label>Día de cierre<input id="cuenta-cierre" inputmode="numeric" maxlength="2"></label><label>Día de vencimiento<input id="cuenta-venc" inputmode="numeric" maxlength="2"></label></div>
+      <label class="fila-check" id="cuenta-campo-fijo"><input type="checkbox" id="cuenta-fijo"> Gasto fijo (alquiler, expensas, cuotas, servicios…). Si lo marcás en un rubro, vale para todas sus categorías.</label>
       <label class="fila-check"><input type="checkbox" id="cuenta-activa" checked> Activa (se puede elegir al cargar)</label>
       <div class="botones fin"><button type="button" data-cerrar class="secundario">Cancelar</button><button value="ok" class="primario">Guardar</button></div>
     </form>
