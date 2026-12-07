@@ -8,7 +8,7 @@ Plan completo: documento "Hogareña: plan de la app". Mockup de todas las pantal
 
 ## Reglas de trabajo (importante)
 
-- **Idioma**: todo el texto visible y los comentarios en **español rioplatense** (vos, "tocá", "cargá"). Sin anglicismos innecesarios. Montos en pesos con formato argentino: `$ 48.199,00` (punto de miles, coma decimal).
+- **Idioma**: todo el texto visible y los comentarios en **español rioplatense** (vos, "tocá", "cargá"). Sin anglicismos innecesarios. Montos en pesos con formato argentino: `$ 48.199,00` (punto de miles, coma decimal), **siempre con dos decimales** en pantalla, aunque sean `,00`.
 - **Gratis y simple de mantener**: la usuaria no tiene servidor propio ni quiere costos. No agregar dependencias de pago, bases de datos, servicios de IA ni build.
 - **Vanilla JS, sin build, sin framework, sin npm.** Los archivos se sirven tal cual desde `web/`. La voz usa la Web Speech API del navegador (gratis, sin clave) y la interpretación es con reglas propias en `web/voz.js`.
 - **En cada cambio de la app**: subir `VERSION` en `web/app.js` y el número de `CACHE` en `web/sw.js` (arrancan en `0.1.0` y `hogarena-v1`). Sin esto los celulares no se actualizan.
@@ -138,4 +138,4 @@ node dev/servidor.js     # sirve la app y simula la planilla con el mismo Code.g
 
 ## Estado
 
-Versión 0.1 publicada (app 0.1.5, `CACHE` hogarena-v6, script v2). Repo `euge-skill-bit/Hogarena`. Repo público con Pages activo. Planilla creada e implementada. Se trabaja en la carpeta local de la usuaria y se sube a GitHub desde ahí. Pendiente: que pegue el script v2 (Nueva versión de la implementación) y probar con la planilla real.
+Versión 0.1 publicada (app 0.1.6, `CACHE` hogarena-v7, script v2). Repo `euge-skill-bit/Hogarena`. Repo público con Pages activo. Planilla creada e implementada. Se trabaja en la carpeta local de la usuaria y se sube a GitHub desde ahí. Pendiente: que pegue el script v2 (Nueva versión de la implementación) y probar con la planilla real.

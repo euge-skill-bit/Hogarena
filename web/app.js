@@ -2,7 +2,7 @@
 // App web sin compilación: habla con un Apps Script pegado a una planilla de Google Sheets.
 'use strict';
 
-const VERSION = '0.1.5';
+const VERSION = '0.1.6';
 // Versión mínima del script que esta app necesita (la manda `estado`).
 const VERSION_SCRIPT = 2;
 const LS_CONFIG = 'hog.config';
@@ -62,11 +62,10 @@ function sinAcentos(s) {
   return String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
 }
 const formato = new Intl.NumberFormat('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-const formatoCorto = new Intl.NumberFormat('es-AR', { maximumFractionDigits: 0 });
-/** $ 1.234,50 (con signo menos si es negativo). */
-function plata(n, corto) {
+/** $ 1.234,50 (con signo menos si es negativo). Siempre con dos decimales, aunque sean ,00. */
+function plata(n) {
   const v = Number(n) || 0;
-  return (v < 0 ? '−' : '') + '$ ' + (corto ? formatoCorto : formato).format(Math.abs(v));
+  return (v < 0 ? '−' : '') + '$ ' + formato.format(Math.abs(v));
 }
 /** Lee "1.234,50", "1234.5" o "$ 2.100" como número. */
 function leerMonto(t) {
@@ -718,7 +717,7 @@ function renderMayor() {
     const cs = hojas(raiz).filter((c) => !filtro || sinAcentos(c.nombre + ' ' + c.codigo).includes(filtro));
     if (!cs.length) return '';
     return `<div class="grupo">${titulo}</div>` + cs.map((c) => `<button type="button" data-mayor="${c.codigo}" class="${c.codigo === app.mayorCuenta ? 'activa' : ''}">
-      <span>${esc(c.nombre)}</span><span class="num">${plata(C.saldoHasta(resumen, c.codigo, app.mes), true)}</span></button>`).join('');
+      <span>${esc(c.nombre)}</span><span class="num">${plata(C.saldoHasta(resumen, c.codigo, app.mes))}</span></button>`).join('');
   }).join('');
   const cod = app.mayorCuenta;
   if (!cod || !cuenta(cod)) {
@@ -1203,9 +1202,9 @@ function renderBalance() {
   const b = C.balance(cuentas(), e.resumen, meses);
   $$('#balance-rango button').forEach((x) => x.setAttribute('aria-pressed', String(Number(x.dataset.meses) === app.balanceMeses)));
   const suma = (vals) => C.pesos(vals.reduce((s, v) => s + C.centavos(v), 0));
-  const celda = (v, cod, mes, clase = '') => `<td class="num ${clase}${cod ? ' clic' : ''}${mes === app.mes ? ' mes-actual' : ''}"${cod ? ` data-rubro="${cod}" data-mes="${mes || ''}"` : ''}>${v ? plata(v, true).replace('$ ', '') : '–'}</td>`;
+  const celda = (v, cod, mes, clase = '') => `<td class="num ${clase}${cod ? ' clic' : ''}${mes === app.mes ? ' mes-actual' : ''}"${cod ? ` data-rubro="${cod}" data-mes="${mes || ''}"` : ''}>${plata(v).replace('$ ', '')}</td>`;
   const fila = (f) => `<tr><td class="clic" data-rubro="${f.codigo}" data-mes="">${esc(f.nombre)}</td>${f.valores.map((v, i) => celda(v, f.codigo, meses[i])).join('')}${celda(suma(f.valores), f.codigo, '')}</tr>`;
-  const filaTotal = (titulo, vals, clase) => `<tr class="${clase}"><td>${titulo}</td>${vals.map((v, i) => `<td class="num${meses[i] === app.mes ? ' mes-actual' : ''}${v < 0 ? ' negativo' : ''}">${plata(v, true).replace('$ ', '')}</td>`).join('')}<td class="num">${plata(suma(vals), true).replace('$ ', '')}</td></tr>`;
+  const filaTotal = (titulo, vals, clase) => `<tr class="${clase}"><td>${titulo}</td>${vals.map((v, i) => `<td class="num${meses[i] === app.mes ? ' mes-actual' : ''}${v < 0 ? ' negativo' : ''}">${plata(v).replace('$ ', '')}</td>`).join('')}<td class="num">${plata(suma(vals)).replace('$ ', '')}</td></tr>`;
   // Las diferencias de arqueo solo aparecen si se usaron en el período.
   const usada = (f) => !/\.9$/.test(f.codigo) || f.valores.some(Boolean);
   b.ingresos = b.ingresos.filter(usada);
@@ -1341,7 +1340,7 @@ function renderIndicadores() {
   const hero = $('#ind-hero');
   hero.classList.toggle('perdida', res < 0);
   hero.innerHTML = `<span class="etiqueta-hero">${res >= 0 ? 'Ganancia' : 'Pérdida'} de ${nombreMes(mes)}</span>
-    <span class="valor-hero">${plata(res, true)}</span>
+    <span class="valor-hero">${plata(res)}</span>
     <span class="detalle-hero">${ing ? `Ahorraron el ${ahorro}% de los ingresos` : 'Todavía no hay ingresos cargados este mes'}</span>`;
   const anteriores = C.mesesHasta(C.mesAnterior(mes), 6);
   // Promedio solo de los meses que tienen gastos cargados.
@@ -1352,21 +1351,21 @@ function renderIndicadores() {
   const disponible = C.pesos(medios().reduce((s, c) => s + C.centavos(C.saldoHasta(r, c.codigo, mes)), 0));
   const deuda = C.pesos(tarjetas().reduce((s, c) => s + C.centavos(C.saldoHasta(r, c.codigo, mes)), 0));
   const tile = (etq, val, det) => `<div class="tile"><div class="t-etq">${etq}</div><div class="t-val">${val}</div><div class="t-det">${det || ''}</div></div>`;
-  $('#ind-tiles').innerHTML = tile('Ingresos del mes', plata(ing, true))
-    + tile('Gastos del mes', plata(gas, true), varGasto === null ? '' : `${varGasto > 0 ? '▲' : '▼'} ${Math.abs(varGasto)}% vs. mes anterior`)
-    + tile('Disponible', plata(disponible, true), 'efectivo, bancos y billeteras')
-    + tile('Deuda en tarjetas', plata(deuda, true), 'a pagar en los próximos resúmenes')
-    + tile('Gasto promedio', conGasto.length ? plata(promGasto, true) : '—', conGasto.length ? `meses anteriores (${conGasto.length} con datos)` : 'todavía no hay meses anteriores');
+  $('#ind-tiles').innerHTML = tile('Ingresos del mes', plata(ing))
+    + tile('Gastos del mes', plata(gas), varGasto === null ? '' : `${varGasto > 0 ? '▲' : '▼'} ${Math.abs(varGasto)}% vs. mes anterior`)
+    + tile('Disponible', plata(disponible), 'efectivo, bancos y billeteras')
+    + tile('Deuda en tarjetas', plata(deuda), 'a pagar en los próximos resúmenes')
+    + tile('Gasto promedio', conGasto.length ? plata(promGasto) : '—', conGasto.length ? `meses anteriores (${conGasto.length} con datos)` : 'todavía no hay meses anteriores');
   renderGrafico();
   // Gastos por rubro del mes.
   const porRubro = rubros('5').map((c) => ({ c, v: C.saldoDelMes(r, c.codigo, mes) })).filter((x) => x.v > 0).sort((a, b) => b.v - a.v);
   const max = porRubro.length ? porRubro[0].v : 1;
   $('#ind-cat-titulo').textContent = 'Gastos por rubro · ' + nombreMes(mes);
-  $('#ind-categorias').innerHTML = porRubro.map((x) => `<div class="barra-cat" title="${esc(x.c.nombre)}: ${plata(x.v)} (${gas ? Math.round(x.v / gas * 100) : 0}%)"><span>${esc(x.c.nombre)}</span><span class="num">${plata(x.v, true)}</span>
+  $('#ind-categorias').innerHTML = porRubro.map((x) => `<div class="barra-cat" title="${esc(x.c.nombre)}: ${plata(x.v)} (${gas ? Math.round(x.v / gas * 100) : 0}%)"><span>${esc(x.c.nombre)}</span><span class="num">${plata(x.v)}</span>
     <div class="riel"><i style="width:${Math.max(2, (x.v / max) * 100)}%"></i></div></div>`).join('') || '<p class="nota">Sin gastos este mes.</p>';
   // Categorías con más gasto.
   const top = categoriasGasto().map((c) => ({ c, v: C.saldoDelMes(r, c.codigo, mes) })).filter((x) => x.v > 0).sort((a, b) => b.v - a.v).slice(0, 6);
-  $('#ind-top').innerHTML = top.length ? '<ol class="lista-simple">' + top.map((x) => `<li><span>${esc(x.c.nombre)} <span class="nota">${esc(nombreCuenta(x.c.padre))}</span></span><span class="num">${plata(x.v, true)}</span></li>`).join('') + '</ol>'
+  $('#ind-top').innerHTML = top.length ? '<ol class="lista-simple">' + top.map((x) => `<li><span>${esc(x.c.nombre)} <span class="nota">${esc(nombreCuenta(x.c.padre))}</span></span><span class="num">${plata(x.v)}</span></li>`).join('') + '</ol>'
     : '<p class="nota">Sin gastos este mes.</p>';
   renderAvisos();
 }
@@ -1393,7 +1392,7 @@ function renderGrafico() {
     return `<path d="M${x},${10 + alto} V${yy + r4} Q${x},${yy} ${x + r4},${yy} H${x + ancho - r4} Q${x + ancho},${yy} ${x + ancho},${yy + r4} V${10 + alto} Z" fill="${color}"/>`;
   };
   $('#ind-grafico').innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Ingresos y gastos de los últimos 12 meses">
-    ${marcas.map((v) => `<line class="grilla" x1="${izq}" x2="${W}" y1="${y(v)}" y2="${y(v)}"/><text class="eje" x="${izq - 6}" y="${y(v) + 4}" text-anchor="end">${plata(v, true).replace('$ ', '')}</text>`).join('')}
+    ${marcas.map((v) => `<line class="grilla" x1="${izq}" x2="${W}" y1="${y(v)}" y2="${y(v)}"/><text class="eje" x="${izq - 6}" y="${y(v) + 4}" text-anchor="end">${plata(v).replace('$ ', '')}</text>`).join('')}
     ${datos.map((d, i) => {
       const x0 = izq + i * paso + paso / 2 - ancho - 1;
       return `<g data-i="${i}">${barra(x0, d.ing, '#257DE0')}${barra(x0 + ancho + 2, d.gas, '#F47230')}
@@ -1407,7 +1406,7 @@ function renderGrafico() {
     const g = ev.target.closest('g[data-i]');
     if (!g) { globo.hidden = true; return; }
     const d = datos[Number(g.dataset.i)];
-    globo.innerHTML = `<b>${nombreMes(d.m)}</b><br>Ingresos ${plata(d.ing, true)}<br>Gastos ${plata(d.gas, true)}<br>Resultado ${plata(C.pesos(C.centavos(d.ing) - C.centavos(d.gas)), true)}`;
+    globo.innerHTML = `<b>${nombreMes(d.m)}</b><br>Ingresos ${plata(d.ing)}<br>Gastos ${plata(d.gas)}<br>Resultado ${plata(C.pesos(C.centavos(d.ing) - C.centavos(d.gas)), true)}`;
     const caja = $('#ind-grafico').getBoundingClientRect();
     globo.style.left = (ev.clientX - caja.left) + 'px';
     globo.style.top = (ev.clientY - caja.top) + 'px';
@@ -1434,7 +1433,7 @@ function renderAvisos() {
     if (!d) return;
     let falta = d - hoy.getDate();
     if (falta < 0) falta += new Date(hoy.getFullYear(), hoy.getMonth() + 1, 0).getDate();
-    if (falta <= 7) avisos.push(['💳', `${c.nombre} vence ${falta === 0 ? 'hoy' : `en ${falta} ${falta === 1 ? 'día' : 'días'}`} (día ${d}). Deuda: ${plata(C.saldoHasta(r, c.codigo, '9999-12'), true)}.`]);
+    if (falta <= 7) avisos.push(['💳', `${c.nombre} vence ${falta === 0 ? 'hoy' : `en ${falta} ${falta === 1 ? 'día' : 'días'}`} (día ${d}). Deuda: ${plata(C.saldoHasta(r, c.codigo, '9999-12'))}.`]);
   });
   const sinConc = (app.estado.asientos || []).filter((l) => l.conciliado !== 'si' && (cuenta(l.cuenta) || {}).uso && ['medio', 'tarjeta'].includes(cuenta(l.cuenta).uso)).length;
   if (sinConc) avisos.push(['☑', `${sinConc} movimientos de bancos y tarjetas sin conciliar en ${nombreMes(mes)}. Revisalos en Movimientos › Mayor.`]);
