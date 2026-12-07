@@ -644,7 +644,7 @@ function estado(mes) {
     ultimaFecha: ultimo,
     hayPin: !!PropertiesService.getScriptProperties().getProperty('ADMIN_PIN'),
     // La app usa este número para saber qué funciones tiene el script publicado.
-    version: 8,
+    version: 9,
   };
 }
 
@@ -915,8 +915,34 @@ function cotizacionesAlDia(buscar) {
   }
 }
 
+/** Fuentes del IPC nacional del INDEC. Devuelven { 'AAAA-MM': índice }; la base del índice no importa porque solo se usan cocientes. */
+const FUENTES_IPC = [
+  {
+    nombre: 'INDEC (datos.gob.ar)',
+    url: URL_IPC,
+    leer: (texto) => {
+      const serie = {};
+      (JSON.parse(texto).data || []).forEach((x) => { if (x && x[0] && x[1] !== null) serie[String(x[0]).slice(0, 7)] = Math.round(Number(x[1]) * 10000) / 10000; });
+      return serie;
+    },
+  },
+  {
+    // ArgentinaDatos publica la variación mensual (%) del INDEC: se arma el índice acumulando desde 100.
+    nombre: 'INDEC (ArgentinaDatos)',
+    url: 'https://api.argentinadatos.com/v1/finanzas/indices/inflacion',
+    leer: (texto) => {
+      const filas = (JSON.parse(texto) || []).filter((x) => x && x.fecha && x.valor !== null && x.valor !== undefined)
+        .sort((a, b) => (a.fecha < b.fecha ? -1 : 1));
+      const serie = {};
+      let indice = 100;
+      filas.forEach((x) => { indice *= 1 + Number(x.valor) / 100; serie[String(x.fecha).slice(0, 7)] = Math.round(indice * 10000) / 10000; });
+      return serie;
+    },
+  },
+];
+
 /**
- * IPC: { fuente, actualizado, serie: { 'AAAA-MM': índice } }. Con `buscar`, lo pide a datos.gob.ar (caché de 12 horas)
+ * IPC: { fuente, actualizado, serie: { 'AAAA-MM': índice } }. Con `buscar`, lo pide a datos.gob.ar o, si falla, a ArgentinaDatos (caché de 12 horas)
  * y guarda el último bueno en la propiedad IPC; sin `buscar`, devuelve el guardado.
  */
 function ipcAlDia(buscar) {
@@ -927,11 +953,18 @@ function ipcAlDia(buscar) {
   const enCache = cache.get('IPC');
   if (enCache) return JSON.parse(enCache);
   try {
-    const r = JSON.parse(UrlFetchApp.fetch(URL_IPC, { muteHttpExceptions: false }).getContentText());
-    const serie = {};
-    (r.data || []).forEach((x) => { if (x && x[0] && x[1] !== null) serie[String(x[0]).slice(0, 7)] = Math.round(Number(x[1]) * 10000) / 10000; });
-    if (!Object.keys(serie).length) throw new Error('Respuesta sin datos');
-    const ipc = { fuente: 'INDEC (datos.gob.ar)', actualizado: ahoraIso(), serie };
+    let ipc = null;
+    const errores = [];
+    // Dos fuentes del mismo dato del INDEC: si una se cae, se usa la otra.
+    for (const f of FUENTES_IPC) {
+      try {
+        const serie = f.leer(UrlFetchApp.fetch(f.url, { muteHttpExceptions: false }).getContentText());
+        if (!Object.keys(serie).length) throw new Error('respuesta sin datos');
+        ipc = { fuente: f.nombre, actualizado: ahoraIso(), serie };
+        break;
+      } catch (err) { errores.push(f.nombre + ': ' + err.message); }
+    }
+    if (!ipc) throw new Error(errores.join(' · '));
     props.setProperty('IPC', JSON.stringify(ipc));
     cache.put('IPC', JSON.stringify(ipc), 21600);
     return ipc;
