@@ -260,6 +260,11 @@ details.tarjeta[open] > summary { margin-bottom: 10px; }
 .clas .agregar-fila { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 8px; }
 .clas-fila { display: flex; align-items: center; gap: 6px; min-height: 44px; border-bottom: 1px solid #F1F3F5; padding-left: calc(var(--nivel, 0) * 20px); }
 .clas-fila .cod { color: var(--suave); font-variant-numeric: tabular-nums; min-width: 46px; font-size: 13px; }
+.clas-fila button.cod.plegar { background: none; border: 0; min-height: 44px; min-width: 58px; padding: 0 4px; text-align: left; cursor: pointer; font: inherit; font-size: 13px; color: var(--suave); border-radius: 8px; }
+.clas-fila button.cod.plegar:hover { background: #E8EBEF; }
+.clas-fila .contador { color: var(--suave); font-size: 12.5px; white-space: nowrap; }
+.plan-todo { display: flex; gap: 8px; }
+.plan-todo button { min-height: 44px; }
 .clas-fila .nom { flex: 0 1 auto; min-width: 0; text-align: left; background: none; border: 0; padding: 6px 0; font: inherit; color: inherit; cursor: pointer; }
 .clas-fila span.nom { cursor: default; }
 .clas-fila button.nom:hover { text-decoration: underline; }
@@ -275,7 +280,8 @@ details.tarjeta[open] > summary { margin-bottom: 10px; }
   .clas { padding: 4px 8px 8px; }
   .clas-fila { padding-left: calc(var(--nivel, 0) * 10px); gap: 4px; }
   .clas-fila .cod { min-width: 36px; font-size: 12.5px; }
-  .clas-fila .nom { overflow-wrap: anywhere; }
+  .clas-fila .nom { overflow-wrap: break-word; hyphens: auto; }
+  .clas-fila button.cod.plegar { min-width: 48px; padding: 0 2px; }
   .clas-fila .acciones, .clas-grilla.manual .clas-fila .acciones { min-width: 0; }
 }
 .clas-fila .chip-uso { margin-right: auto; }

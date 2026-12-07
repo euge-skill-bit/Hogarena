@@ -2,7 +2,7 @@
 // App web sin compilación: habla con un Apps Script pegado a una planilla de Google Sheets.
 'use strict';
 
-const VERSION = '0.1.13';
+const VERSION = '0.1.14';
 // Versión mínima del script que esta app necesita (la manda `estado`).
 const VERSION_SCRIPT = 3;
 const LS_CONFIG = 'hog.config';
@@ -1487,6 +1487,8 @@ const BASE = ['1', '2', '3', '4', '5', '3.1', '4.9', '5.9'];
 
 const LS_VER_BAJAS = 'hog.verBajas';
 const LS_CLAS_CERRADAS = 'hog.clasCerradas';
+/** Grupos (cuentas con hijas, como 1.1 o 5.2) plegados en este dispositivo. */
+const LS_GRUPOS_CERRADOS = 'hog.gruposCerrados';
 let buscarCuenta = '';
 
 /** Qué se agrega con el ＋ de un grupo de Activo o Pasivo (medio, tarjeta o préstamo). */
@@ -1534,7 +1536,7 @@ function chipUsos(c, usos) {
 }
 
 function filaClas(c, nivelFila, opciones) {
-  const { grupo, nuevaTipo, sub, usos } = opciones;
+  const { grupo, nuevaTipo, sub, usos, pliegue } = opciones;
   const on = activaSola(c);
   const extra = c.uso === 'tarjeta' ? (c.cierre || c.vencimiento ? ` <span class="nota">cierra ${c.cierre || '?'} · vence ${c.vencimiento || '?'}</span>` : '')
     : c.uso === 'prestamo' ? ' <span class="etiqueta">préstamo</span>' : '';
@@ -1543,10 +1545,17 @@ function filaClas(c, nivelFila, opciones) {
   const mover = modoOrden() === 'manual'
     ? `<button class="icono" data-mover="${c.codigo}" data-dir="-1" title="Subir" aria-label="Subir ${esc(c.nombre)}">↑</button><button class="icono" data-mover="${c.codigo}" data-dir="1" title="Bajar" aria-label="Bajar ${esc(c.nombre)}">↓</button>` : '';
   return `<div class="clas-fila${grupo ? ' grupo' : ''}${on ? '' : ' inactiva'}" style="--nivel:${nivelFila}">
-    <span class="cod">${c.codigo}</span>
+    ${codigoPlegable(c, pliegue)}
     <button type="button" class="nom" data-editar-cuenta="${c.codigo}" title="Modificar">${esc(c.nombre)}${on ? '' : ' <span class="etiqueta">de baja</span>'}${extra}</button>
-    ${chipUsos(c, usos)}
+    ${pliegue ? `<span class="contador">· ${pliegue.hijas}</span>` : ''}${chipUsos(c, usos)}
     <span class="acciones">${agregar}${mover}<button class="icono" data-menu-cuenta="${c.codigo}" title="Más opciones" aria-label="Opciones de ${esc(c.nombre)}" aria-haspopup="menu">⋯</button></span></div>`;
+}
+
+/** El código de la fila; en un grupo con hijas es también el botón para plegarlo (▾ abierto, ▸ plegado). */
+function codigoPlegable(c, pliegue) {
+  if (!pliegue) return `<span class="cod">${c.codigo}</span>`;
+  const accion = pliegue.cerrado ? 'Desplegar' : 'Plegar';
+  return `<button type="button" class="cod plegar" data-plegar="${c.codigo}" aria-expanded="${!pliegue.cerrado}" title="${accion}" aria-label="${accion} ${esc(c.nombre)}"><span aria-hidden="true">${pliegue.cerrado ? '▸' : '▾'}</span> ${c.codigo}</button>`;
 }
 
 /** Cuenta fija de la app (3.1 Saldos iniciales, etc.): se muestra con su código pero sin botones. */
@@ -1563,6 +1572,7 @@ function renderClasificadores() {
   const verBajas = leerLS(LS_VER_BAJAS, false);
   $('#ver-bajas').checked = verBajas;
   const cerradas = leerLS(LS_CLAS_CERRADAS, ['3']);
+  const gruposCerrados = leerLS(LS_GRUPOS_CERRADOS, []);
   const usos = usosPorCuenta();
   const filtro = sinAcentos(buscarCuenta.trim());
   const coincide = (c) => !filtro || sinAcentos(c.codigo + ' ' + c.nombre).includes(filtro);
@@ -1577,18 +1587,25 @@ function renderClasificadores() {
   const caja = (raiz, ayuda, botones, soloLectura) => {
     const filas = [];
     let cantidad = 0;
-    const recorrer = (cod, todas) => hijos(cod).forEach((c) => {
+    // `oculta`: está dentro de un grupo plegado (se cuenta, pero no se dibuja).
+    const recorrer = (cod, todas, oculta) => hijos(cod).forEach((c) => {
       if (!visible(c, todas)) return;
       const n = nivel(c.codigo) - 2;
       const tieneHijas = !esHoja(c.codigo);
       cantidad++;
-      if (soloLectura || BASE.includes(c.codigo)) filas.push(filaFija(c, n, usos));
-      else if (raiz === '4' || raiz === '5') filas.push(filaClas(c, n, { grupo: n === 0, sub: n === 0, usos }));
-      else filas.push(filaClas(c, n, { grupo: !c.uso && (tieneHijas || n === 0), nuevaTipo: !c.uso ? tipoParaGrupo(c) : '', usos }));
       // Si la cuenta coincide con la búsqueda, se muestran todas sus hijas.
-      recorrer(c.codigo, todas || (filtro && coincide(c)));
+      const todasHijas = todas || !!(filtro && coincide(c));
+      const hijas = tieneHijas ? hijos(c.codigo).filter((h) => visible(h, todasHijas)).length : 0;
+      // Con búsqueda todo se ve desplegado; si no, se respeta lo que se plegó.
+      const pliegue = hijas ? { cerrado: !filtro && gruposCerrados.includes(c.codigo), hijas } : null;
+      if (!oculta) {
+        if (soloLectura || BASE.includes(c.codigo)) filas.push(filaFija(c, n, usos));
+        else if (raiz === '4' || raiz === '5') filas.push(filaClas(c, n, { grupo: n === 0, sub: n === 0, usos, pliegue }));
+        else filas.push(filaClas(c, n, { grupo: !c.uso && (tieneHijas || n === 0), nuevaTipo: !c.uso ? tipoParaGrupo(c) : '', usos, pliegue }));
+      }
+      recorrer(c.codigo, todasHijas, oculta || !!(pliegue && pliegue.cerrado));
     });
-    recorrer(raiz, false);
+    recorrer(raiz, false, false);
     if (filtro && !filas.length) return '';
     const abierta = filtro ? true : !cerradas.includes(raiz);
     const titulo = `<span class="cod">${raiz}</span> ${esc(nombreCuenta(raiz))} <span class="contador">· ${cantidad} ${cantidad === 1 ? 'cuenta' : 'cuentas'}</span>`;
@@ -2166,6 +2183,24 @@ function conectarEventos() {
     if (el) eliminarCuenta(el.dataset.eliminar);
     const nb = e.target.closest('[data-baja]');
     if (nb) bajaCuenta(nb.dataset.baja);
+    const pl = e.target.closest('[data-plegar]');
+    if (pl) {
+      const cod = pl.dataset.plegar;
+      const lista = leerLS(LS_GRUPOS_CERRADOS, []);
+      guardarLS(LS_GRUPOS_CERRADOS, lista.includes(cod) ? lista.filter((x) => x !== cod) : lista.concat(cod));
+      renderClasificadores();
+      const b = $(`[data-plegar="${cod}"]`);
+      if (b) b.focus();
+      return;
+    }
+    const todo = e.target.closest('[data-plan-todo]');
+    if (todo) {
+      const abrir = todo.dataset.planTodo === 'expandir';
+      guardarLS(LS_CLAS_CERRADAS, abrir ? [] : ['1', '2', '3', '4', '5']);
+      guardarLS(LS_GRUPOS_CERRADOS, abrir ? [] : cuentas().filter((c) => !esHoja(c.codigo) && nivel(c.codigo) > 1).map((c) => c.codigo));
+      renderClasificadores();
+      return;
+    }
     const nv = e.target.closest('[data-nueva]');
     if (nv) dialogoCuenta(nv.dataset.nueva, nv.dataset.padre);
     const mc = e.target.closest('[data-menu-cuenta]');
