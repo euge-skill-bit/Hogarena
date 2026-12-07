@@ -2,9 +2,9 @@
 // App web sin compilación: habla con un Apps Script pegado a una planilla de Google Sheets.
 'use strict';
 
-const VERSION = '2.1.0';
+const VERSION = '2.2.0';
 // Versión mínima del script que esta app necesita (la manda `estado`).
-const VERSION_SCRIPT = 7;
+const VERSION_SCRIPT = 8;
 const LS_CONFIG = 'hog.config';
 const LS_CACHE = 'hog.cache';
 const LS_COLA = 'hog.cola';
@@ -1417,9 +1417,27 @@ function renderBalance() {
   const e = app.estado;
   const meses = C.mesesHasta(app.mes, app.balanceMeses);
   const b = C.balance(cuentas(), e.resumen, meses);
+  // "Pesos de hoy": cada mes llevado a pesos del mes que se mira, con el IPC (sin índice, queda en pesos de su mes).
+  const idx = indicesInflacion();
+  const base = mesBaseInflacion(idx);
+  const real = app.balanceReal && !!base;
+  $$('#balance-real button').forEach((x) => x.setAttribute('aria-pressed', String((x.dataset.real === '1') === real)));
+  $('#btn-balance-real').textContent = base ? `Pesos de ${nombreMes(base, true)}` : 'Pesos de hoy';
+  $('#btn-balance-real').disabled = !base;
+  const sinIndice = new Set();
+  if (real) {
+    const conv = (vals) => vals.map((v, i) => { const x = C.enPesosDe(v, meses[i], base, idx); if (x === null) { sinIndice.add(meses[i]); return v; } return x; });
+    b.ingresos.forEach((f) => { f.valores = conv(f.valores); });
+    b.gastos.forEach((f) => { f.valores = conv(f.valores); });
+    b.totalIngresos = conv(b.totalIngresos);
+    b.totalGastos = conv(b.totalGastos);
+    b.saldoMensual = conv(b.saldoMensual);
+  }
+  $('#balance-real-nota').hidden = !real;
+  $('#balance-real-nota').textContent = real ? `Montos en pesos de ${nombreMes(base)} según el IPC del INDEC${sinIndice.size ? ` (${[...sinIndice].map((m) => nombreMes(m, true)).join(', ')} sin índice: quedan en pesos de su mes, en cursiva)` : ''}. El resultado acumulado no se muestra en este modo.` : '';
   $$('#balance-rango button').forEach((x) => x.setAttribute('aria-pressed', String(Number(x.dataset.meses) === app.balanceMeses)));
   const suma = (vals) => C.pesos(vals.reduce((s, v) => s + C.centavos(v), 0));
-  const celda = (v, cod, mes, clase = '') => `<td class="num ${clase}${cod ? ' clic' : ''}${mes === app.mes ? ' mes-actual' : ''}"${cod ? ` data-rubro="${cod}" data-mes="${mes || ''}"` : ''}>${plata(v).replace('$ ', '')}</td>`;
+  const celda = (v, cod, mes, clase = '') => `<td class="num ${clase}${cod ? ' clic' : ''}${mes === app.mes ? ' mes-actual' : ''}${sinIndice.has(mes) ? ' sin-ipc' : ''}"${cod ? ` data-rubro="${cod}" data-mes="${mes || ''}"` : ''}>${plata(v).replace('$ ', '')}</td>`;
   const fila = (f) => `<tr><td class="clic" data-rubro="${f.codigo}" data-mes="">${esc(f.nombre)}</td>${f.valores.map((v, i) => celda(v, f.codigo, meses[i])).join('')}${celda(suma(f.valores), f.codigo, '')}</tr>`;
   const filaTotal = (titulo, vals, clase) => `<tr class="${clase}"><td>${titulo}</td>${vals.map((v, i) => `<td class="num${meses[i] === app.mes ? ' mes-actual' : ''}${v < 0 ? ' negativo' : ''}">${plata(v).replace('$ ', '')}</td>`).join('')}<td class="num">${plata(suma(vals)).replace('$ ', '')}</td></tr>`;
   // Las diferencias de arqueo solo aparecen si se usaron en el período.
@@ -1436,7 +1454,7 @@ function renderBalance() {
       ${b.gastos.map(fila).join('')}
       ${filaTotal('Total gastos', b.totalGastos, 'total')}
       ${filaTotal('Resultado del mes (ganancia o pérdida)', b.saldoMensual, 'resultado')}
-      ${filaTotal('Resultado acumulado', b.acumulado, '')}
+      ${real ? '' : filaTotal('Resultado acumulado', b.acumulado, '')}
     </tbody>`;
   renderSaldos();
   renderPatrimonio();
@@ -1761,6 +1779,7 @@ function renderIndicadores() {
   renderAnual();
   renderFijos();
   renderInversiones();
+  renderInflacion();
   // Gastos por rubro del mes.
   const porRubro = rubros('5').map((c) => ({ c, v: C.saldoDelMes(r, c.codigo, mes) })).filter((x) => x.v > 0).sort((a, b) => b.v - a.v);
   const max = porRubro.length ? porRubro[0].v : 1;
@@ -1839,11 +1858,24 @@ function renderAnual() {
     $('#ind-anual').innerHTML = `<p class="nota">Todavía no hay movimientos de ${nombreMes(c.anterior)} para comparar. Cuando pase un año de carga, acá vas a ver cuánto subió o bajó cada rubro.</p>`;
     return;
   }
-  const fila = (f, esGasto, clase = '') => `<tr class="${clase}"><td>${esc(f.nombre)}</td><td class="num">${plata(f.anterior)}</td><td class="num">${plata(f.actual)}</td><td class="num">${textoVariacion(f.variacion, f.actual, esGasto)}</td></tr>`;
-  $('#ind-anual').innerHTML = `<div class="tabla-caja"><table class="tabla tabla-anual"><thead><tr><th>Rubro</th><th class="num">${nombreMes(c.anterior, true)}</th><th class="num">${nombreMes(app.mes, true)}</th><th class="num">Variación</th></tr></thead><tbody>
+  const idx = indicesInflacion();
+  const conReal = C.inflacionEntre(idx, c.anterior, app.mes) !== null;
+  const fila = (f, esGasto, clase = '') => `<tr class="${clase}"><td>${esc(f.nombre)}</td><td class="num">${plata(f.anterior)}</td><td class="num">${plata(f.actual)}</td><td class="num">${textoVariacion(f.variacion, f.actual, esGasto)}</td>${conReal ? `<td class="num">${textoVariacion(C.variacionReal(f.actual, app.mes, f.anterior, c.anterior, idx), f.actual, esGasto)}</td>` : ''}</tr>`;
+  // El resultado puede ser negativo (pérdida): la variación se mide sobre el valor absoluto, así "más pérdida" baja.
+  const filaResultado = () => {
+    const x = t.resultado;
+    const b = C.centavos(x.anterior);
+    const vn = b ? (C.centavos(x.actual) - b) / Math.abs(b) : null;
+    const bReal = conReal ? C.centavos(C.enPesosDe(x.anterior, c.anterior, app.mes, idx)) : 0;
+    const vr = conReal && bReal ? (C.centavos(x.actual) - bReal) / Math.abs(bReal) : null;
+    return `<tr class="total"><td>Resultado del mes</td><td class="num">${plata(x.anterior)}</td><td class="num">${plata(x.actual)}</td>
+      <td class="num">${textoVariacion(vn, x.actual, false)}</td>${conReal ? `<td class="num">${textoVariacion(vr, x.actual, false)}</td>` : ''}</tr>`;
+  };
+  const inf = conReal ? ` <span class="nota">(inflación del período: ${pct(C.inflacionEntre(idx, c.anterior, app.mes))})</span>` : '';
+  $('#ind-anual').innerHTML = `<div class="tabla-caja"><table class="tabla tabla-anual"><thead><tr><th>Rubro</th><th class="num">${nombreMes(c.anterior, true)}</th><th class="num">${nombreMes(app.mes, true)}</th><th class="num">Variación</th>${conReal ? '<th class="num">Real</th>' : ''}</tr></thead><tbody>
     ${c.gastos.map((f) => fila(f, true)).join('')}${fila(t.gastos, true, 'total')}
     ${c.ingresos.map((f) => fila(f, false)).join('')}${fila(t.ingresos, false, 'total')}
-    ${fila(Object.assign({}, t.resultado, { nombre: 'Resultado del mes' }), false, 'total')}</tbody></table></div>`;
+    ${filaResultado()}</tbody></table></div>${inf}`;
 }
 
 /** Indicadores › Gastos fijos y variables del mes. */
@@ -1859,6 +1891,103 @@ function renderFijos() {
   $('#ind-fijos').innerHTML = `<div class="fijos-barra" role="img" aria-label="Fijos ${pf} %, variables ${100 - pf} %"><i class="fijos-f" style="width:${pf}%"></i><i class="fijos-v" style="width:${100 - pf}%"></i></div>
     <div class="fijos-leyenda"><span><i class="punto fijos-f"></i>Fijos <b>${plata(f.fijos)}</b> (${pf} %)</span><span><i class="punto fijos-v"></i>Variables <b>${plata(f.variables)}</b> (${100 - pf} %)</span></div>
     ${f.detalle.length ? `<ol class="lista-simple">${f.detalle.map((d) => `<li><span>${esc(d.nombre)} <span class="etiqueta">fijo</span></span><span class="num">${plata(d.monto)}</span></li>`).join('')}</ol>` : '<p class="nota">Este mes no hubo gastos fijos.</p>'}`;
+}
+
+// ───────────────────────── Inflación ─────────────────────────
+
+/** "2,5 %" con signo cuando hace falta. */
+const pct = (x) => (x === null || x === undefined ? '—' : `${x < 0 ? '−' : ''}${(Math.round(Math.abs(x) * 1000) / 10).toString().replace('.', ',')} %`);
+
+/** Índices del IPC (oficiales del script más los cargados a mano para los meses que faltan). */
+function indicesInflacion() {
+  const e = app.estado || {};
+  return C.indicesIPC((e.ipc && e.ipc.serie) || {}, (e.config && e.config.ipcManual) || {});
+}
+
+/** Mes base para "pesos de hoy": el que se mira o, si todavía no tiene índice, el último que tenga. */
+function mesBaseInflacion(idx) {
+  if (idx[app.mes]) return app.mes;
+  const ms = Object.keys(idx).filter((m) => m <= app.mes).sort();
+  return ms[ms.length - 1] || '';
+}
+
+/** Pide el IPC al script una vez por día. */
+async function actualizarInflacion(forzar) {
+  const e = app.estado;
+  if (!e || e.version < 8) return;
+  if (!forzar && (app.ipcPedido || (e.ipc && e.ipc.actualizado && e.ipc.actualizado.slice(0, 10) === hoyIso()))) return;
+  app.ipcPedido = true;
+  try {
+    const j = await api('inflacion', {});
+    e.ipc = j.ipc;
+    if (j.ipc && j.ipc.error) toast(j.ipc.error, true);
+    if (forzar) toast('IPC actualizado ✓');
+    render();
+  } catch (err) { if (forzar) toast(err.message, true); }
+}
+
+/** Indicadores › Inflación: último dato, interanual y gastos/ingresos contra el mes anterior en términos reales. */
+function renderInflacion() {
+  const e = app.estado;
+  const cont = $('#ind-inflacion');
+  if (e.version < 8) { cont.innerHTML = '<p class="nota">Para ver la inflación hay que actualizar el script de la planilla (versión 8).</p>'; return; }
+  actualizarInflacion();
+  const idx = indicesInflacion();
+  const oficial = (e.ipc && e.ipc.serie) || {};
+  const ultimos = Object.keys(oficial).sort();
+  if (!ultimos.length) { cont.innerHTML = '<p class="nota">Todavía no se trajo el IPC. Se pide solo; si no llega, probá en Ajustes › Inflación › "Actualizar IPC".</p>'; return; }
+  const u = ultimos[ultimos.length - 1];
+  const anio = C.mesesHasta(u, 13)[0];
+  const r = e.resumen;
+  const ant = C.mesAnterior(app.mes);
+  const dato = (etq, val, det) => `<div class="infl-dato"><div class="t-etq">${etq}</div><div class="t-val">${val}</div><div class="t-det">${det || ''}</div></div>`;
+  const real = (codigo, esGasto, nombre) => {
+    const a = C.saldoDelMes(r, codigo, app.mes);
+    const b = C.saldoDelMes(r, codigo, ant);
+    const vr = C.variacionReal(a, app.mes, b, ant, idx);
+    if (!b) return dato(`${nombre} contra ${nombreMes(ant, true)}`, '—', 'sin datos del mes anterior');
+    return dato(`${nombre} contra ${nombreMes(ant, true)}`, vr === null ? pct(C.variacion(a, b)) : textoVariacion(vr, a, esGasto),
+      vr === null ? 'nominal (falta el IPC de estos meses)' : `real · nominal ${pct(C.variacion(a, b))}`);
+  };
+  cont.innerHTML = `<div class="infl-grilla">
+    ${dato(`Inflación de ${nombreMes(u)}`, pct(C.inflacionMensual(idx, u)), 'IPC INDEC, último dato publicado')}
+    ${dato('Últimos 12 meses', pct(C.inflacionEntre(idx, anio, u)), `de ${nombreMes(anio, true)} a ${nombreMes(u, true)}`)}
+    ${real('5', true, 'Gastos')}
+    ${real('4', false, 'Ingresos')}
+  </div>${e.ipc.error ? `<p class="nota">${esc(e.ipc.error)}</p>` : ''}`;
+}
+
+/** Ajustes › Inflación: estado del IPC y carga a mano de los meses que el INDEC todavía no publicó. */
+function renderIpcAjustes() {
+  const e = app.estado;
+  const sec = $('#aj-inflacion');
+  sec.hidden = !e || e.version < 8;
+  if (sec.hidden) return;
+  const oficial = (e.ipc && e.ipc.serie) || {};
+  const ms = Object.keys(oficial).sort();
+  const u = ms[ms.length - 1];
+  $('#ipc-estado').innerHTML = u
+    ? `Último dato oficial: <b>${nombreMes(u)}</b> (${pct(C.inflacionMensual(oficial, u))}) · ${esc(e.ipc.fuente || '')}${e.ipc.error ? ` · ${esc(e.ipc.error)}` : ''}`
+    : 'Todavía no se trajo el IPC. Tocá "Actualizar IPC".';
+  const manual = (e.config && e.config.ipcManual) || {};
+  const faltan = [];
+  if (u) for (let m = C.mesSiguiente(u); m <= hoyIso().slice(0, 7); m = C.mesSiguiente(m)) faltan.push(m);
+  $('#ipc-manual').innerHTML = faltan.length
+    ? '<p class="nota">Meses sin dato oficial todavía: podés cargar una estimación (% mensual). Cuando el INDEC lo publique, se usa el oficial.</p>'
+      + faltan.map((m) => `<label>${nombreMes(m)}<input inputmode="decimal" data-ipc="${m}" value="${manual[m] !== undefined ? String(manual[m]).replace('.', ',') : ''}" placeholder="% mensual"></label>`).join('')
+    : '<p class="nota">Están todos los meses al día.</p>';
+  $('#btn-ipc-guardar').hidden = !faltan.length;
+}
+
+async function guardarIpcManual() {
+  const ipcManual = {};
+  $$('[data-ipc]').forEach((i) => { const v = i.value.trim().replace(',', '.'); if (v !== '' && isFinite(Number(v))) ipcManual[i.dataset.ipc] = Number(v); });
+  try {
+    const j = await api('configGuardar', { ipcManual });
+    app.estado.config = j.config;
+    toast('Inflación guardada ✓');
+    render();
+  } catch (err) { toast(err.message, true); }
 }
 
 // ───────────────────────── Inversiones ─────────────────────────
@@ -2127,6 +2256,7 @@ function renderAjustes() {
   }
   renderClasificadores();
   renderCotizacion();
+  renderIpcAjustes();
   $('#lista-atajos').innerHTML = (e.atajos || []).map((a) => `<div class="fila-lista"><span>${esc(a.nombre)} <span class="nota">${esc(TIPOS_MOV[a.tipo] || '')} · ${esc(nombreCuenta(a.categoria))}</span></span>
     <button class="icono" data-borrar-atajo="${esc(a.id)}" aria-label="Borrar atajo">🗑</button></div>`).join('') || '<p class="nota">No hay atajos.</p>';
   const meses = C.mesesHasta(hoyIso().slice(0, 7), 12).reverse();
@@ -2885,6 +3015,9 @@ function conectarEventos() {
 
   // Balance
   $$('#balance-rango button').forEach((b) => b.addEventListener('click', () => { app.balanceMeses = Number(b.dataset.meses); renderBalance(); }));
+  $$('#balance-real button').forEach((b) => b.addEventListener('click', () => { app.balanceReal = b.dataset.real === '1'; renderBalance(); }));
+  $('#btn-ipc-actualizar').addEventListener('click', () => actualizarInflacion(true));
+  $('#btn-ipc-guardar').addEventListener('click', guardarIpcManual);
   $('#tabla-balance').addEventListener('click', (e) => {
     const td = e.target.closest('[data-rubro]');
     if (td) irAMovimientosFiltrados(td.dataset.rubro, td.dataset.mes || app.mes);

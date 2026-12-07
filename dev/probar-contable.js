@@ -343,6 +343,22 @@ prueba('inversiones: aportes, intereses, valuación y rendimiento', () => {
   assert.strictEqual(C.rendimientoInversion({ saldo: 0, aportes: 0, retiros: 0 }).porcentaje, null);
 });
 
+prueba('inflación: índices, pesos constantes y variación real', () => {
+  const ofi = { '2025-12': 100, '2026-10': 120, '2026-11': 123 };
+  const idx = C.indicesIPC(ofi, { '2026-12': 2.5, '2027-02': 9 });
+  assert.strictEqual(Math.round(idx['2026-12'] * 1000) / 1000, 126.075);
+  assert.strictEqual(idx['2027-02'], undefined); // falta enero: no se encadena
+  assert.strictEqual(Math.round(C.inflacionMensual(idx, '2026-11') * 1000) / 1000, 0.025);
+  assert.strictEqual(C.inflacionMensual(idx, '2026-01'), null);
+  assert.strictEqual(Math.round(C.inflacionEntre(idx, '2025-12', '2026-12') * 1000) / 1000, 0.261);
+  // 100.000 de dic-25 en pesos de dic-26.
+  assert.strictEqual(C.enPesosDe(100000, '2025-12', '2026-12', idx), 126075);
+  assert.strictEqual(C.enPesosDe(100000, '2024-12', '2026-12', idx), null);
+  // Gastaron 120.000 contra 100.000 (+20 % nominal) con 26,075 % de inflación: bajaron en términos reales.
+  const real = C.variacionReal(120000, '2026-12', 100000, '2025-12', idx);
+  assert(real < 0); assert.strictEqual(Math.round(real * 1000) / 1000, -0.048);
+});
+
 prueba('ticket: QR fiscal de ARCA', () => {
   const T = require('../web/ticket.js');
   const qr = (o, base = 'https://www.afip.gob.ar/fe/qr/?p=') => base + Buffer.from(JSON.stringify(o)).toString('base64');

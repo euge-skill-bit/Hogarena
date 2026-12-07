@@ -481,6 +481,55 @@
     return [{ cuenta: perdida, debe: pesos(-dif), haber: 0 }, { cuenta, debe: 0, haber: pesos(-dif) }];
   }
 
+  // ───────────── Inflación ─────────────
+  // Índice de precios (IPC del INDEC, nivel general nacional) por mes. Los meses sin dato oficial todavía
+  // se pueden completar a mano con la inflación mensual en %.
+
+  /**
+   * Índices por mes { 'AAAA-MM': índice }: los oficiales y, después del último oficial, los que salen de
+   * aplicar en cadena la inflación manual { 'AAAA-MM': porcentaje } (meses seguidos).
+   */
+  function indicesIPC(oficial, manual) {
+    const idx = Object.assign({}, oficial || {});
+    const meses = Object.keys(idx).sort();
+    let ultimo = meses[meses.length - 1];
+    if (!ultimo) return idx;
+    for (let m = mesSiguiente(ultimo); manual && manual[m] !== undefined && manual[m] !== ''; m = mesSiguiente(m)) {
+      idx[m] = idx[ultimo] * (1 + Number(manual[m]) / 100);
+      ultimo = m;
+    }
+    return idx;
+  }
+
+  /** Inflación de un mes contra el anterior (0,025 = 2,5 %), o null si falta algún índice. */
+  function inflacionMensual(idx, mes) {
+    const a = idx[mes];
+    const b = idx[mesAnterior(mes)];
+    return a && b ? a / b - 1 : null;
+  }
+
+  /** Inflación entre dos meses (de `desde` a `hasta`), o null si falta algún índice. */
+  function inflacionEntre(idx, desde, hasta) {
+    return idx[desde] && idx[hasta] ? idx[hasta] / idx[desde] - 1 : null;
+  }
+
+  /** Monto de `mes` expresado en pesos de `base` (pesos constantes). null si falta algún índice. */
+  function enPesosDe(monto, mes, base, idx) {
+    if (!idx[mes] || !idx[base]) return null;
+    return pesos(Math.round(centavos(monto) * idx[base] / idx[mes]));
+  }
+
+  /**
+   * Variación real entre dos montos de meses distintos, descontada la inflación del período.
+   * (1 + nominal) / (1 + inflación) − 1. null si no hay índices o el monto anterior es 0.
+   */
+  function variacionReal(actual, mesActual, anterior, mesAnterior_, idx) {
+    const nom = variacion(actual, anterior);
+    const inf = inflacionEntre(idx, mesAnterior_, mesActual);
+    if (nom === null || inf === null) return null;
+    return (1 + nom) / (1 + inf) - 1;
+  }
+
   // ───────────── Comparaciones ─────────────
 
   /** El mismo mes del año anterior: '2026-12' → '2025-12'. */
@@ -562,6 +611,7 @@
     presupuestoVsReal, presupuestoDelMes,
     mesAnioAnterior, variacion, comparacionAnual, fijosVariables,
     aPesos, anotarMoneda, cotizacionDe, lineasRevaluacion, rendimientoInversion, lineasValuacion,
+    indicesIPC, inflacionMensual, inflacionEntre, enPesosDe, variacionReal,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else raiz.Contable = api;

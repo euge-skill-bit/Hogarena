@@ -98,6 +98,17 @@ const contexto = vm.createContext({
       if (process.env.SIN_COTIZ) throw new Error('sin conexión (simulado)');
       const f = new Date().toISOString();
       const casa = (c, n, compra, venta) => ({ moneda: 'USD', casa: c, nombre: n, compra, venta, fechaActualizacion: f });
+      if (url.includes('datos.gob.ar')) {
+        // IPC de ejemplo: 2,5 % mensual desde dic-2016 hasta el mes pasado.
+        const data = [];
+        let idx = 100;
+        const hoy = new Date();
+        for (let a = 2016, m = 12; a < hoy.getFullYear() || m < hoy.getMonth() + 1; m === 12 ? (a++, m = 1) : m++) {
+          data.push([`${a}-${String(m).padStart(2, '0')}-01`, Math.round(idx * 100) / 100]);
+          idx *= 1.025;
+        }
+        return { getContentText: () => JSON.stringify({ data }), getResponseCode: () => 200 };
+      }
       const datos = url.includes('/eur')
         ? { moneda: 'EUR', casa: 'oficial', nombre: 'Euro', compra: 1150, venta: 1220, fechaActualizacion: f }
         : [casa('oficial', 'Oficial', 1040, 1090), casa('blue', 'Blue', 1180, 1200), casa('bolsa', 'Bolsa', 1165.5, 1171.2),

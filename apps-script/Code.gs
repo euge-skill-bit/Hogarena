@@ -70,6 +70,8 @@ const NOMBRE_DIF_GANANCIA = 'Diferencias de cambio (ganancia)';
 const NOMBRE_DIF_PERDIDA = 'Diferencias de cambio (pérdida)';
 const URL_DOLARES = 'https://dolarapi.com/v1/dolares';
 const URL_EURO = 'https://dolarapi.com/v1/cotizaciones/eur';
+// IPC del INDEC (nivel general nacional, base dic-2016 = 100) por la API de Series de Tiempo de datos.gob.ar.
+const URL_IPC = 'https://apis.datos.gob.ar/series/api/series/?ids=148.3_INIVELNAL_DICI_M_26&format=json&limit=1000';
 const CARPETA_RESPALDO = 'Hogareña respaldos';
 
 // Cuentas que la app necesita siempre (el resto lo arma la familia en la bienvenida).
@@ -497,6 +499,9 @@ const ACCIONES = {
     return { numero: r.numero, id: r.id, neto: neto / 100 };
   },
 
+  /** Índices de inflación (IPC del INDEC), con caché de 12 horas. Si la fuente falla, devuelve los últimos guardados. */
+  inflacion: () => ({ ipc: ipcAlDia(true) }),
+
   /** Configuración de la familia: qué cotización se usa para valuar y, si es manual, los valores. */
   configGuardar: (d, usuario) => {
     const props = PropertiesService.getScriptProperties();
@@ -509,6 +514,12 @@ const ACCIONES = {
       MONEDAS.forEach((mon) => { const v = num(d.manual[mon]); if (v > 0) m[mon] = Math.round(v * 10000) / 10000; });
       m.fecha = hoy();
       props.setProperty('COTIZ_MANUAL', JSON.stringify(m));
+    }
+    if (d.ipcManual) {
+      // Inflación mensual en % para los meses que el INDEC todavía no publicó: { 'AAAA-MM': porcentaje }.
+      const m = {};
+      Object.keys(d.ipcManual).forEach((k) => { const v = d.ipcManual[k]; if (/^\d{4}-\d{2}$/.test(k) && v !== '' && isFinite(Number(v))) m[k] = Number(v); });
+      props.setProperty('IPC_MANUAL', JSON.stringify(m));
     }
     insertar('historial', { fecha: ahoraIso(), accion: 'configuración', usuario, detalle: JSON.stringify(d).slice(0, 300) });
     return { config: configFamilia() };
@@ -623,6 +634,7 @@ function estado(mes) {
     inversiones,
     resumenes: leer('resumenes').map((r) => ({ tarjeta: r.tarjeta, mes: r.mes, cierre: r.cierre, vencimiento: r.vencimiento })),
     cotizaciones: cotizacionesAlDia(false),
+    ipc: ipcAlDia(false),
     config: configFamilia(),
     conceptos: Object.keys(conceptos).map((k) => conceptos[k])
       .sort((a, b) => (a.creado < b.creado ? 1 : -1)).slice(0, 400),
@@ -632,7 +644,7 @@ function estado(mes) {
     ultimaFecha: ultimo,
     hayPin: !!PropertiesService.getScriptProperties().getProperty('ADMIN_PIN'),
     // La app usa este número para saber qué funciones tiene el script publicado.
-    version: 7,
+    version: 8,
   };
 }
 
@@ -869,7 +881,9 @@ function configFamilia() {
   const props = PropertiesService.getScriptProperties();
   let manual = {};
   try { manual = JSON.parse(props.getProperty('COTIZ_MANUAL') || '{}'); } catch (e) { manual = {}; }
-  return { cotizacion: props.getProperty('COTIZ_TIPO') || 'oficial', manual };
+  let ipcManual = {};
+  try { ipcManual = JSON.parse(props.getProperty('IPC_MANUAL') || '{}'); } catch (e) { ipcManual = {}; }
+  return { cotizacion: props.getProperty('COTIZ_TIPO') || 'oficial', manual, ipcManual };
 }
 
 /**
@@ -899,6 +913,41 @@ function cotizacionesAlDia(buscar) {
     if (g) { g.error = 'No se pudo actualizar: se usa la última guardada'; return g; }
     throw new Error('No se pudo obtener la cotización (' + e.message + '). Cargala a mano en Ajustes.');
   }
+}
+
+/**
+ * IPC: { fuente, actualizado, serie: { 'AAAA-MM': índice } }. Con `buscar`, lo pide a datos.gob.ar (caché de 12 horas)
+ * y guarda el último bueno en la propiedad IPC; sin `buscar`, devuelve el guardado.
+ */
+function ipcAlDia(buscar) {
+  const props = PropertiesService.getScriptProperties();
+  const guardado = () => { try { return JSON.parse(props.getProperty('IPC') || 'null'); } catch (e) { return null; } };
+  if (!buscar) return guardado();
+  const cache = CacheService.getScriptCache();
+  const enCache = cache.get('IPC');
+  if (enCache) return JSON.parse(enCache);
+  try {
+    const r = JSON.parse(UrlFetchApp.fetch(URL_IPC, { muteHttpExceptions: false }).getContentText());
+    const serie = {};
+    (r.data || []).forEach((x) => { if (x && x[0] && x[1] !== null) serie[String(x[0]).slice(0, 7)] = Math.round(Number(x[1]) * 10000) / 10000; });
+    if (!Object.keys(serie).length) throw new Error('Respuesta sin datos');
+    const ipc = { fuente: 'INDEC (datos.gob.ar)', actualizado: ahoraIso(), serie };
+    props.setProperty('IPC', JSON.stringify(ipc));
+    cache.put('IPC', JSON.stringify(ipc), 21600);
+    return ipc;
+  } catch (e) {
+    const g = guardado();
+    if (g) { g.error = 'No se pudo actualizar: se usan los últimos datos guardados'; return g; }
+    throw new Error('No se pudo obtener el IPC (' + e.message + '). Podés cargar la inflación mensual a mano en Ajustes.');
+  }
+}
+
+/** Correr una vez desde el editor para comprobar que llega el IPC (usa el mismo permiso que las cotizaciones). */
+function probarInflacion() {
+  CacheService.getScriptCache().remove('IPC');
+  const ipc = ipcAlDia(true);
+  const meses = Object.keys(ipc.serie).sort();
+  Logger.log('IPC: ' + meses.length + ' meses, el último ' + meses[meses.length - 1] + ' = ' + ipc.serie[meses[meses.length - 1]]);
 }
 
 function mesMenos(mes, n) {

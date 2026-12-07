@@ -347,6 +347,18 @@ details.tarjeta[open] > summary { margin-bottom: 10px; }
 #btn-dictar svg, #fab-voz svg { fill: none; stroke: currentColor; }
 #btn-ticket + #btn-dictar { margin-left: 8px; }
 
+/* ───── Inflación ───── */
+#ind-inflacion-sec { margin-bottom: 14px; }
+.infl-grilla { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px; }
+.infl-dato { background: #F6F7F9; border-radius: 10px; padding: 10px 12px; }
+.infl-dato .t-etq { font-size: 12.5px; color: var(--suave); }
+.infl-dato .t-val { font-size: 20px; font-weight: 700; }
+.infl-dato .t-det { font-size: 12.5px; color: var(--suave); }
+#balance-real { margin-left: 8px; }
+#tabla-balance td.sin-ipc { font-style: italic; color: var(--suave); }
+#ipc-manual label { flex-direction: row; align-items: center; gap: 10px; }
+#ipc-manual input { max-width: 120px; }
+
 /* ───── Inversiones ───── */
 #ind-inversiones-sec { margin-bottom: 14px; }
 #ind-inversiones .secundario { min-height: 40px; white-space: nowrap; }
