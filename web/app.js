@@ -2,7 +2,7 @@
 // App web sin compilación: habla con un Apps Script pegado a una planilla de Google Sheets.
 'use strict';
 
-const VERSION = '0.1.8';
+const VERSION = '0.1.9';
 // Versión mínima del script que esta app necesita (la manda `estado`).
 const VERSION_SCRIPT = 2;
 const LS_CONFIG = 'hog.config';
@@ -1515,8 +1515,8 @@ function renderClasificadores() {
   $('#clasificadores').innerHTML =
     caja('Rubros y categorías de gasto', rubrosDe('5'), 'rubro-gasto', '+ Rubro de gasto')
     + caja('Rubros y categorías de ingreso', rubrosDe('4'), 'rubro-ingreso', '+ Rubro de ingreso')
-    + caja('Medios de pago', lista(porUso('medio')), 'medio', '+ Medio de pago')
     + caja('Tarjetas de crédito', lista(porUso('tarjeta'), (c) => (c.cierre || c.vencimiento ? ` <span class="nota">cierra ${c.cierre || '?'} · vence ${c.vencimiento || '?'}</span>` : '')), 'tarjeta', '+ Tarjeta')
+    + caja('Medios de pago', lista(porUso('medio')), 'medio', '+ Medio de pago')
     + caja('Préstamos', lista(porUso('prestamo'), (c) => ` <span class="nota">${C.tipoDe(c.codigo) === 'activo' ? 'nos deben' : 'debemos'}</span>`), 'prestamo', '+ Préstamo');
 }
 
