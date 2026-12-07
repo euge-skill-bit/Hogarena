@@ -1,0 +1,133 @@
+#!/usr/bin/env node
+// Pruebas de las reglas contables (web/contable.js). Correr: node dev/probar-contable.js
+'use strict';
+const assert = require('assert');
+const C = require('../web/contable.js');
+
+let n = 0;
+const prueba = (nombre, fn) => { fn(); n++; console.log('✓', nombre); };
+
+// Resumen como lo arma el script: { cuenta: { mes: [debe, haber] } }
+function resumenDe(asientos) {
+  const r = {};
+  asientos.forEach(({ fecha, lineas }) => lineas.forEach((l) => {
+    const m = fecha.slice(0, 7);
+    const x = ((r[l.cuenta] = r[l.cuenta] || {})[m] = (r[l.cuenta] || {})[m] || [0, 0]);
+    x[0] = C.pesos(C.centavos(x[0]) + C.centavos(l.debe));
+    x[1] = C.pesos(C.centavos(x[1]) + C.centavos(l.haber));
+  }));
+  return r;
+}
+
+prueba('gasto: categoría al Debe, medio al Haber', () => {
+  const ls = C.armarLineas({ tipo: 'gasto', monto: 48199, categoria: '5.1.1', medio: '2.1' });
+  assert.deepStrictEqual(ls, [{ cuenta: '5.1.1', debe: 48199, haber: 0 }, { cuenta: '2.1', debe: 0, haber: 48199 }]);
+  assert(C.balanceado(ls));
+});
+
+prueba('ingreso: cuenta que recibe al Debe, ingreso al Haber', () => {
+  const ls = C.armarLineas({ tipo: 'ingreso', monto: 1520000, categoria: '4.1.1', medio: '1.1' });
+  assert.strictEqual(ls[0].cuenta, '1.1'); assert.strictEqual(ls[1].haber, 1520000);
+});
+
+prueba('pago de tarjeta con impuestos: tres líneas que balancean', () => {
+  const ls = C.armarLineas({ tipo: 'pago_tarjeta', monto: 350000, impuestos: 4210, cuentaImpuestos: '5.6.1', destino: '2.1', medio: '1.1' });
+  assert.strictEqual(ls.length, 3); assert(C.balanceado(ls)); assert.strictEqual(ls[2].haber, 354210);
+  const m = C.leerLineas('pago_tarjeta', ls);
+  assert.strictEqual(m.monto, 350000); assert.strictEqual(m.impuestos, 4210); assert.strictEqual(m.destino, '2.1');
+});
+
+prueba('préstamos en los cuatro sentidos', () => {
+  const esP = (c) => c === '1.5' || c === '2.5';
+  for (const [sentido, prestamo] of [['dado', '1.5'], ['cobro', '1.5'], ['recibido', '2.5'], ['devolucion', '2.5']]) {
+    const ls = C.armarLineas({ tipo: 'prestamo', monto: 100000, medio: '1.4', prestamo, sentido });
+    assert(C.balanceado(ls), sentido);
+    const m = C.leerLineas('prestamo', ls, esP);
+    assert.strictEqual(m.sentido, sentido); assert.strictEqual(m.prestamo, prestamo); assert.strictEqual(m.medio, '1.4');
+  }
+});
+
+prueba('centavos sin errores de redondeo', () => {
+  const ls = C.armarLineas({ tipo: 'gasto', monto: 0.1 + 0.2, categoria: '5.1.1', medio: '1.4' });
+  assert.strictEqual(ls[0].debe, 0.3); assert(C.balanceado(ls));
+  assert(!C.balanceado([{ cuenta: 'a', debe: 10, haber: 0 }, { cuenta: 'b', debe: 0, haber: 10.01 }]));
+});
+
+prueba('apertura: activos al Debe, pasivos al Haber, diferencia contra 3.1', () => {
+  const ls = C.lineasApertura([{ cuenta: '1.1', monto: 1000 }, { cuenta: '1.4', monto: 200 }, { cuenta: '2.1', monto: 300 }]);
+  assert(C.balanceado(ls));
+  assert.deepStrictEqual(ls[ls.length - 1], { cuenta: '3.1', debe: 0, haber: 900 });
+});
+
+prueba('arqueo: faltante contra 5.9 y sobrante contra 4.9', () => {
+  const f = C.lineasArqueo('1.2', 812000, 808500);
+  assert.deepStrictEqual(f, [{ cuenta: '5.9', debe: 3500, haber: 0 }, { cuenta: '1.2', debe: 0, haber: 3500 }]);
+  const s = C.lineasArqueo('1.4', 120000, 121200);
+  assert.deepStrictEqual(s, [{ cuenta: '1.4', debe: 1200, haber: 0 }, { cuenta: '4.9', debe: 0, haber: 1200 }]);
+  assert.deepStrictEqual(C.lineasArqueo('1.1', 5, 5), []);
+});
+
+// Un escenario completo de dos meses.
+const asientos = [
+  { fecha: '2026-11-01', lineas: C.lineasApertura([{ cuenta: '1.1', monto: 500000 }, { cuenta: '1.4', monto: 50000 }, { cuenta: '2.1', monto: 120000 }]) },
+  { fecha: '2026-11-01', lineas: C.armarLineas({ tipo: 'ingreso', monto: 1500000, categoria: '4.1.1', medio: '1.1' }) },
+  { fecha: '2026-11-10', lineas: C.armarLineas({ tipo: 'gasto', monto: 80000, categoria: '5.1.2', medio: '2.1' }) },
+  { fecha: '2026-11-15', lineas: C.armarLineas({ tipo: 'gasto', monto: 30000, categoria: '5.2.1', medio: '1.1' }) },
+  { fecha: '2026-12-01', lineas: C.armarLineas({ tipo: 'ingreso', monto: 1520000, categoria: '4.1.1', medio: '1.1' }) },
+  { fecha: '2026-12-04', lineas: C.armarLineas({ tipo: 'pago_tarjeta', monto: 200000, impuestos: 4210, cuentaImpuestos: '5.6.1', destino: '2.1', medio: '1.1' }) },
+  { fecha: '2026-12-06', lineas: C.armarLineas({ tipo: 'gasto', monto: 48199, categoria: '5.1.1', medio: '2.1' }) },
+  { fecha: '2026-12-07', lineas: C.armarLineas({ tipo: 'transferencia', monto: 10000, destino: '1.4', medio: '1.1' }) },
+  { fecha: '2026-12-08', lineas: C.lineasArqueo('1.4', 60000, 59000) },
+];
+const resumen = resumenDe(asientos);
+const cuentas = [
+  { codigo: '4', padre: '' }, { codigo: '4.1', padre: '4', nombre: 'Ingresos Ana' }, { codigo: '4.1.1', padre: '4.1', nombre: 'Sueldo' },
+  { codigo: '5', padre: '' }, { codigo: '5.1', padre: '5', nombre: 'Gtos Hogar' }, { codigo: '5.2', padre: '5', nombre: 'Imp-Serv' },
+  { codigo: '5.6', padre: '5', nombre: 'Intereses' }, { codigo: '5.9', padre: '5', nombre: 'Diferencias de arqueo' },
+];
+
+prueba('resultado del mes = ingresos − gastos', () => {
+  assert.strictEqual(C.resultado(resumen, '2026-11'), 1500000 - 80000 - 30000);
+  assert.strictEqual(C.resultado(resumen, '2026-12'), 1520000 - 4210 - 48199 - 1000);
+});
+
+prueba('estado patrimonial cuadra con el balance en cada mes', () => {
+  for (const mes of ['2026-11', '2026-12']) {
+    const p = C.patrimonio(resumen, mes);
+    assert(p.cuadra, mes);
+    assert.strictEqual(p.resultadoMes, C.resultado(resumen, mes));
+  }
+  const p = C.patrimonio(resumen, '2026-12');
+  assert.strictEqual(p.inicial, 430000);
+  assert.strictEqual(p.anteriores, 1390000);
+});
+
+prueba('tarjeta: la compra sube lo que se debe y el pago lo baja', () => {
+  assert.strictEqual(C.saldoHasta(resumen, '2.1', '2026-11'), 200000);
+  assert.strictEqual(C.saldoHasta(resumen, '2.1', '2026-12'), 48199);
+});
+
+prueba('libro mayor con saldo inicial y saldo corrido', () => {
+  const lineasDic = [];
+  asientos.filter((a) => a.fecha >= '2026-12').forEach((a, i) => a.lineas.forEach((l, j) => lineasDic.push(Object.assign({ fecha: a.fecha, numero: i + 10, linea: j + 1 }, l))));
+  const m = C.mayor('2.1', lineasDic, resumen, '2026-12');
+  assert.strictEqual(m.inicial, 200000);
+  assert.deepStrictEqual(m.movs.map((x) => x.saldo), [0, 48199]);
+  assert.strictEqual(m.final, C.saldoHasta(resumen, '2.1', '2026-12'));
+});
+
+prueba('balance por rubro', () => {
+  const b = C.balance(cuentas, resumen, ['2026-11', '2026-12']);
+  assert.deepStrictEqual(b.ingresos[0].valores, [1500000, 1520000]);
+  assert.deepStrictEqual(b.gastos.find((g) => g.codigo === '5.1').valores, [80000, 48199]);
+  assert.deepStrictEqual(b.saldoMensual, [C.resultado(resumen, '2026-11'), C.resultado(resumen, '2026-12')]);
+  assert.strictEqual(b.acumulado[1], C.resultadoHasta(resumen, '2026-12'));
+});
+
+prueba('meses anteriores y siguientes', () => {
+  assert.strictEqual(C.mesAnterior('2026-01'), '2025-12');
+  assert.strictEqual(C.mesSiguiente('2026-12'), '2027-01');
+  assert.deepStrictEqual(C.mesesHasta('2026-02', 3), ['2025-12', '2026-01', '2026-02']);
+});
+
+console.log(`\n${n} pruebas contables OK`);

@@ -1,0 +1,400 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0F6B5C">
+  <title>Hogareña</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icons/icon-192.png">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="cabecera">
+    <div class="marca">
+      <img src="icons/icon.svg" alt="" width="34" height="34">
+      <h1>Hogareña</h1>
+    </div>
+    <div class="selector-mes" role="group" aria-label="Mes">
+      <button id="mes-ant" class="icono" aria-label="Mes anterior">‹</button>
+      <span id="mes-nombre">—</span>
+      <span id="mes-candado" class="candado"></span>
+      <button id="mes-sig" class="icono" aria-label="Mes siguiente">›</button>
+    </div>
+    <nav class="pestanas" aria-label="Secciones">
+      <button data-vista="movimientos" class="activa"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h10"/></svg><span>Movimientos</span></button>
+      <button data-vista="balance"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg><span>Balance</span></button>
+      <button data-vista="indicadores"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 17l6-6 4 4 8-8M15 7h6v6"/></svg><span>Indicadores</span></button>
+      <button data-vista="ajustes"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8M14 4v6M8 14v6"/></svg><span>Ajustes</span></button>
+    </nav>
+    <button class="boton-ayuda" data-vista="ayuda" aria-label="Instructivo"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 1 1 3.5 2.3c-.7.3-1 1-1 1.7M12 17h.01"/></svg><span>Ayuda</span></button>
+  </header>
+
+  <div id="estado-red" class="aviso aviso-amarillo" role="status" hidden></div>
+  <div id="aviso-script" class="aviso aviso-amarillo" role="status" hidden></div>
+
+  <main>
+    <!-- ───────────── Movimientos ───────────── -->
+    <section id="v-movimientos" class="vista activa">
+      <div class="barra">
+        <div class="segmentado" role="tablist" aria-label="Vista">
+          <button role="tab" data-sub="planilla" aria-selected="true">Planilla</button>
+          <button role="tab" data-sub="diario" aria-selected="false">Diario</button>
+          <button role="tab" data-sub="mayor" aria-selected="false">Mayor</button>
+        </div>
+        <div id="atajos" class="atajos"></div>
+      </div>
+
+      <div id="volver-balance" class="aviso aviso-azul" hidden>
+        <button class="enlace" id="btn-volver-balance">‹ Volver al Balance</button>
+        <span id="volver-balance-txt"></span>
+      </div>
+
+      <form id="filtros" class="filtros">
+        <input id="f-buscar" type="search" placeholder="Buscar concepto, nota o monto  ( / )" aria-label="Buscar">
+        <select id="f-tipo" aria-label="Tipo"></select>
+        <select id="f-rubro" aria-label="Rubro"></select>
+        <select id="f-categoria" aria-label="Categoría"></select>
+        <select id="f-medio" aria-label="Medio de pago"></select>
+        <select id="f-quien" aria-label="Quién"></select>
+        <button type="submit" class="primario">Buscar</button>
+        <button type="button" id="btn-compensaciones" class="secundario">Compensaciones .xlsx</button>
+        <button type="button" id="btn-csv" class="secundario">Exportar CSV</button>
+      </form>
+      <div id="chips-filtros" class="chips-filtros" aria-label="Filtros aplicados"></div>
+
+      <!-- Carga: en la PC es la primera fila; en el celular se abre con "+" como pantalla completa -->
+      <form id="form-mov" class="form-mov" autocomplete="off">
+        <div class="form-cabeza">
+          <button type="button" class="icono cerrar-form" id="cerrar-form" aria-label="Cerrar">×</button>
+          <strong id="form-titulo">Nuevo</strong>
+          <div class="segmentado tipos" id="tipos" role="radiogroup" aria-label="Tipo de movimiento">
+            <button type="button" data-tipo="gasto" aria-checked="true" role="radio">Gasto</button>
+            <button type="button" data-tipo="ingreso" aria-checked="false" role="radio">Ingreso</button>
+            <button type="button" data-tipo="pago_tarjeta" aria-checked="false" role="radio">Pago de tarjeta</button>
+            <button type="button" data-tipo="transferencia" aria-checked="false" role="radio">Transferencia</button>
+            <button type="button" data-tipo="prestamo" aria-checked="false" role="radio">Préstamo</button>
+          </div>
+          <button type="button" id="btn-dictar" class="dictar" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>Dictar</button>
+        </div>
+        <div class="form-campos">
+          <label class="c-fecha">Fecha<input id="m-fecha" type="date" required></label>
+          <label class="c-concepto">Concepto<input id="m-concepto" list="lista-conceptos" required maxlength="100" placeholder="Ej.: Supermercado"></label>
+          <label class="c-monto">Monto<input id="m-monto" inputmode="decimal" required placeholder="$ 0,00"></label>
+          <label class="c-categoria" data-para="gasto ingreso"><span id="lbl-categoria">Categoría</span><select id="m-categoria"></select></label>
+          <label class="c-medio"><span id="lbl-medio">Medio de pago</span><select id="m-medio"></select></label>
+          <label class="c-destino" data-para="pago_tarjeta transferencia"><span id="lbl-destino">Tarjeta</span><select id="m-destino"></select></label>
+          <label class="c-sentido" data-para="prestamo">Sentido<select id="m-sentido">
+            <option value="dado">Prestamos plata</option>
+            <option value="cobro">Nos devuelven</option>
+            <option value="recibido">Nos prestan</option>
+            <option value="devolucion">Devolvemos</option>
+          </select></label>
+          <label class="c-prestamo" data-para="prestamo">Préstamo<select id="m-prestamo"></select></label>
+          <label class="c-impuestos" data-para="pago_tarjeta">Impuestos del resumen<input id="m-impuestos" inputmode="decimal" placeholder="$ 0,00"></label>
+          <label class="c-cimpuestos" data-para="pago_tarjeta">Cuenta de impuestos<select id="m-cimpuestos"></select></label>
+          <label class="c-vencimiento" data-para="gasto" hidden>Vencimiento<input id="m-vencimiento" type="date"></label>
+          <label class="c-cuotas" data-para="gasto">Cuotas<input id="m-cuotas" inputmode="numeric" maxlength="3" placeholder="1"></label>
+          <label class="c-notas">Notas<input id="m-notas" maxlength="200"></label>
+        </div>
+        <p id="m-asiento" class="asiento-previo"></p>
+        <div class="form-pie">
+          <button type="button" id="btn-atajo" class="enlace">+ Guardar como atajo</button>
+          <span class="espacio"></span>
+          <button type="button" id="btn-cancelar-edicion" class="secundario" hidden>Cancelar</button>
+          <button type="button" id="btn-guardar-otro" class="secundario solo-celular">Guardar y otro</button>
+          <button type="submit" class="primario" id="btn-guardar">Agregar ⏎</button>
+        </div>
+      </form>
+      <datalist id="lista-conceptos"></datalist>
+
+      <div id="sub-planilla" class="sub">
+        <div class="tabla-caja">
+          <table class="tabla tabla-mov">
+            <thead><tr><th>Fecha</th><th>Rubro</th><th>Categoría</th><th>Concepto</th><th class="num">Monto</th><th>Medio de pago</th><th>Cuotas</th><th>Notas</th><th>Quién</th><th><span class="oculto">Acciones</span></th></tr></thead>
+            <tbody id="lista-mov"></tbody>
+            <tfoot><tr><td colspan="4" id="total-txt"></td><td class="num" id="total-val" colspan="2"></td><td colspan="4"></td></tr></tfoot>
+          </table>
+        </div>
+        <div id="vacio-mov" class="vacio" hidden></div>
+        <p class="ayuda-teclado solo-pc">Teclado: <b>N</b> nuevo · <b>/</b> buscar · <b>Enter</b> agrega · <b>Ctrl+Z</b> deshace · doble clic edita. Montos: <span class="m-gasto">− gasto</span>, <span class="m-ingreso">+ ingreso</span>, ⇄ entre cuentas.</p>
+      </div>
+
+      <div id="sub-diario" class="sub" hidden>
+        <div class="tabla-caja">
+          <table class="tabla tabla-diario">
+            <thead><tr><th>N.º</th><th>Fecha</th><th>Cuenta</th><th class="num">Debe</th><th class="num">Haber</th></tr></thead>
+            <tbody id="lista-diario"></tbody>
+            <tfoot><tr><td colspan="3">Totales del período · Debe = Haber</td><td class="num" id="diario-debe"></td><td class="num" id="diario-haber"></td></tr></tfoot>
+          </table>
+        </div>
+      </div>
+
+      <div id="sub-mayor" class="sub" hidden>
+        <div class="mayor">
+          <aside class="mayor-cuentas">
+            <input id="mayor-buscar" type="search" placeholder="Buscar cuenta" aria-label="Buscar cuenta">
+            <div id="mayor-lista"></div>
+          </aside>
+          <section class="tarjeta mayor-detalle">
+            <div class="mayor-cabeza"><h2 id="mayor-titulo">Elegí una cuenta</h2><span id="mayor-saldo"></span></div>
+            <div class="tabla-caja">
+              <table class="tabla">
+                <thead><tr><th>Conc.</th><th>Fecha</th><th>Asiento</th><th>Concepto</th><th class="num">Debe</th><th class="num">Haber</th><th class="num">Saldo</th></tr></thead>
+                <tbody id="lista-mayor"></tbody>
+                <tfoot id="pie-mayor"></tfoot>
+              </table>
+            </div>
+            <p class="nota">Tildá cada movimiento que aparece en el resumen del banco o la tarjeta: lo que queda sin tildar es lo que falta cargar o está mal.</p>
+          </section>
+        </div>
+      </div>
+
+      <div class="flotantes solo-celular">
+        <button id="fab-voz" class="fab-chico" aria-label="Dictar un movimiento" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>
+        <button id="fab-nuevo" class="fab" aria-label="Nuevo movimiento">+</button>
+      </div>
+    </section>
+
+    <!-- ───────────── Balance ───────────── -->
+    <section id="v-balance" class="vista">
+      <div class="balance">
+        <section class="tarjeta balance-tabla">
+          <div class="tarjeta-cabeza">
+            <h2>Balance mensual por rubro</h2>
+            <div class="segmentado" id="balance-rango">
+              <button data-meses="6" aria-pressed="true">6 meses</button>
+              <button data-meses="12" aria-pressed="false">12 meses</button>
+            </div>
+          </div>
+          <div class="tabla-caja tabla-fija"><table class="tabla" id="tabla-balance"></table></div>
+          <p class="nota">Tocá un rubro o un monto para ver esos movimientos. Las compras con tarjeta cuentan como gasto el mes de la compra.</p>
+        </section>
+        <aside class="balance-lateral">
+          <section class="tarjeta">
+            <h2>Saldos de cuentas</h2>
+            <div id="saldos-cuentas"></div>
+          </section>
+          <section class="tarjeta">
+            <h2>Estado patrimonial <small id="patrimonio-fecha"></small></h2>
+            <div id="patrimonio"></div>
+          </section>
+          <section class="tarjeta">
+            <h2>Arqueo y cierre</h2>
+            <p class="nota">El arqueo compara lo que dice cada cuenta de verdad con lo que calcula Hogareña.</p>
+            <div class="botones">
+              <button id="btn-arqueo" class="secundario">Hacer arqueo</button>
+              <button id="btn-cerrar-mes" class="oscuro">Cerrar mes</button>
+            </div>
+          </section>
+        </aside>
+      </div>
+    </section>
+
+    <!-- ───────────── Indicadores ───────────── -->
+    <section id="v-indicadores" class="vista">
+      <div class="ind-arriba">
+        <div class="hero" id="ind-hero"></div>
+        <div class="ind-tiles" id="ind-tiles"></div>
+      </div>
+      <section class="tarjeta">
+        <div class="tarjeta-cabeza">
+          <h2>Ingresos y gastos, últimos 12 meses</h2>
+          <div class="leyenda"><span><i class="punto p-ingreso"></i>Ingresos</span><span><i class="punto p-gasto"></i>Gastos</span></div>
+        </div>
+        <div id="ind-grafico" class="grafico"></div>
+      </section>
+      <div class="ind-abajo">
+        <section class="tarjeta"><h2 id="ind-cat-titulo">Gastos por categoría</h2><div id="ind-categorias"></div></section>
+        <section class="tarjeta"><h2>Dónde más gastan</h2><div id="ind-top"></div></section>
+        <section class="tarjeta"><h2>Avisos</h2><div id="ind-avisos"></div></section>
+      </div>
+    </section>
+
+    <!-- ───────────── Ajustes ───────────── -->
+    <section id="v-ajustes" class="vista">
+      <section class="tarjeta clasificadores" id="aj-cuentas">
+        <div class="tarjeta-cabeza"><h2>Rubros, categorías y cuentas</h2>
+          <div class="segmentado" id="orden-cuentas" role="group" aria-label="Orden de las listas"><button type="button" data-orden="az" aria-pressed="true">Orden A–Z</button><button type="button" data-orden="manual" aria-pressed="false">Orden a mano</button></div></div>
+        <p class="nota">✎ cambia el nombre · ⊘ da de baja (se oculta, sin perder lo cargado) · ↺ la vuelve a activar. Con "Orden A–Z" lo nuevo se ubica solo en su lugar; con "Orden a mano" se acomoda con ↑ ↓. El orden vale también para las listas al cargar.</p>
+        <div id="clasificadores" class="clas-grilla"></div>
+        <details class="plan-completo"><summary>Ver el plan de cuentas completo con códigos</summary><div id="plan-cuentas"></div></details>
+      </section>
+      <div class="ajustes">
+        <div class="col">
+          <details class="tarjeta" open id="aj-conexion">
+            <summary>Conexión <small>dirección del script y clave familiar</small></summary>
+            <form id="form-conexion" class="form-simple">
+              <label>Tu nombre en este dispositivo<input id="cfg-nombre" maxlength="40" placeholder="Tu nombre"></label>
+              <label>Dirección del script (termina en /exec)<input id="cfg-url" type="url" placeholder="https://script.google.com/macros/s/…/exec"></label>
+              <label>Clave familiar<input id="cfg-clave" autocomplete="off"></label>
+              <div class="botones"><button class="primario">Guardar y conectar</button><button type="button" id="btn-invitar" class="secundario" hidden>Copiar link de invitación</button></div>
+            </form>
+          </details>
+          <details class="tarjeta">
+            <summary>Atajos <small>combinaciones de un toque</small></summary>
+            <div id="lista-atajos"></div>
+            <p class="nota">Para crear uno, completá un movimiento y tocá "Guardar como atajo".</p>
+          </details>
+        </div>
+        <div class="col">
+          <details class="tarjeta" open>
+            <summary>Personas y permisos <small>PIN de administración</small></summary>
+            <p>Hogareña es para dos personas. Las dos cargan, editan y consultan. Con el PIN se cierran y reabren meses, se ve la clave familiar y se corrige el asiento de apertura.</p>
+            <form id="form-pin" class="form-simple">
+              <label>PIN de administración<input id="pin" type="password" inputmode="numeric" autocomplete="off" minlength="4"></label>
+              <label>PIN nuevo (opcional)<input id="pin-nuevo" type="password" inputmode="numeric" autocomplete="off"></label>
+              <div class="botones"><button class="primario">Entrar como administración</button><button type="button" id="btn-salir-admin" class="secundario" hidden>Salir</button></div>
+              <p class="nota" id="pin-estado"></p>
+            </form>
+          </details>
+          <details class="tarjeta">
+            <summary>Cierres de mes <small>requiere PIN</small></summary>
+            <div id="lista-cierres"></div>
+            <p class="nota">Un mes cerrado no se puede editar. Si hay que corregir algo, se carga un ajuste en un mes abierto.</p>
+          </details>
+          <details class="tarjeta">
+            <summary>Datos y respaldo <small>Drive, CSV, apertura</small></summary>
+            <p>La planilla se copia sola a la carpeta "Hogareña respaldos" de Drive el día 1 de cada mes.</p>
+            <div class="botones">
+              <button id="btn-respaldar" class="secundario">Respaldar ahora</button>
+              <button id="btn-csv-todo" class="secundario">Exportar el mes en CSV</button>
+              <button id="btn-bienvenida" class="secundario">Abrir la bienvenida</button>
+            </div>
+          </details>
+          <p class="nota" id="version"></p>
+        </div>
+      </div>
+    </section>
+
+    <!-- ───────────── Instructivo ───────────── -->
+    <section id="v-ayuda" class="vista">
+      <div class="ayuda">
+        <nav class="tarjeta ayuda-indice" id="ayuda-indice" aria-label="Temas del instructivo"></nav>
+        <div class="ayuda-temas">
+          <input id="ayuda-buscar" type="search" placeholder="Buscar en el instructivo: arqueo, tarjeta, cerrar mes…" aria-label="Buscar en el instructivo">
+          <div id="ayuda-contenido">
+            <details open><summary>Primeros pasos</summary><ul>
+              <li>La primera vez, la bienvenida pide sus nombres, los rubros con sus categorías, los medios de pago y el saldo de cada cuenta. Con eso arma el asiento de apertura.</li>
+              <li>Todo se puede cambiar después en Ajustes › Rubros, categorías y cuentas: ＋ agrega, ✎ cambia el nombre, ⊘ da de baja y ↺ vuelve a activar. Arriba se elige el orden: A–Z (lo nuevo se acomoda solo) o a mano con ↑ ↓. Las compensaciones siempre salen en el orden a mano. Dar de baja no borra lo cargado: la cuenta deja de aparecer al cargar. La bienvenida se puede volver a abrir desde Ajustes › Datos.</li>
+              <li>En cada dispositivo hay que poner la dirección del script, la clave familiar y tu nombre (Ajustes › Conexión), o abrir el link de invitación.</li></ul></details>
+            <details><summary>Cargar un movimiento</summary><ul>
+              <li>Elegí el tipo: Gasto, Ingreso, Pago de tarjeta, Transferencia o Préstamo.</li>
+              <li>En la PC completá la fila de carga: Tab pasa de campo y Enter agrega. En el celular tocá "+".</li>
+              <li>Al escribir el concepto, Hogareña completa la categoría y el medio de pago de la última vez.</li>
+              <li>Si te equivocaste, tocá Deshacer en el aviso, o editá el movimiento con doble clic (en el celular, tocándolo).</li>
+              <li>Los atajos cargan de un toque las combinaciones de siempre. Se crean con "Guardar como atajo".</li></ul></details>
+            <details><summary>Dictar por voz</summary><ul>
+              <li>Tocá Dictar o el micrófono y decí, por ejemplo: "panadería 2.100 pesos con Mercado Pago ayer".</li>
+              <li>Hogareña resalta lo que entendió: monto, categoría, medio de pago y fecha. Revisalo, corregí lo que haga falta y confirmá.</li>
+              <li>Funciona en Chrome (celular y PC). No usa inteligencia artificial ni tiene costo.</li></ul></details>
+            <details><summary>La partida doble en un minuto</summary><ul>
+              <li>Cada movimiento sale de una cuenta y entra en otra por el mismo monto. El Debe y el Haber siempre suman lo mismo.</li>
+              <li>Gasto en efectivo: Panadería al Debe, Efectivo al Haber.</li>
+              <li>Sueldo: Cta. Banco al Debe, Ingresos al Haber.</li>
+              <li>Nunca elegís Debe o Haber: el tipo de movimiento lo resuelve. En Diario lo ves como asiento.</li></ul></details>
+            <details><summary>Tarjetas de crédito</summary><ul>
+              <li>La compra se carga completa el día que se hace, aunque sea en cuotas: el gasto cuenta ese mes y la tarjeta queda debiendo.</li>
+              <li>Al pagar el resumen usá "Pago de tarjeta": baja la deuda y sale la plata de la cuenta. Los impuestos y cargos del resumen van en el mismo movimiento.</li>
+              <li>Lo que debe cada tarjeta se ve en Balance › Saldos de cuentas.</li></ul></details>
+            <details><summary>Libro diario y libro mayor</summary><ul>
+              <li>Diario: todos los asientos del mes en orden, con su número, el Debe y el Haber.</li>
+              <li>Mayor: los movimientos de una sola cuenta con el saldo que va quedando. Sirve para controlar una tarjeta o una cuenta del banco.</li></ul></details>
+            <details><summary>Balance, ganancia y pérdida</summary><ul>
+              <li>El balance muestra ingresos y gastos por rubro y mes. Ingresos menos gastos es el resultado del mes: ganancia si es positivo, pérdida si es negativo.</li>
+              <li>El estado patrimonial muestra lo que tienen (activos) menos lo que deben (pasivos). Ese patrimonio es la suma de los saldos iniciales, los resultados de meses anteriores y el resultado del mes, y siempre cuadra con el balance.</li></ul></details>
+            <details><summary>Conciliación</summary><ul>
+              <li>En Movimientos › Mayor elegí la cuenta y tildá cada movimiento que aparece en el resumen del banco o la tarjeta.</li>
+              <li>Lo que queda sin tildar es lo que falta cargar o está mal.</li></ul></details>
+            <details><summary>Arqueo y ajuste</summary><ul>
+              <li>En Balance › Hacer arqueo cargá el saldo real de cada cuenta (lo que dice el banco, Mercado Pago o lo que hay en la billetera).</li>
+              <li>Si no coincide, primero buscá qué falta con la conciliación. Si no aparece, tocá Ajustar: se crea un asiento contra "Diferencias de arqueo" y el saldo queda igual a la realidad. Nunca se tocan movimientos viejos.</li></ul></details>
+            <details><summary>Cierre de mes</summary><ul>
+              <li>Cuando el mes está completo y conciliado, se cierra con el PIN desde Balance o Ajustes. Un mes cerrado no se puede editar ni borrar.</li>
+              <li>Para corregir algo de un mes cerrado se carga un movimiento de ajuste en el mes abierto. Reabrir un mes también necesita el PIN y queda registrado.</li></ul></details>
+            <details><summary>Compensaciones en .xlsx</summary><ul>
+              <li>En Movimientos, el botón "Compensaciones .xlsx" arma un archivo con los impuestos y servicios pagados en el mes elegido (rubro Imp-Serv): tres columnas, "Vencimiento", "IMPUESTOS / SERVICIOS" y "Valor factura".</li>
+              <li>El vencimiento se carga en el movimiento: al elegir una categoría de Imp-Serv aparece el campo "Vencimiento".</li>
+              <li>Si alguno no tiene pago en el mes, queda vacío y Hogareña te avisa antes de descargar.</li></ul></details>
+            <details><summary>Sin conexión</summary><ul>
+              <li>Si no hay internet, lo que cargás queda guardado en el dispositivo y se manda solo al volver la conexión. Arriba se ve cuántos movimientos esperan.</li>
+              <li>Crear cuentas, cerrar meses y respaldar necesitan conexión.</li></ul></details>
+            <details><summary>Personas y PIN</summary><ul>
+              <li>Las dos personas cargan, editan y consultan. Cada movimiento guarda quién lo cargó.</li>
+              <li>Con el PIN de administración se cierran y reabren meses, se ve la clave familiar y el link de invitación, y se corrige el asiento de apertura. La primera persona que pone un PIN lo define.</li></ul></details>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- ───────────── Diálogos ───────────── -->
+  <dialog id="dlg-voz" class="dialogo">
+    <form method="dialog" class="dlg-cuerpo">
+      <div class="dlg-cabeza"><h2>Dictar movimiento</h2><button class="icono" value="cancelar" aria-label="Cerrar">×</button></div>
+      <button type="button" id="voz-mic" class="mic" aria-label="Escuchar"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>
+      <p id="voz-estado" class="nota centro">Tocá el micrófono y decí, por ejemplo: "panadería 2.100 pesos con Mercado Pago ayer".</p>
+      <p id="voz-texto" class="voz-texto"></p>
+      <div id="voz-resultado" class="voz-resultado"></div>
+      <div class="botones fin"><button value="cancelar" class="secundario">Cancelar</button><button type="button" id="voz-usar" class="primario" disabled>Revisar y guardar</button></div>
+    </form>
+  </dialog>
+
+  <dialog id="dlg-arqueo" class="dialogo ancho">
+    <form method="dialog" class="dlg-cuerpo">
+      <div class="dlg-cabeza"><h2>Arqueo de caja</h2><button class="icono" value="cancelar" aria-label="Cerrar">×</button></div>
+      <p class="nota">Cargá lo que dice cada cuenta de verdad. Hogareña lo compara con lo que calcula a hoy y muestra la diferencia.</p>
+      <div class="tabla-caja"><table class="tabla"><thead><tr><th>Cuenta</th><th class="num">Según Hogareña</th><th class="num">Saldo real</th><th class="num">Diferencia</th><th><span class="oculto">Acción</span></th></tr></thead><tbody id="lista-arqueo"></tbody></table></div>
+      <p class="nota">Antes de ajustar, revisá en el libro mayor si falta cargar o conciliar algo. "Ajustar" crea un asiento contra Diferencias de arqueo y no toca movimientos viejos.</p>
+      <div class="botones fin"><button value="cancelar" class="secundario">Cerrar</button></div>
+    </form>
+  </dialog>
+
+  <dialog id="dlg-compensaciones" class="dialogo ancho">
+    <form method="dialog" class="dlg-cuerpo">
+      <div class="dlg-cabeza"><h2>Descargar compensaciones</h2><button class="icono" value="cancelar" aria-label="Cerrar">×</button></div>
+      <p class="nota" id="comp-desc"></p>
+      <div class="tabla-caja"><table class="tabla"><thead><tr><th>Vencimiento</th><th>IMPUESTOS / SERVICIOS</th><th class="num">Valor factura</th></tr></thead><tbody id="lista-comp"></tbody></table></div>
+      <p id="comp-aviso" class="aviso aviso-amarillo" hidden></p>
+      <div class="botones fin"><button value="cancelar" class="secundario">Cancelar</button><button type="button" id="comp-descargar" class="primario">Descargar .xlsx</button></div>
+    </form>
+  </dialog>
+
+  <dialog id="dlg-pin" class="dialogo">
+    <form method="dialog" class="dlg-cuerpo" id="form-dlg-pin">
+      <div class="dlg-cabeza"><h2 id="dlg-pin-titulo">Confirmar</h2><button class="icono" value="cancelar" aria-label="Cerrar">×</button></div>
+      <p id="dlg-pin-texto"></p>
+      <label id="dlg-pin-campo">PIN de administración<input id="dlg-pin-valor" type="password" inputmode="numeric" autocomplete="off"></label>
+      <div class="botones fin"><button value="cancelar" class="secundario">Cancelar</button><button value="ok" class="primario" id="dlg-pin-ok">Confirmar</button></div>
+    </form>
+  </dialog>
+
+  <dialog id="dlg-cuenta" class="dialogo">
+    <form method="dialog" class="dlg-cuerpo" id="form-cuenta">
+      <div class="dlg-cabeza"><h2 id="cuenta-titulo">Cuenta</h2><button class="icono" value="cancelar" aria-label="Cerrar">×</button></div>
+      <label>Nombre<input id="cuenta-nombre" maxlength="60" required></label>
+      <label id="cuenta-campo-padre">Dentro de<select id="cuenta-padre"></select></label>
+      <div class="dos" id="cuenta-campos-tarjeta"><label>Día de cierre<input id="cuenta-cierre" inputmode="numeric" maxlength="2"></label><label>Día de vencimiento<input id="cuenta-venc" inputmode="numeric" maxlength="2"></label></div>
+      <label class="fila-check"><input type="checkbox" id="cuenta-activa" checked> Activa (se puede elegir al cargar)</label>
+      <div class="botones fin"><button value="cancelar" class="secundario">Cancelar</button><button value="ok" class="primario">Guardar</button></div>
+    </form>
+  </dialog>
+
+  <dialog id="dlg-bienvenida" class="dialogo ancho">
+    <form method="dialog" class="dlg-cuerpo" id="form-bienvenida">
+      <div class="bienvenida-cabeza"><img src="icons/icon.svg" alt="" width="44" height="44"><div><h2>Les damos la bienvenida a Hogareña</h2><p class="nota">Cuatro pasos y empiezan a cargar. Todo se cambia después en Ajustes.</p></div></div>
+      <ol class="pasos" id="pasos"></ol>
+      <div id="paso-cuerpo"></div>
+      <div class="botones entre"><button type="button" class="secundario" id="paso-atras">Atrás</button><button type="button" class="primario" id="paso-sig">Siguiente</button></div>
+    </form>
+  </dialog>
+
+  <div id="toast" class="toast" role="status" hidden><span id="toast-txt"></span><button id="toast-accion" hidden></button></div>
+
+  <script src="contable.js"></script>
+  <script src="voz.js"></script>
+  <script src="xlsx.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

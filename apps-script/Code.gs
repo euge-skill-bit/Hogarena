@@ -1,0 +1,630 @@
+/**
+ * Hogareña — API en Google Apps Script.
+ *
+ * Este script va "pegado" a una planilla de Google Sheets (Extensiones → Apps Script).
+ * La planilla es la base de datos de la contabilidad del hogar y la app web le habla
+ * a este script por HTTPS.
+ *
+ * Primera vez: ejecutar la función `setup` desde el editor.
+ */
+
+const HOJAS = {
+  // Plan de cuentas. `codigo` define el árbol: 1 Activo, 2 Pasivo, 3 Patrimonio, 4 Ingresos, 5 Gastos.
+  // `uso`: medio (plata disponible), tarjeta, prestamo o vacío.
+  cuentas: {
+    nombre: 'Cuentas',
+    cols: ['codigo', 'nombre', 'tipo', 'padre', 'uso', 'activa', 'cierre', 'vencimiento', 'orden', 'actualizado', 'usuario'],
+    texto: ['codigo', 'nombre', 'tipo', 'padre', 'uso', 'activa'],
+  },
+  // Una fila por línea de asiento. Todas las líneas de un asiento comparten `id` y `numero`.
+  asientos: {
+    nombre: 'Asientos',
+    cols: ['id', 'numero', 'linea', 'fecha', 'concepto', 'cuenta', 'debe', 'haber', 'tipo', 'cuotas',
+      'notas', 'usuario', 'conciliado', 'origen', 'creado', 'actualizado', 'vencimiento'],
+    // `vencimiento`: fecha de vencimiento de la factura (impuestos y servicios), para las compensaciones.
+    texto: ['id', 'fecha', 'concepto', 'cuenta', 'tipo', 'cuotas', 'notas', 'usuario', 'conciliado', 'origen', 'vencimiento'],
+  },
+  cierres: {
+    nombre: 'Cierres',
+    cols: ['mes', 'cerrado', 'usuario', 'fecha'],
+    texto: ['mes', 'cerrado'],
+  },
+  atajos: {
+    nombre: 'Atajos',
+    cols: ['id', 'nombre', 'tipo', 'categoria', 'medio', 'concepto', 'orden'],
+    texto: ['id', 'nombre', 'tipo', 'categoria', 'medio', 'concepto'],
+  },
+  historial: {
+    nombre: 'Historial',
+    cols: ['fecha', 'accion', 'usuario', 'detalle'],
+    texto: ['detalle'],
+  },
+};
+
+const ZONA = 'America/Argentina/Buenos_Aires';
+const TIPOS_CUENTA = { 1: 'activo', 2: 'pasivo', 3: 'patrimonio', 4: 'ingreso', 5: 'gasto' };
+const TIPOS_ASIENTO = ['gasto', 'ingreso', 'pago_tarjeta', 'transferencia', 'prestamo', 'apertura', 'ajuste', 'arqueo'];
+const ORIGENES = ['manual', 'voz', 'ticket', 'atajo', 'sistema'];
+const CARPETA_RESPALDO = 'Hogareña respaldos';
+
+// Cuentas que la app necesita siempre (el resto lo arma la familia en la bienvenida).
+const CUENTAS_BASE = [
+  ['1', 'Activo', ''], ['2', 'Pasivo', ''], ['3', 'Patrimonio', ''], ['4', 'Ingresos', ''], ['5', 'Gastos', ''],
+  ['3.1', 'Saldos iniciales', ''],
+  ['4.9', 'Diferencias de arqueo (sobrante)', ''],
+  ['5.9', 'Diferencias de arqueo (faltante)', ''],
+];
+
+// ───────────────────────── Instalación ─────────────────────────
+
+function planilla() {
+  const activa = SpreadsheetApp.getActive();
+  if (activa) return activa;
+  const id = PropertiesService.getScriptProperties().getProperty('PLANILLA_ID');
+  if (!id) throw new Error('No hay planilla configurada. Ejecutá setup desde el editor.');
+  return SpreadsheetApp.openById(id);
+}
+
+/** Crea las hojas, las cuentas base, la clave familiar y el respaldo mensual. */
+function setup() {
+  const props = PropertiesService.getScriptProperties();
+  if (!SpreadsheetApp.getActive() && !props.getProperty('PLANILLA_ID')) {
+    const nueva = SpreadsheetApp.create('Hogareña');
+    props.setProperty('PLANILLA_ID', nueva.getId());
+    Logger.log('Se creó la planilla "Hogareña": ' + nueva.getUrl());
+  }
+  const ss = planilla();
+  Object.keys(HOJAS).forEach((k) => {
+    const h = HOJAS[k];
+    const sh = ss.getSheetByName(h.nombre) || ss.insertSheet(h.nombre);
+    sh.getRange(1, 1, 1, h.cols.length).setValues([h.cols]).setFontWeight('bold');
+    sh.setFrozenRows(1);
+    formatoTexto(sh, h);
+  });
+  const hoja1 = ss.getSheetByName('Hoja 1') || ss.getSheetByName('Sheet1');
+  if (hoja1 && hoja1.getLastRow() === 0 && ss.getSheets().length > 1) ss.deleteSheet(hoja1);
+
+  const existentes = new Set(leer('cuentas').map((c) => c.codigo));
+  CUENTAS_BASE.forEach(([codigo, nombre, uso], i) => {
+    if (existentes.has(codigo)) return;
+    insertar('cuentas', {
+      codigo, nombre, tipo: tipoDe(codigo), padre: padreDe(codigo), uso, activa: 'si',
+      cierre: '', vencimiento: '', orden: i, actualizado: ahoraIso(), usuario: 'sistema',
+    });
+  });
+
+  if (!props.getProperty('CLAVE')) {
+    props.setProperty('CLAVE', Utilities.getUuid().replace(/-/g, '').slice(0, 10));
+  }
+
+  ScriptApp.getProjectTriggers()
+    .filter((t) => t.getHandlerFunction() === 'respaldoMensual')
+    .forEach((t) => ScriptApp.deleteTrigger(t));
+  ScriptApp.newTrigger('respaldoMensual').timeBased().onMonthDay(1).atHour(6).create();
+
+  Logger.log('Listo. Clave familiar: ' + props.getProperty('CLAVE'));
+  Logger.log('Ahora: Implementar → Nueva implementación → Aplicación web (acceso: Cualquier usuario).');
+}
+
+/** Columnas de texto: evita que Sheets convierta "5.1.1" en número o "2026-12-06" en fecha. */
+function formatoTexto(sh, h) {
+  h.texto.forEach((c) => {
+    const col = h.cols.indexOf(c) + 1;
+    sh.getRange(1, col, sh.getMaxRows(), 1).setNumberFormat('@');
+  });
+}
+
+function doGet() {
+  return ContentService.createTextOutput('Hogareña API funcionando. Usá la app web para conectarte.');
+}
+
+function doPost(e) {
+  let pedido;
+  try {
+    pedido = JSON.parse(e.postData.contents);
+  } catch (err) {
+    return responder({ ok: false, error: 'Pedido inválido' });
+  }
+  const clave = PropertiesService.getScriptProperties().getProperty('CLAVE');
+  if (!clave || pedido.clave !== clave) {
+    return responder({ ok: false, error: 'Clave familiar incorrecta' });
+  }
+  const accion = ACCIONES[pedido.accion];
+  if (!accion) return responder({ ok: false, error: 'Acción desconocida: ' + pedido.accion });
+
+  const lock = LockService.getScriptLock();
+  try {
+    lock.waitLock(20000);
+    // Si la respuesta se perdió, la app manda el mismo pedido otra vez: no se vuelve a aplicar.
+    const opId = String(pedido.opId || '').slice(0, 40);
+    if (opId && leerPedidos().indexOf(opId) >= 0) {
+      return responder({ ok: true, repetido: true });
+    }
+    const res = accion(pedido.datos || {}, texto(pedido.usuario, 40));
+    if (opId) anotarPedido(opId);
+    return responder(Object.assign({ ok: true }, res));
+  } catch (err) {
+    return responder({ ok: false, error: String((err && err.message) || err) });
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+// ───────────────────────── Pedidos ya aplicados ─────────────────────────
+
+/** Una propiedad del script admite hasta 9 KB: se guardan los últimos pedidos que entren. */
+const MAX_PEDIDOS = 8500;
+
+function leerPedidos() {
+  return JSON.parse(PropertiesService.getScriptProperties().getProperty('PEDIDOS') || '[]');
+}
+
+function anotarPedido(id) {
+  const pedidos = leerPedidos();
+  pedidos.push(id);
+  while (JSON.stringify(pedidos).length > MAX_PEDIDOS) pedidos.shift();
+  PropertiesService.getScriptProperties().setProperty('PEDIDOS', JSON.stringify(pedidos));
+}
+
+function responder(obj) {
+  return ContentService.createTextOutput(JSON.stringify(obj)).setMimeType(ContentService.MimeType.JSON);
+}
+
+// ───────────────────────── Acciones ─────────────────────────
+
+const ACCIONES = {
+  /** Todo lo que la app necesita para mostrar un mes. */
+  estado: (d) => estado(d.mes),
+
+  adminEntrar: (d) => {
+    const props = PropertiesService.getScriptProperties();
+    const pin = String(d.pin || '').trim();
+    const actual = props.getProperty('ADMIN_PIN');
+    if (pin.length < 4) throw new Error('El PIN tiene que tener al menos 4 caracteres');
+    if (!actual) {
+      props.setProperty('ADMIN_PIN', pin);
+      return { admin: true, primeraVez: true };
+    }
+    if (pin !== actual) throw new Error('PIN incorrecto');
+    const nuevo = String(d.nuevo || '').trim();
+    if (nuevo) {
+      if (nuevo.length < 4) throw new Error('El PIN nuevo tiene que tener al menos 4 caracteres');
+      props.setProperty('ADMIN_PIN', nuevo);
+    }
+    return { admin: true, cambiado: !!nuevo, clave: props.getProperty('CLAVE') };
+  },
+
+  /** Alta o edición de un asiento (el id lo genera la app, así sirve sin conexión). */
+  asientoGuardar: (d, usuario) => {
+    const a = validarAsiento(d);
+    const cerrados = mesesCerrados();
+    if (cerrados.has(a.fecha.slice(0, 7))) {
+      throw new Error('El mes ' + a.fecha.slice(0, 7) + ' está cerrado. Cargá un ajuste en un mes abierto.');
+    }
+    const cuentas = mapaCuentas();
+    a.lineas.forEach((l) => {
+      const c = cuentas[l.cuenta];
+      if (!c) throw new Error('La cuenta ' + l.cuenta + ' no existe');
+      if (Object.keys(cuentas).some((k) => cuentas[k].padre === l.cuenta)) {
+        throw new Error('La cuenta ' + l.cuenta + ' ' + c.nombre + ' tiene subcuentas: elegí una de ellas');
+      }
+    });
+    // La apertura se carga sin PIN la primera vez (en la bienvenida); después, solo con PIN.
+    if (a.tipo === 'apertura') exigirPin(d.pin, !hayApertura());
+
+    const filas = leer('asientos');
+    const viejas = filas.filter((f) => f.id === a.id);
+    let numero;
+    let creado = ahoraIso();
+    if (viejas.length) {
+      const fechaVieja = viejas[0].fecha;
+      if (cerrados.has(fechaVieja.slice(0, 7))) {
+        throw new Error('Ese asiento es de un mes cerrado. Cargá un ajuste en un mes abierto.');
+      }
+      numero = viejas[0].numero;
+      creado = viejas[0].creado || creado;
+      insertar('historial', {
+        fecha: ahoraIso(), accion: 'asiento editado', usuario,
+        detalle: 'N.º ' + numero + ' antes: ' + describir(viejas),
+      });
+      borrarFilas('asientos', viejas);
+    } else {
+      numero = filas.reduce((m, f) => Math.max(m, num(f.numero)), 0) + 1;
+    }
+    const ahora = ahoraIso();
+    const nuevas = a.lineas.map((l, i) => ({
+      id: a.id, numero, linea: i + 1, fecha: a.fecha, concepto: a.concepto, cuenta: l.cuenta,
+      debe: l.debe || '', haber: l.haber || '', tipo: a.tipo, cuotas: a.cuotas, notas: a.notas,
+      usuario, conciliado: '', origen: a.origen, creado, actualizado: ahora, vencimiento: a.vencimiento,
+    }));
+    insertarVarias('asientos', nuevas);
+    return { numero, id: a.id };
+  },
+
+  asientoBorrar: (d, usuario) => {
+    const id = texto(d.id, 40);
+    const lineas = leer('asientos').filter((f) => f.id === id);
+    if (!lineas.length) return { borrado: false };
+    if (mesesCerrados().has(lineas[0].fecha.slice(0, 7))) {
+      throw new Error('Ese asiento es de un mes cerrado y no se puede borrar. Cargá un ajuste.');
+    }
+    if (lineas[0].tipo === 'apertura') exigirPin(d.pin);
+    insertar('historial', {
+      fecha: ahoraIso(), accion: 'asiento borrado', usuario, detalle: 'N.º ' + lineas[0].numero + ': ' + describir(lineas),
+    });
+    borrarFilas('asientos', lineas);
+    return { borrado: true };
+  },
+
+  /** Marca o desmarca una línea como conciliada con el resumen del banco o la tarjeta. */
+  conciliar: (d) => {
+    const id = texto(d.id, 40);
+    const linea = num(d.linea);
+    const f = leer('asientos').find((x) => x.id === id && num(x.linea) === linea);
+    if (!f) throw new Error('No se encontró el movimiento (puede que lo hayan borrado)');
+    f.conciliado = d.valor ? 'si' : '';
+    escribir('asientos', f);
+    return {};
+  },
+
+  /** Alta o edición de una cuenta del plan. Sin código, se le asigna el siguiente libre bajo `padre`. */
+  cuentaGuardar: (d, usuario) => {
+    const cuentas = leer('cuentas');
+    const nombre = texto(d.nombre, 60);
+    if (!nombre) throw new Error('Falta el nombre de la cuenta');
+    let c = d.codigo ? cuentas.find((x) => x.codigo === String(d.codigo)) : null;
+    if (!c) {
+      const padre = String(d.padre || '');
+      if (!cuentas.some((x) => x.codigo === padre)) throw new Error('No existe la cuenta madre ' + padre);
+      if (cuentas.some((x) => x.padre === padre && x.nombre.toLowerCase() === nombre.toLowerCase() && x.activa !== 'no')) {
+        throw new Error('Ya existe "' + nombre + '"');
+      }
+      const codigo = d.codigo && !cuentas.some((x) => x.codigo === String(d.codigo))
+        ? String(d.codigo) : siguienteCodigo(cuentas, padre);
+      c = { codigo, padre, tipo: tipoDe(codigo), orden: cuentas.filter((x) => x.padre === padre).length };
+      c.nombre = nombre;
+      c.uso = validarUso(d.uso, c.tipo);
+      c.activa = d.activa === 'no' ? 'no' : 'si';
+      c.cierre = dia(d.cierre);
+      c.vencimiento = dia(d.vencimiento);
+      c.actualizado = ahoraIso();
+      c.usuario = usuario;
+      insertar('cuentas', c);
+      return { codigo };
+    }
+    if (CUENTAS_BASE.some((b) => b[0] === c.codigo) && d.activa === 'no') {
+      throw new Error('Esa cuenta la necesita la app y no se puede desactivar');
+    }
+    c.nombre = nombre;
+    if (d.uso !== undefined) c.uso = validarUso(d.uso, c.tipo);
+    if (d.activa !== undefined) c.activa = d.activa === 'no' ? 'no' : 'si';
+    if (d.cierre !== undefined) c.cierre = dia(d.cierre);
+    if (d.vencimiento !== undefined) c.vencimiento = dia(d.vencimiento);
+    if (d.orden !== undefined) c.orden = num(d.orden);
+    c.actualizado = ahoraIso();
+    c.usuario = usuario;
+    escribir('cuentas', c);
+    return { codigo: c.codigo };
+  },
+
+  /**
+   * Guarda varias cuentas de una vez (la bienvenida). Cada una puede tener `ref` y su `padre`
+   * puede ser un código o la `ref` de otra de la misma lista. Si ya existe con ese nombre, la reusa.
+   */
+  cuentasCrear: (d, usuario) => {
+    const refs = {};
+    (d.cuentas || []).slice(0, 300).forEach((c) => {
+      const padre = refs[c.padre] || String(c.padre || '');
+      const ya = leer('cuentas').find((x) => x.padre === padre && x.nombre.toLowerCase() === String(c.nombre || '').trim().toLowerCase());
+      const codigo = ya ? ya.codigo : ACCIONES.cuentaGuardar(Object.assign({}, c, { padre, codigo: '' }), usuario).codigo;
+      if (c.ref) refs[c.ref] = codigo;
+    });
+    return { refs };
+  },
+
+  atajoGuardar: (d) => {
+    const a = {
+      id: texto(d.id, 40) || nuevoId(), nombre: texto(d.nombre, 40), tipo: texto(d.tipo, 20),
+      categoria: texto(d.categoria, 20), medio: texto(d.medio, 20), concepto: texto(d.concepto, 80),
+      orden: num(d.orden),
+    };
+    if (!a.nombre) throw new Error('Falta el nombre del atajo');
+    const ya = leer('atajos').find((x) => x.id === a.id);
+    if (ya) { a._fila = ya._fila; escribir('atajos', a); } else insertar('atajos', a);
+    return { id: a.id };
+  },
+
+  atajoBorrar: (d) => {
+    const ya = leer('atajos').find((x) => x.id === texto(d.id, 40));
+    if (ya) borrarFilas('atajos', [ya]);
+    return {};
+  },
+
+  mesCerrar: (d, usuario) => {
+    exigirPin(d.pin);
+    const mes = validarMes(d.mes);
+    const fila = leer('cierres').find((c) => c.mes === mes);
+    if (fila) { fila.cerrado = 'si'; fila.usuario = usuario; fila.fecha = ahoraIso(); escribir('cierres', fila); }
+    else insertar('cierres', { mes, cerrado: 'si', usuario, fecha: ahoraIso() });
+    insertar('historial', { fecha: ahoraIso(), accion: 'mes cerrado', usuario, detalle: mes });
+    return {};
+  },
+
+  mesReabrir: (d, usuario) => {
+    exigirPin(d.pin);
+    const mes = validarMes(d.mes);
+    const fila = leer('cierres').find((c) => c.mes === mes);
+    if (fila) { fila.cerrado = 'no'; fila.usuario = usuario; fila.fecha = ahoraIso(); escribir('cierres', fila); }
+    insertar('historial', { fecha: ahoraIso(), accion: 'mes reabierto', usuario, detalle: mes });
+    return {};
+  },
+
+  respaldar: (d, usuario) => {
+    const copia = respaldar('a pedido de ' + (usuario || 'alguien'));
+    return { respaldo: copia };
+  },
+};
+
+// ───────────────────────── Estado ─────────────────────────
+
+function estado(mes) {
+  const limpiar = (r) => { delete r._fila; return r; };
+  const cuentas = leer('cuentas').map(limpiar).map((c) => Object.assign(c, { orden: num(c.orden) }));
+  const filas = leer('asientos');
+  mes = /^\d{4}-\d{2}$/.test(mes || '') ? mes : hoy().slice(0, 7);
+
+  // Resumen: debe y haber por cuenta y por mes, de toda la historia (es chico).
+  const resumen = {};
+  // Conceptos: lo último que se usó con cada concepto, para sugerir al cargar.
+  const conceptos = {};
+  const porId = {};
+  filas.forEach((f) => {
+    const m = f.fecha.slice(0, 7);
+    const r = (resumen[f.cuenta] = resumen[f.cuenta] || {});
+    const x = (r[m] = r[m] || [0, 0]);
+    x[0] = redondear(x[0] + num(f.debe));
+    x[1] = redondear(x[1] + num(f.haber));
+    (porId[f.id] = porId[f.id] || []).push(f);
+  });
+  Object.keys(porId).forEach((id) => {
+    const ls = porId[id];
+    const a = ls[0];
+    if (!a.concepto || ['gasto', 'ingreso', 'pago_tarjeta', 'transferencia', 'prestamo'].indexOf(a.tipo) < 0) return;
+    const clave = a.concepto.trim().toLowerCase();
+    const prev = conceptos[clave];
+    if (prev && prev.creado > a.creado) return;
+    conceptos[clave] = {
+      concepto: a.concepto, tipo: a.tipo, creado: a.creado, veces: (prev ? prev.veces : 0) + 1,
+      debe: ls.filter((l) => num(l.debe)).map((l) => l.cuenta),
+      haber: ls.filter((l) => num(l.haber)).map((l) => l.cuenta),
+    };
+  });
+  const asientos = filas.filter((f) => f.fecha.slice(0, 7) === mes).map(limpiar)
+    .map((f) => Object.assign(f, { numero: num(f.numero), linea: num(f.linea), debe: num(f.debe), haber: num(f.haber) }));
+  const ultimo = filas.reduce((m, f) => (f.fecha > m ? f.fecha : m), '');
+
+  return {
+    mes,
+    cuentas,
+    asientos,
+    resumen,
+    conceptos: Object.keys(conceptos).map((k) => conceptos[k])
+      .sort((a, b) => (a.creado < b.creado ? 1 : -1)).slice(0, 400),
+    cierres: leer('cierres').filter((c) => c.cerrado === 'si').map((c) => c.mes),
+    atajos: leer('atajos').map(limpiar).sort((a, b) => num(a.orden) - num(b.orden)),
+    apertura: hayApertura(filas),
+    ultimaFecha: ultimo,
+    hayPin: !!PropertiesService.getScriptProperties().getProperty('ADMIN_PIN'),
+    // La app usa este número para saber qué funciones tiene el script publicado.
+    version: 1,
+  };
+}
+
+function hayApertura(filas) {
+  return (filas || leer('asientos')).some((f) => f.tipo === 'apertura');
+}
+
+// ───────────────────────── Respaldo ─────────────────────────
+
+/** Lo dispara el trigger que crea `setup`, el día 1 de cada mes. */
+function respaldoMensual() {
+  respaldar('automático');
+}
+
+function respaldar(motivo) {
+  const ss = planilla();
+  const carpetas = DriveApp.getFoldersByName(CARPETA_RESPALDO);
+  const carpeta = carpetas.hasNext() ? carpetas.next() : DriveApp.createFolder(CARPETA_RESPALDO);
+  const nombre = 'Hogareña ' + Utilities.formatDate(new Date(), ZONA, 'yyyy-MM-dd HH.mm');
+  DriveApp.getFileById(ss.getId()).makeCopy(nombre, carpeta);
+  insertar('historial', { fecha: ahoraIso(), accion: 'respaldo', usuario: 'sistema', detalle: nombre + ' (' + motivo + ')' });
+  return nombre;
+}
+
+// ───────────────────────── Validaciones contables ─────────────────────────
+
+/** Revisa el asiento: fecha, tipo, líneas con montos positivos y Debe igual a Haber. */
+function validarAsiento(d) {
+  const a = {
+    id: texto(d.id, 40),
+    fecha: String(d.fecha || ''),
+    concepto: texto(d.concepto, 100),
+    tipo: String(d.tipo || ''),
+    cuotas: texto(d.cuotas, 20),
+    notas: texto(d.notas, 200),
+    origen: ORIGENES.indexOf(d.origen) >= 0 ? d.origen : 'manual',
+    vencimiento: String(d.vencimiento || ''),
+    lineas: [],
+  };
+  if (a.vencimiento && !/^\d{4}-\d{2}-\d{2}$/.test(a.vencimiento)) throw new Error('Fecha de vencimiento inválida');
+  if (!/^[\w-]{6,40}$/.test(a.id)) throw new Error('Falta el identificador del asiento');
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(a.fecha)) throw new Error('Fecha inválida');
+  if (TIPOS_ASIENTO.indexOf(a.tipo) < 0) throw new Error('Tipo de movimiento inválido');
+  if (!a.concepto) throw new Error('Falta el concepto');
+  let debe = 0;
+  let haber = 0;
+  (d.lineas || []).forEach((l) => {
+    const linea = { cuenta: String(l.cuenta || ''), debe: redondear(num(l.debe)), haber: redondear(num(l.haber)) };
+    if (!linea.cuenta) throw new Error('Falta una cuenta');
+    if (linea.debe < 0 || linea.haber < 0) throw new Error('Los montos van en positivo');
+    if (linea.debe && linea.haber) throw new Error('Cada línea va al Debe o al Haber, no a los dos');
+    if (!linea.debe && !linea.haber) return;
+    debe += Math.round(linea.debe * 100);
+    haber += Math.round(linea.haber * 100);
+    a.lineas.push(linea);
+  });
+  if (a.lineas.length < 2) throw new Error('El asiento necesita al menos dos cuentas con monto');
+  if (debe !== haber) {
+    throw new Error('El asiento no balancea: Debe $ ' + (debe / 100).toFixed(2) + ' y Haber $ ' + (haber / 100).toFixed(2));
+  }
+  return a;
+}
+
+function exigirPin(pin, permitirSinPin) {
+  const actual = PropertiesService.getScriptProperties().getProperty('ADMIN_PIN');
+  if (!actual && permitirSinPin) return;
+  if (!actual) throw new Error('Primero hay que definir el PIN de administración en Ajustes');
+  if (String(pin || '') !== actual) throw new Error('Esto necesita el PIN de administración');
+}
+
+function mesesCerrados() {
+  return new Set(leer('cierres').filter((c) => c.cerrado === 'si').map((c) => c.mes));
+}
+
+function mapaCuentas() {
+  const m = {};
+  leer('cuentas').forEach((c) => { m[c.codigo] = c; });
+  return m;
+}
+
+function siguienteCodigo(cuentas, padre) {
+  const hijos = cuentas.filter((c) => c.padre === padre).map((c) => num(c.codigo.split('.').pop()));
+  let n = 1;
+  // Los .9 quedan para cuentas de la app (diferencias de arqueo).
+  while (hijos.indexOf(n) >= 0 || (padre.indexOf('.') < 0 && n === 9)) n++;
+  return padre + '.' + n;
+}
+
+function tipoDe(codigo) {
+  return TIPOS_CUENTA[String(codigo).charAt(0)] || '';
+}
+
+function padreDe(codigo) {
+  const p = String(codigo).split('.');
+  p.pop();
+  return p.join('.');
+}
+
+function validarUso(uso, tipo) {
+  const u = String(uso || '');
+  if (tipo === 'activo' && (u === 'medio' || u === 'prestamo')) return u;
+  if (tipo === 'pasivo' && (u === 'tarjeta' || u === 'prestamo')) return u;
+  return '';
+}
+
+function validarMes(m) {
+  if (!/^\d{4}-\d{2}$/.test(String(m || ''))) throw new Error('Mes inválido');
+  return String(m);
+}
+
+function dia(v) {
+  const n = Math.round(num(v));
+  return n >= 1 && n <= 31 ? n : '';
+}
+
+function describir(lineas) {
+  const a = lineas[0];
+  return [a.fecha, a.concepto].concat(lineas.map((l) => l.cuenta + (num(l.debe) ? ' D ' + l.debe : ' H ' + l.haber))).join(' · ');
+}
+
+// ───────────────────────── Planilla ─────────────────────────
+
+function hoja(k) {
+  const ss = planilla();
+  const h = HOJAS[k];
+  let sh = ss.getSheetByName(h.nombre);
+  if (!sh) {
+    // Hojas agregadas en versiones nuevas: se crean solas la primera vez.
+    sh = ss.insertSheet(h.nombre);
+    sh.getRange(1, 1, 1, h.cols.length).setValues([h.cols]).setFontWeight('bold');
+    sh.setFrozenRows(1);
+    formatoTexto(sh, h);
+    return sh;
+  }
+  if (sh.getLastColumn() < h.cols.length) {
+    sh.getRange(1, 1, 1, h.cols.length).setValues([h.cols]).setFontWeight('bold');
+  }
+  return sh;
+}
+
+function leer(k) {
+  const h = HOJAS[k];
+  const sh = hoja(k);
+  const n = sh.getLastRow() - 1;
+  if (n < 1) return [];
+  return sh.getRange(2, 1, n, h.cols.length).getValues()
+    .map((fila, i) => {
+      const o = { _fila: i + 2 };
+      h.cols.forEach((c, j) => { o[c] = normalizar(fila[j]); });
+      return o;
+    })
+    .filter((o) => h.cols.some((c) => o[c] !== ''));
+}
+
+function normalizar(v) {
+  if (v instanceof Date) return Utilities.formatDate(v, ZONA, 'yyyy-MM-dd');
+  if (typeof v === 'number') return v;
+  return v === null || v === undefined ? '' : String(v);
+}
+
+function aFila(k, o) {
+  return HOJAS[k].cols.map((c) => (o[c] === undefined || o[c] === null ? '' : o[c]));
+}
+
+function insertar(k, o) {
+  insertarVarias(k, [o]);
+}
+
+function insertarVarias(k, lista) {
+  if (!lista.length) return;
+  const sh = hoja(k);
+  const fila = sh.getLastRow() + 1;
+  sh.getRange(fila, 1, lista.length, HOJAS[k].cols.length).setValues(lista.map((o) => aFila(k, o)));
+}
+
+function escribir(k, o) {
+  hoja(k).getRange(o._fila, 1, 1, HOJAS[k].cols.length).setValues([aFila(k, o)]);
+}
+
+/** Borra filas de abajo hacia arriba para que no se corran los números de fila. */
+function borrarFilas(k, filas) {
+  const sh = hoja(k);
+  filas.map((f) => f._fila).sort((a, b) => b - a).forEach((n) => sh.deleteRow(n));
+}
+
+// ───────────────────────── Utilidades ─────────────────────────
+
+function texto(v, max) {
+  return String(v === undefined || v === null ? '' : v).trim().slice(0, max);
+}
+
+function num(v) {
+  const n = Number(v);
+  return isFinite(n) ? n : 0;
+}
+
+function redondear(n) {
+  return Math.round(n * 100) / 100;
+}
+
+function nuevoId() {
+  return Utilities.getUuid().slice(0, 8);
+}
+
+function ahoraIso() {
+  return Utilities.formatDate(new Date(), ZONA, 'yyyy-MM-dd HH:mm:ss');
+}
+
+function hoy() {
+  return Utilities.formatDate(new Date(), ZONA, 'yyyy-MM-dd');
+}

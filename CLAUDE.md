@@ -1,0 +1,138 @@
+# Hogareña: contabilidad del hogar (contexto para Claude)
+
+App web para PC y celular (Android) que lleva la contabilidad de la casa con **partida doble**: movimientos, libro diario, libro mayor, balance mensual, estado patrimonial, indicadores, cierre de mes, conciliación y arqueo. La usan **dos personas** sobre una misma planilla de Google Sheets. El README.md explica la instalación y el uso; este archivo es lo que hay que saber para **modificar** la app.
+
+Se construye igual que **Provista** (repo `euge-skill-bit/Inventario`): misma técnica, mismas reglas de trabajo. Ante la duda sobre cómo resolver algo técnico (cola sin conexión, opId, simulador, service worker), mirar cómo lo hace Provista y copiar el patrón.
+
+Plan completo: documento "Hogareña: plan de la app". Mockup de todas las pantallas: "Mockup Hogareña". Logo: `web/icons/` (icon.svg, icon-192.png, icon-512.png, logo-horizontal.svg).
+
+## Reglas de trabajo (importante)
+
+- **Idioma**: todo el texto visible y los comentarios en **español rioplatense** (vos, "tocá", "cargá"). Sin anglicismos innecesarios. Montos en pesos con formato argentino: `$ 48.199,00` (punto de miles, coma decimal).
+- **Gratis y simple de mantener**: la usuaria no tiene servidor propio ni quiere costos. No agregar dependencias de pago, bases de datos, servicios de IA ni build.
+- **Vanilla JS, sin build, sin framework, sin npm.** Los archivos se sirven tal cual desde `web/`. La voz usa la Web Speech API del navegador (gratis, sin clave) y la interpretación es con reglas propias en `web/voz.js`.
+- **En cada cambio de la app**: subir `VERSION` en `web/app.js` y el número de `CACHE` en `web/sw.js` (arrancan en `0.1.0` y `hogarena-v1`). Sin esto los celulares no se actualizan.
+- **Si se toca `apps-script/Code.gs`**: subir `version` en `estado()` (arranca en **1**) y que la app avise si el script publicado es viejo (`VERSION_SCRIPT` en app.js y aviso `#aviso-script`). Después hay que **decirle a la usuaria que pegue el script**: ella lo hace a mano, no hay deploy automático. Verificar con ella que lo pegó antes de asumirlo.
+- **Compatibilidad hacia atrás**: puede haber un dispositivo con app vieja y script nuevo (o al revés). Las columnas nuevas van **siempre al final** de `HOJAS[...].cols`; las hojas nuevas se crean solas (`hoja(k)`).
+- **Datos reales**: la planilla tiene la contabilidad real de la casa. Nunca borrar ni pisar masivamente, nunca reescribir asientos existentes desde código; probar con `dev/servidor.js`.
+- **No tocar Provista** (repo Inventario ni su planilla).
+- Commits en español, descriptivos, con versión (ej. "Arqueo con asiento de ajuste (app 0.2.0, script v3)"). Se publica sola al pushear a `main`.
+
+## Estructura
+
+```
+apps-script/Code.gs   Backend: Apps Script pegado a la planilla (doPost + ACCIONES)
+apps-script/appsscript.json
+web/index.html        Una sola página con pestañas (Movimientos, Balance, Indicadores, Ajustes) y diálogos
+web/app.js            Lógica principal (secciones con "// ───")
+web/contable.js       Reglas contables puras: armar asientos por tipo, saldos, mayor, balance, patrimonio
+web/xlsx.js           Escritor mínimo de .xlsx (compensaciones), sin librerías
+web/voz.js            Dictado: Web Speech API + interpretación de la frase (monto, concepto, medio, fecha)
+web/styles.css
+web/sw.js             Service worker (cache de la app)
+web/icons/            Logo e íconos de la PWA
+dev/servidor.js       Servidor local que corre el MISMO Code.gs con una planilla simulada
+.github/workflows/pages.yml  Publica web/ en GitHub Pages
+```
+
+Repo previsto: `euge-skill-bit/Hogarena` (sin ñ en el nombre), publicado en `https://euge-skill-bit.github.io/Hogarena/`. Tiene que ser **público** para que GitHub Pages sea gratis; los datos quedan en la planilla, no en el repo.
+
+## Arquitectura
+
+- **Cliente → script**: `POST` JSON con `Content-Type: text/plain` (evita el preflight CORS que Apps Script no soporta) a la URL `/exec`: `{ accion, datos, opId, clave, usuario }`. Respuesta `{ ok, ... }`.
+- **Seguridad**: la "clave familiar" (propiedad `CLAVE`) valida cada pedido; la implementación es "Cualquier usuario". **PIN de administración**: propiedad `ADMIN_PIN` (acción `adminEntrar`; la primera persona que manda un PIN lo fija). Conexión, clave y link de invitación solo se ven con el PIN.
+- **Permisos (dos personas)**: Las dos personas cargan, editan y consultan. **Con PIN**: cerrar y reabrir meses, cambiar la conexión, borrar o editar asientos de un mes cerrado (en realidad se hace con asiento de ajuste). Cada acción con PIN explica qué pasa antes de confirmar.
+- **Sin conexión**: las escrituras de movimientos (set `ENCOLABLES` en app.js: asientos, conciliar, atajos) se muestran al instante (`aplicarLocal`) y, sin internet, van a una cola en localStorage (`hog.cola`) que se reenvía en orden. Cada operación lleva `opId`; el script anota los ya aplicados (`leerPedidos/anotarPedido`, límite ~9 KB de propiedad) para **no duplicar al reintentar**. El `id` del asiento lo genera la app, así no hacen falta ids temporales. Cuentas, cierres y respaldo necesitan conexión. Arriba se ve cuántos movimientos esperan.
+- **Carga por mes**: la planilla va a crecer año a año. El cliente pide los asientos **del mes que se mira** (acción `estado` con `{ mes }`) más un resumen de saldos por cuenta y por mes calculado en el script (`resumen`), no la planilla entera. Guardar en `hog.cache` por mes.
+- **Toda acción nueva** requiere tocar: `ACCIONES` en Code.gs, el set `ENCOLABLES` (y `aplicarLocal`) en app.js si se puede hacer sin conexión, el simulador si hace falta, y subir `version`.
+- **Concurrencia**: `LockService` en `doPost` (todo pedido es serial).
+- **localStorage**: `hog.config` (url, clave, nombre); el PIN queda solo en sessionStorage (`hog.pin`), `hog.cache`, `hog.cola`, filtros y atajos de teclado **por dispositivo**.
+- **Respaldo**: trigger mensual (día 1) creado por `setup` que copia la planilla a una carpeta de Drive (`Hogareña respaldos`). Botón "Respaldar ahora" en Ajustes.
+
+## Hojas (definidas en `HOJAS`)
+
+- **Cuentas**: plan de cuentas. `codigo, nombre, tipo, padre, uso, activa, cierre, vencimiento, orden, actualizado, usuario`. `uso` ∈ medio (plata disponible), tarjeta, prestamo o vacío. `tipo` ∈ activo, pasivo, patrimonio, ingreso, gasto. `cierre`/`vencimiento` son días del mes, solo para tarjetas.
+- **Asientos**: **una fila por línea de asiento**. `id, numero, linea, fecha, concepto, cuenta, debe, haber, tipo, cuotas, notas, usuario, conciliado, origen, creado, actualizado, vencimiento`. `vencimiento` = fecha de vencimiento de la factura (Imp-Serv), para las compensaciones. `tipo` ∈ gasto, ingreso, pago_tarjeta, transferencia, prestamo, apertura, ajuste, arqueo. `origen` ∈ manual, voz, ticket, atajo, sistema.
+- **Cierres**: `mes (AAAA-MM), cerrado, usuario, fecha`.
+- **Presupuesto** (0.2): `mes, cuenta, monto`.
+- **Atajos**: `id, nombre, tipo, categoria, medio, concepto, orden` (`categoria` es la tarjeta o cuenta destino en pagos y transferencias).
+- **Historial**: `fecha, accion, usuario, detalle` (lo que se borra o ajusta, para rastrear).
+- Columnas de texto (`texto: [...]`) se fuerzan como texto: códigos de cuenta (`5.1.1` no tiene que convertirse en fecha ni número), `fecha`, `mes`, ids.
+
+## Plan de cuentas codificado
+
+| Código | Tipo | Ejemplos |
+| --- | --- | --- |
+| 1 | Activo | 1.1 Disponibilidades (1.1.1 Efectivo, 1.1.2 Cta. Banco, 1.1.3 Billetera virtual), 1.5 Préstamos dados |
+| 2 | Pasivo | 2.1 Tarjetas de crédito (2.1.1 Visa, 2.1.2 Mastercard), 2.5 Préstamos recibidos |
+| 3 | Patrimonio | 3.1 Saldos iniciales, 3.2 Resultados de meses anteriores |
+| 4 | Ingresos | 4.1 Ingresos persona 1, 4.2 Ingresos persona 2, 4.3 Reintegros y promociones, 4.9 Diferencias de arqueo (sobrante) |
+| 5 | Gastos | 5.1 Gtos Hogar, 5.2 Imp-Serv, 5.3 Transporte, 5.4 Educación, 5.5 Varios, 5.6 Intereses y comisiones, 5.9 Diferencias de arqueo (faltante) |
+
+Rubro = primer nivel (`5.1 Gtos Hogar`), categoría = segundo nivel (`5.1.1 Super/Almacén`). La app asigna los códigos; los rubros y categorías los define la familia. Las cuentas con movimientos no se borran: se desactivan (`activa = no`).
+
+## Reglas contables que no hay que romper
+
+- **Partida doble siempre**: cada asiento tiene Σ debe = Σ haber, con al menos dos líneas. El script **rechaza** un asiento desbalanceado (no lo "arregla"). Montos con 2 decimales; comparar en centavos enteros para evitar errores de redondeo.
+- **Convención clásica**: gasto y aumento de activo al Debe; ingreso, aumento de pasivo y patrimonio al Haber. La persona **nunca elige Debe o Haber**: elige el tipo y `contable.js` arma el asiento:
+  - Gasto: categoría de gasto (D) / medio de pago (H).
+  - Ingreso: cuenta que recibe (D) / categoría de ingreso (H).
+  - Pago de tarjeta: tarjeta (D) [+ impuestos del resumen 5.6 (D)] / cuenta que paga (H).
+  - Transferencia: cuenta destino (D) / cuenta origen (H).
+  - Préstamo dado: 1.5 Préstamos dados (D) / cuenta (H). Préstamo recibido: cuenta (D) / 2.5 (H). Las devoluciones, al revés.
+- **Tarjetas**: la compra va **completa en la fecha de compra** (el gasto cuenta ese mes), aunque sea en cuotas. `cuotas` es informativo ("1 de 3"). El pago del resumen cancela el pasivo. Lo que vence cada mes según cierre/vencimiento es de la 0.2.
+- **Asiento de apertura**: al empezar, cuentas de activo y pasivo con su saldo contra 3.1 Saldos iniciales. Es el asiento n.º 1; se edita solo con PIN mientras el primer mes esté abierto.
+- **Cierre de mes**: un mes cerrado (hoja Cierres) **no admite altas, ediciones ni borrados** con fecha en ese mes; el script lo valida, no solo la app. Las correcciones van en el mes abierto como asiento `tipo = ajuste` que referencia al original en `notas`. Reabrir requiere PIN y queda en Historial. Al cerrar, el resultado del mes se considera parte de 3.2 Resultados de meses anteriores (se calcula, no se genera un asiento de refundición en la 0.1).
+- **Nunca pisar un asiento**: editar un movimiento de un mes abierto reemplaza sus líneas y anota el antes/después en Historial. Borrar también deja rastro en Historial.
+- **Conciliación**: `conciliado` es por línea y solo cambia la marca, no los montos. Se tilda desde el libro mayor de la cuenta.
+- **Arqueo**: se carga el saldo real de cada cuenta; la diferencia contra el saldo calculado se ajusta con un asiento `tipo = arqueo`: faltante → 5.9 (D) / cuenta (H); sobrante → cuenta (D) / 4.9 (H). Nunca modifica asientos viejos.
+- **Balance**: ingresos y gastos por rubro y mes; resultado del mes = ingresos − gastos ("Saldo mensual"); saldo acumulado.
+- **Estado patrimonial**: Activo − Pasivo = Patrimonio neto = 3.1 Saldos iniciales + Resultados de meses anteriores + Resultado del mes. **Tiene que cuadrar** con el Balance: si no cuadra hay un bug. Ganancia en azul con +, pérdida en rojo con −.
+- **Libro mayor**: saldo inicial (acumulado hasta el día anterior al período) + movimientos con saldo corrido. En pasivos el saldo se muestra como "a pagar" (positivo).
+- **Numeración**: `numero` de asiento correlativo, lo asigna el script (no el cliente) dentro del lock.
+
+## Pantallas (ver el mockup)
+
+- **Movimientos**: en la PC una sola pantalla para cargar y consultar, como la planilla. Tipo elegido arriba (Gasto / Ingreso / Pago de tarjeta / Transferencia / Préstamo), primera fila de la tabla = carga (Tab, Enter), conceptos que recuerdan rubro, categoría y medio, atajos de un toque, Dictar. Filtros + botón Buscar + chips de filtros aplicados con ×. Vistas **Planilla / Diario / Mayor**. Montos con signo y color (− gasto, + ingreso, ⇄ entre cuentas; el color nunca va solo). "Guardado · Deshacer". En el celular: lista por día + botón "+" (formulario) + micrófono.
+- **Balance**: rubros × meses, columna y encabezado fijos, mes actual resaltado. Tocar un rubro o monto abre Movimientos filtrado por ese rubro y mes, con "Volver al Balance". Saldos de cuentas, estado patrimonial, arqueo, "Cerrar mes".
+- **Indicadores**: número principal (saldo del mes), tasa de ahorro, gasto por día, variación mensual, tarjetas a pagar, proyección, ingresos vs gastos 12 meses, gasto por categoría, avisos.
+- **Ajustes**: secciones plegables (plan de cuentas, medios de pago, personas y permisos, carga, cierres, datos y respaldo, conexión).
+- **Descargar compensaciones (.xlsx)**: botón en Movimientos. Toma el **mes filtrado** y el rubro **5.2 Imp-Serv** y arma un .xlsx con tres columnas: `Vencimiento` (dd/mm/aaaa), `IMPUESTOS / SERVICIOS` y `Valor factura`. El vencimiento sale de la columna `vencimiento` de Asientos (al final de la hoja), que se carga en el formulario: el campo "Vencimiento" aparece solo si la categoría es de Imp-Serv. Si hubo más de un pago en el mes se usa el vencimiento más reciente. Una fila por categoría de Imp-Serv, en el orden a mano de Ajustes (el que pide la oficina donde se presentan). Valor = suma del Debe de esa categoría en el mes; sin pagos queda vacío y se avisa antes de descargar. Nombre: `compensaciones-AAAA-MM.xlsx`. El .xlsx se genera en el navegador con `web/xlsx.js`, un escritor propio mínimo (zip sin compresión + CRC32 + XML de SpreadsheetML, montos como número con formato `"$" #,##0.00`), sin librerías externas. Los nombres reales de impuestos y cuentas de la familia viven solo en su planilla: no ponerlos en el repo (es público).
+- **Instructivo**: botón "Ayuda" arriba; 12 temas con buscador. **Al cambiar cómo funciona algo, actualizar el instructivo** en el mismo commit.
+- **Primera vez**: asistente de 4 pasos (ustedes, rubros, medios de pago, saldos iniciales) y pantallas vacías con guía.
+- **Encabezado**: logo, selector de mes con candado (abierto/cerrado) igual en todas las pestañas.
+- **Accesibilidad**: toques de 44 px mínimo, textos de 13 px o más en el celular, contraste 4,5:1, elementos reales (`button`, `a`, `label`).
+- **Teclado en la PC**: N nuevo, / buscar, Ctrl+Z deshacer.
+
+## Voz
+
+- `SpeechRecognition` con `lang = 'es-AR'`. Si el navegador no lo tiene (Firefox), el botón Dictar no se muestra.
+- Interpretación con reglas: monto (números y palabras: "dos mil cien", "2.100", "2100 pesos"), concepto/categoría (coincidencia con conceptos y categorías ya usados, sin acentos ni mayúsculas), medio de pago ("con la Visa", "con Mercado Pago", "en efectivo"), fecha ("hoy", "ayer", "el viernes", "el 3").
+- **Siempre** muestra el asiento armado con lo entendido resaltado y pide confirmar; cada dato se toca para corregir. Nunca guarda solo. `origen = voz`.
+
+## Probar
+
+```bash
+node dev/servidor.js     # sirve la app y simula la planilla con el mismo Code.gs
+```
+
+- Conexión en Ajustes: URL `http://127.0.0.1:8080/api`, clave `prueba`. Datos en `dev/datos-prueba.json` (ignorado por git; borrarlo para empezar de cero).
+- En el navegador integrado de Claude `localhost` está bloqueado: usar `http://127.0.0.1:8080`, y **borrar el service worker y los caches antes** de recargar, si no sirve la versión vieja.
+- No hay test suite automatizada para la interfaz. `web/contable.js` es lógica pura: probarla con `node dev/probar-contable.js` (asientos por tipo, balanceo, mayor, balance y patrimonio que cuadran, cierre, arqueo).
+- Al tocar carga, cola o cierre, probar: alta, edición, deshacer, offline → online, reintento duplicado, intento de editar un mes cerrado, y que Balance y Estado patrimonial sigan cuadrando.
+
+## Publicar y actualizar
+
+- **App**: `git push` a `main` → el workflow publica `web/` en GitHub Pages. Si falla un deploy, reintentar con `workflow_dispatch`; **no** usar `gh run rerun --failed` (duplica el artifact).
+- **Script**: la usuaria pega `Code.gs` en el **mismo** proyecto de Apps Script (*Hogareña API*) → *Implementar → Administrar implementaciones → ✏ → Nueva versión*. **No** correr `setup` de nuevo ni hacer "Nueva implementación" (cambiaría la URL, o crearía otra clave).
+- **Primera instalación**: planilla nueva → Extensiones → Apps Script → pegar `Code.gs` → correr `setup` (crea hojas, clave familiar y trigger de respaldo) → Implementar como app web ("Cualquier usuario") → pegar la URL en Ajustes.
+
+## Versiones
+
+- **0.1**: planilla y plan de cuentas codificado, asiento de apertura, Movimientos (PC y celular), voz, libro diario, libro mayor con conciliación, Balance con estado patrimonial (ganancia/pérdida) y arqueo con ajuste, descarga de compensaciones en .xlsx, Indicadores básicos, cierre mensual, respaldo, Ajustes, Instructivo, bienvenida, clave familiar y PIN, sin conexión.
+- **0.2**: lector del QR fiscal de ARCA en tickets (reusar el lector de Provista), vencimientos y cuotas por tarjeta según cierre, presupuesto contra real, comparación con el mismo mes del año anterior, gastos fijos contra variables.
+- **2**: registro de inversiones (plazos fijos, fondos, acciones y rendimiento), moneda extranjera (USD y €) con cotización, comparación por inflación.
+
+## Estado
+
+Versión 0.1 publicada (app 0.1.3, `CACHE` hogarena-v4, script v1). Repo `euge-skill-bit/Hogarena`. Pendiente de la usuaria: hacer público el repo y activar Pages (fuente: GitHub Actions), crear la planilla, pegar `Code.gs`, correr `setup`, implementar y conectar. Probado en el simulador; falta probar con la planilla real.

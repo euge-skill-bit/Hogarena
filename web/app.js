@@ -1,0 +1,2000 @@
+// Hogareña — contabilidad del hogar con partida doble.
+// App web sin compilación: habla con un Apps Script pegado a una planilla de Google Sheets.
+'use strict';
+
+const VERSION = '0.1.3';
+// Versión mínima del script que esta app necesita (la manda `estado`).
+const VERSION_SCRIPT = 1;
+const LS_CONFIG = 'hog.config';
+const LS_CACHE = 'hog.cache';
+const LS_COLA = 'hog.cola';
+const LS_ULTIMOS = 'hog.ultimos';
+const SS_PIN = 'hog.pin';
+
+const $ = (sel, raiz = document) => raiz.querySelector(sel);
+const $$ = (sel, raiz = document) => [...raiz.querySelectorAll(sel)];
+const C = window.Contable;
+
+const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
+const TIPOS_MOV = {
+  gasto: 'Gasto', ingreso: 'Ingreso', pago_tarjeta: 'Pago de tarjeta', transferencia: 'Transferencia', prestamo: 'Préstamo',
+  apertura: 'Apertura', ajuste: 'Ajuste', arqueo: 'Arqueo',
+};
+
+const app = {
+  mes: hoyIso().slice(0, 7),
+  vista: 'movimientos',
+  sub: 'planilla',
+  estado: null,          // lo último que mandó el script para app.mes
+  tipo: 'gasto',
+  editando: null,        // asiento que se está editando
+  origen: 'manual',
+  filtros: { buscar: '', tipo: '', rubro: '', categoria: '', medio: '', quien: '' },
+  desdeBalance: null,    // { mes } si se llegó a Movimientos tocando el Balance
+  mayorCuenta: '',
+  balanceMeses: 6,
+  pin: sessionStorage.getItem(SS_PIN) || '',
+  deshacer: null,
+  pendientes: 0,
+};
+
+let config = leerLS(LS_CONFIG, {});
+let cola = leerLS(LS_COLA, []);
+let enLinea = navigator.onLine !== false;
+
+function leerLS(k, def) {
+  try { const v = JSON.parse(localStorage.getItem(k)); return v == null ? def : v; } catch (e) { return def; }
+}
+function guardarLS(k, v) {
+  try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { console.warn('No se pudo guardar', k, e); }
+}
+
+// ───────────────────────── Utilidades ─────────────────────────
+
+function hoyIso() {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+function esc(s) {
+  return String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+function sinAcentos(s) {
+  return String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
+}
+const formato = new Intl.NumberFormat('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const formatoCorto = new Intl.NumberFormat('es-AR', { maximumFractionDigits: 0 });
+/** $ 1.234,50 (con signo menos si es negativo). */
+function plata(n, corto) {
+  const v = Number(n) || 0;
+  return (v < 0 ? '−' : '') + '$ ' + (corto ? formatoCorto : formato).format(Math.abs(v));
+}
+/** Lee "1.234,50", "1234.5" o "$ 2.100" como número. */
+function leerMonto(t) {
+  let s = String(t || '').replace(/[^\d,.-]/g, '');
+  if (!s) return 0;
+  if (s.includes(',')) s = s.replace(/\./g, '').replace(',', '.');
+  else if (/^\d{1,3}(\.\d{3})+$/.test(s)) s = s.replace(/\./g, '');
+  const n = Number(s);
+  return isFinite(n) ? Math.round(n * 100) / 100 : 0;
+}
+function nombreMes(mes, corto) {
+  const [a, m] = mes.split('-').map(Number);
+  const n = MESES[m - 1];
+  if (corto) return n.slice(0, 3) + ' ' + String(a).slice(2);
+  return n.charAt(0).toUpperCase() + n.slice(1) + ' ' + a;
+}
+function fechaCorta(iso) {
+  if (!iso) return '';
+  const [, m, d] = iso.split('-');
+  return `${Number(d)}/${Number(m)}`;
+}
+function nuevoId() {
+  return Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+}
+function nuevoOpId() {
+  return Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 10);
+}
+function ultimoDia(mes) {
+  const [a, m] = mes.split('-').map(Number);
+  return `${mes}-${String(new Date(a, m, 0).getDate()).padStart(2, '0')}`;
+}
+function descargar(nombre, blob) {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = nombre;
+  document.body.appendChild(a);
+  a.click();
+  setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+}
+function csv(filas) {
+  const celda = (v) => {
+    const s = typeof v === 'number' ? String(v).replace('.', ',') : String(v == null ? '' : v);
+    return /[;"\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+  };
+  // Punto y coma y BOM: así Excel en español lo abre bien.
+  return new Blob(['﻿' + filas.map((f) => f.map(celda).join(';')).join('\r\n')], { type: 'text/csv;charset=utf-8' });
+}
+
+// ───────────────────────── Cuentas ─────────────────────────
+
+const cuentas = () => (app.estado && app.estado.cuentas) || [];
+const cuenta = (codigo) => cuentas().find((c) => c.codigo === String(codigo));
+const nombreCuenta = (codigo) => { const c = cuenta(codigo); return c ? c.nombre : String(codigo || ''); };
+const LS_ORDEN = 'hog.ordenCuentas';
+/** Orden "a mano": el campo `orden` de la planilla (lo usan también las compensaciones). */
+const ordenManual = (lista) => lista.slice().sort((a, b) => (Number(a.orden) || 0) - (Number(b.orden) || 0)
+  || a.codigo.localeCompare(b.codigo, 'es', { numeric: true }));
+const ordenAlfabetico = (lista) => lista.slice().sort((a, b) => a.nombre.localeCompare(b.nombre, 'es', { sensitivity: 'base', numeric: true }));
+/** Cómo se listan rubros, categorías y cuentas en este dispositivo: 'az' (alfabético, por defecto) o 'manual'. */
+const modoOrden = () => leerLS(LS_ORDEN, 'az');
+const ordenar = (lista) => (modoOrden() === 'manual' ? ordenManual(lista) : ordenAlfabetico(lista));
+const hijos = (codigo) => ordenar(cuentas().filter((c) => c.padre === codigo));
+const esHoja = (codigo) => !cuentas().some((c) => c.padre === codigo);
+const activaSola = (c) => c.activa !== 'no';
+/** Activa ella y todas sus cuentas madre (dar de baja un rubro oculta sus categorías). */
+const activa = (c) => {
+  for (let x = c; x; x = x.padre ? cuentas().find((y) => y.codigo === x.padre) : null) if (!activaSola(x)) return false;
+  return true;
+};
+const nivel = (codigo) => String(codigo).split('.').length;
+
+/** Cuentas imputables (sin subcuentas) que empiezan con `raiz`. */
+function hojas(raiz, incluirInactivas) {
+  return ordenar(cuentas().filter((c) => (c.codigo === raiz || c.codigo.startsWith(raiz + '.')) && esHoja(c.codigo)
+    && (incluirInactivas || activa(c))));
+}
+const medios = () => ordenar(cuentas().filter((c) => c.uso === 'medio' && activa(c) && esHoja(c.codigo)));
+const tarjetas = () => ordenar(cuentas().filter((c) => c.uso === 'tarjeta' && activa(c) && esHoja(c.codigo)));
+const prestamos = () => ordenar(cuentas().filter((c) => c.uso === 'prestamo' && activa(c) && esHoja(c.codigo)));
+const categoriasGasto = () => hojas('5').filter((c) => c.codigo !== C.ARQUEO_FALTANTE);
+const categoriasIngreso = () => hojas('4').filter((c) => c.codigo !== C.ARQUEO_SOBRANTE);
+const rubros = (raiz) => hijos(raiz).filter((c) => c.codigo !== raiz + '.9');
+const mesCerrado = (mes) => !!(app.estado && (app.estado.cierres || []).includes(mes));
+
+/** Opciones de un <select> agrupadas por la cuenta madre. */
+function opcionesAgrupadas(lista, elegido, vacio) {
+  let html = vacio ? `<option value="">${esc(vacio)}</option>` : '';
+  const grupos = new Map();
+  lista.forEach((c) => {
+    const g = nivel(c.codigo) > 2 ? c.padre : '';
+    if (!grupos.has(g)) grupos.set(g, []);
+    grupos.get(g).push(c);
+  });
+  grupos.forEach((cs, g) => {
+    const ops = cs.map((c) => `<option value="${esc(c.codigo)}"${c.codigo === elegido ? ' selected' : ''}>${esc(c.nombre)}</option>`).join('');
+    html += g ? `<optgroup label="${esc(nombreCuenta(g))}">${ops}</optgroup>` : ops;
+  });
+  return html;
+}
+
+// ───────────────────────── API y modo sin conexión ─────────────────────────
+//
+// Las escrituras de movimientos se guardan en una cola en el dispositivo si no hay internet:
+// se ven al instante y se mandan en orden al volver la conexión. Cada una lleva un opId, así
+// el script no las aplica dos veces si la respuesta se perdió.
+
+const ENCOLABLES = new Set(['asientoGuardar', 'asientoBorrar', 'conciliar', 'atajoGuardar', 'atajoBorrar']);
+class ErrorRed extends Error {}
+
+async function llamar(accion, datos, opId) {
+  let r;
+  try {
+    r = await fetch(config.url, {
+      method: 'POST',
+      // text/plain evita el "preflight" CORS, que Apps Script no soporta.
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify({ accion, datos, opId, clave: config.clave, usuario: config.nombre || '' }),
+    });
+  } catch (e) {
+    throw new ErrorRed('Sin conexión con la planilla');
+  }
+  if (r.status >= 500) throw new ErrorRed('La planilla no responde (' + r.status + ')');
+  if (!r.ok) throw new Error('El servidor respondió ' + r.status);
+  let j;
+  try { j = JSON.parse(await r.text()); } catch (e) {
+    throw new Error('Respuesta inesperada. Revisá que la dirección termine en /exec');
+  }
+  if (!j.ok) throw new Error(j.error || 'Error desconocido');
+  return j;
+}
+
+async function api(accion, datos = {}) {
+  if (!config.url || !config.clave) {
+    irA('ajustes');
+    throw new Error('Primero completá la conexión en Ajustes');
+  }
+  const encolable = ENCOLABLES.has(accion);
+  const op = { accion, datos, opId: nuevoOpId() };
+  if (encolable) aplicarLocal(op);
+  if (encolable && cola.length) {
+    encolar(op);
+    enviarCola();
+    return { ok: true, offline: true };
+  }
+  ocupado(1);
+  try {
+    const j = await llamar(accion, datos, op.opId);
+    marcarRed(true);
+    return j;
+  } catch (e) {
+    if (e instanceof ErrorRed) {
+      marcarRed(false);
+      if (encolable) {
+        encolar(op);
+        return { ok: true, offline: true };
+      }
+      throw new Error(e.message + '. Esto necesita conexión.');
+    }
+    if (encolable) cargar(true); // deshace lo que se mostró antes de tiempo
+    throw e;
+  } finally {
+    ocupado(-1);
+  }
+}
+
+function encolar(op) {
+  cola.push(op);
+  persistirCola();
+}
+function persistirCola() {
+  guardarLS(LS_COLA, cola);
+  actualizarRed();
+}
+
+let promesaCola = null;
+function enviarCola() {
+  if (promesaCola) return promesaCola;
+  promesaCola = (async () => {
+    let enviados = 0;
+    const errores = [];
+    ocupado(1);
+    try {
+      while (cola.length) {
+        const op = cola[0];
+        try {
+          await llamar(op.accion, op.datos, op.opId);
+          enviados++;
+        } catch (e) {
+          if (e instanceof ErrorRed) { marcarRed(false); return; }
+          // El script lo rechazó (por ejemplo, el mes se cerró mientras tanto): se descarta y se avisa.
+          errores.push(e.message);
+        }
+        cola.shift();
+        persistirCola();
+      }
+      marcarRed(true);
+      if (errores.length) toast(`${errores.length} cambio(s) sin conexión no se pudieron guardar: ${errores[0]}`, true);
+      else if (enviados) toast('Se enviaron los movimientos cargados sin conexión ✓');
+      await cargar(true);
+    } finally {
+      ocupado(-1);
+      promesaCola = null;
+    }
+  })();
+  return promesaCola;
+}
+
+/** Muestra un cambio antes de que conteste el script (y reaplica la cola sobre lo que llega). */
+function aplicarLocal(op) {
+  const e = app.estado;
+  if (!e) return;
+  const d = op.datos;
+  if (op.accion === 'asientoGuardar' || op.accion === 'asientoBorrar') {
+    const viejas = e.asientos.filter((l) => l.id === d.id);
+    viejas.forEach((l) => sumarResumen(l, -1));
+    e.asientos = e.asientos.filter((l) => l.id !== d.id);
+    if (op.accion === 'asientoGuardar') {
+      const numero = viejas.length ? viejas[0].numero : 0;
+      const lineas = d.lineas.map((l, i) => ({
+        id: d.id, numero, linea: i + 1, fecha: d.fecha, concepto: d.concepto, cuenta: l.cuenta, debe: l.debe || 0, haber: l.haber || 0,
+        tipo: d.tipo, cuotas: d.cuotas || '', notas: d.notas || '', usuario: config.nombre || '', conciliado: '', origen: d.origen || 'manual',
+        pendiente: true,
+      }));
+      lineas.forEach((l) => sumarResumen(l, 1));
+      if (d.fecha.slice(0, 7) === e.mes) e.asientos.push(...lineas);
+    }
+  } else if (op.accion === 'conciliar') {
+    const l = e.asientos.find((x) => x.id === d.id && x.linea === d.linea);
+    if (l) l.conciliado = d.valor ? 'si' : '';
+  } else if (op.accion === 'atajoGuardar') {
+    e.atajos = e.atajos.filter((a) => a.id !== d.id).concat([d]);
+  } else if (op.accion === 'atajoBorrar') {
+    e.atajos = e.atajos.filter((a) => a.id !== d.id);
+  }
+}
+
+function sumarResumen(l, signo) {
+  const r = app.estado.resumen;
+  const m = l.fecha.slice(0, 7);
+  const x = ((r[l.cuenta] = r[l.cuenta] || {})[m] = r[l.cuenta][m] || [0, 0]);
+  x[0] = C.pesos(C.centavos(x[0]) + signo * C.centavos(l.debe));
+  x[1] = C.pesos(C.centavos(x[1]) + signo * C.centavos(l.haber));
+}
+
+/** Trae el mes elegido. Con `silencioso` no muestra errores (se reintenta solo). */
+async function cargar(silencioso) {
+  if (!config.url || !config.clave) return;
+  if (cola.length && !promesaCola && enLinea) { enviarCola(); return; }
+  const mes = app.mes;
+  ocupado(1);
+  try {
+    const j = await llamar('estado', { mes });
+    marcarRed(true);
+    if (mes !== app.mes) return;
+    aplicarEstado(j);
+  } catch (e) {
+    if (e instanceof ErrorRed) marcarRed(false);
+    if (!silencioso || !(e instanceof ErrorRed)) toast(e.message, true);
+  } finally {
+    ocupado(-1);
+  }
+}
+
+function aplicarEstado(j) {
+  delete j.ok;
+  app.estado = j;
+  cola.forEach(aplicarLocal);
+  const cache = leerLS(LS_CACHE, {});
+  cache[j.mes] = j;
+  // Se guardan los últimos 4 meses vistos, para abrir rápido y sin conexión.
+  Object.keys(cache).sort().reverse().slice(4).forEach((k) => delete cache[k]);
+  guardarLS(LS_CACHE, cache);
+  avisarVersionScript();
+  render();
+  revisarBienvenida();
+}
+
+function desdeCache(mes) {
+  const c = leerLS(LS_CACHE, {})[mes];
+  if (c) {
+    app.estado = JSON.parse(JSON.stringify(c));
+    cola.forEach(aplicarLocal);
+    return true;
+  }
+  // Otro mes sin datos guardados: se reusa la estructura y se esperan los movimientos.
+  if (app.estado) app.estado = Object.assign({}, app.estado, { mes, asientos: [] });
+  return false;
+}
+
+let refrescoTimer;
+function refrescarPronto() {
+  clearTimeout(refrescoTimer);
+  refrescoTimer = setTimeout(() => cargar(true), 1500);
+}
+
+function ocupado(d) {
+  app.pendientes += d;
+  document.body.classList.toggle('cargando', app.pendientes > 0);
+}
+
+function marcarRed(conectado) {
+  enLinea = conectado;
+  actualizarRed();
+}
+
+function actualizarRed() {
+  const el = $('#estado-red');
+  const n = cola.length;
+  const pend = n ? `${n} ${n === 1 ? 'movimiento espera' : 'movimientos esperan'} para enviarse` : '';
+  el.textContent = !enLinea ? ['Sin conexión: lo que cargues queda guardado en este dispositivo', pend].filter(Boolean).join(' · ') : pend;
+  el.hidden = enLinea && !n;
+}
+
+function avisarVersionScript() {
+  const v = (app.estado && app.estado.version) || 0;
+  const el = $('#aviso-script');
+  el.hidden = v >= VERSION_SCRIPT;
+  el.textContent = 'El script de la planilla es de una versión anterior. Pegá el Code.gs nuevo y actualizá la implementación (Implementar › Gestionar implementaciones › Editar › Nueva versión).';
+  $('#version').textContent = `Hogareña ${VERSION} · script v${v || '?'}`;
+}
+
+// ───────────────────────── Avisos ─────────────────────────
+
+let toastTimer;
+function toast(msg, error = false, accion = null) {
+  const el = $('#toast');
+  $('#toast-txt').textContent = msg;
+  el.classList.toggle('error', !!error);
+  const b = $('#toast-accion');
+  b.hidden = !accion;
+  if (accion) {
+    b.textContent = accion.texto;
+    b.onclick = () => { el.hidden = true; accion.hacer(); };
+  }
+  el.hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { el.hidden = true; }, accion ? 7000 : error ? 6000 : 3000);
+}
+
+/** Diálogo para confirmar, pedir el PIN o un texto. Devuelve el valor, true, o null si cancela. */
+function pedir({ titulo, texto, campo = '', etiqueta = 'PIN de administración', valor = '', boton = 'Confirmar' }) {
+  const dlg = $('#dlg-pin');
+  $('#dlg-pin-titulo').textContent = titulo;
+  $('#dlg-pin-texto').textContent = texto || '';
+  $('#dlg-pin-texto').hidden = !texto;
+  const lab = $('#dlg-pin-campo');
+  const inp = $('#dlg-pin-valor');
+  lab.hidden = !campo;
+  lab.firstChild.textContent = etiqueta;
+  inp.type = campo === 'pin' ? 'password' : 'text';
+  inp.inputMode = campo === 'pin' ? 'numeric' : 'text';
+  inp.value = campo === 'pin' ? (valor || app.pin) : valor;
+  $('#dlg-pin-ok').textContent = boton;
+  dlg.returnValue = '';
+  dlg.showModal();
+  if (campo) setTimeout(() => { inp.focus(); inp.select(); }, 50);
+  return new Promise((ok) => {
+    dlg.addEventListener('close', () => {
+      if (dlg.returnValue !== 'ok') return ok(null);
+      ok(campo ? inp.value.trim() : true);
+    }, { once: true });
+  });
+}
+
+async function pedirPin(titulo, texto) {
+  const pin = await pedir({ titulo, texto, campo: 'pin' });
+  if (pin) { app.pin = pin; sessionStorage.setItem(SS_PIN, pin); }
+  return pin;
+}
+
+// ───────────────────────── Navegación ─────────────────────────
+
+function irA(vista) {
+  app.vista = vista;
+  $$('.vista').forEach((v) => v.classList.toggle('activa', v.id === 'v-' + vista));
+  $$('[data-vista]').forEach((b) => b.classList.toggle('activa', b.dataset.vista === vista));
+  if (vista !== 'movimientos') cerrarFormCelular();
+  render();
+  window.scrollTo(0, 0);
+}
+
+function cambiarMes(mes) {
+  app.mes = mes;
+  if (app.editando) cancelarEdicion();
+  desdeCache(mes);
+  render();
+  cargar();
+}
+
+function render() {
+  renderMes();
+  if (!app.estado) {
+    renderSinDatos();
+    return;
+  }
+  if (app.vista === 'movimientos') renderMovimientos();
+  else if (app.vista === 'balance') renderBalance();
+  else if (app.vista === 'indicadores') renderIndicadores();
+  else if (app.vista === 'ajustes') renderAjustes();
+  else if (app.vista === 'ayuda') renderAyuda();
+}
+
+function renderSinDatos() {
+  const vacio = $('#vacio-mov');
+  vacio.hidden = false;
+  vacio.innerHTML = config.url
+    ? 'Conectando con la planilla…'
+    : 'Para empezar, completá la conexión en <button class="enlace" data-ir="ajustes">Ajustes</button>.';
+  if (app.vista === 'ajustes') renderAjustes();
+  if (app.vista === 'ayuda') renderAyuda();
+}
+
+const SVG_CANDADO_ABIERTO = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 7.5-2"/></svg>';
+const SVG_CANDADO = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>';
+
+function renderMes() {
+  $('#mes-nombre').textContent = nombreMes(app.mes);
+  const cerrado = mesCerrado(app.mes);
+  const c = $('#mes-candado');
+  c.className = 'candado ' + (cerrado ? 'cerrado' : 'abierto');
+  c.innerHTML = (cerrado ? SVG_CANDADO : SVG_CANDADO_ABIERTO) + `<span>${cerrado ? 'Cerrado' : 'Abierto'}</span>`;
+  c.title = cerrado ? 'Mes cerrado: no se puede editar' : 'Mes abierto: se puede editar';
+}
+
+// ───────────────────────── Movimientos: lectura de asientos ─────────────────────────
+
+const esPrestamo = (codigo) => { const c = cuenta(codigo); return !!c && c.uso === 'prestamo'; };
+
+/** Datos de pantalla de un asiento: rubro, categoría, monto con signo, medio. */
+function describirAsiento(a) {
+  const m = C.leerLineas(a.tipo, a.lineas, esPrestamo);
+  const total = C.pesos(a.lineas.reduce((s, l) => s + C.centavos(l.debe), 0));
+  const r = { a, m, rubro: '', categoria: '', medio: '', monto: total, signo: 'neutro', cuentas: a.lineas.map((l) => l.cuenta) };
+  const rubroYCat = (cod) => {
+    if (!cod) return;
+    const rub = C.rubroDe(cod);
+    r.rubro = nombreCuenta(rub);
+    r.rubroCod = rub;
+    r.categoria = cod !== rub ? nombreCuenta(cod) : '';
+    r.categoriaCod = cod;
+  };
+  if (a.tipo === 'gasto') { rubroYCat(m.categoria); r.medio = nombreCuenta(m.medio); r.signo = 'gasto'; }
+  else if (a.tipo === 'ingreso') { rubroYCat(m.categoria); r.medio = nombreCuenta(m.medio); r.signo = 'ingreso'; }
+  else if (a.tipo === 'pago_tarjeta') {
+    r.rubro = 'Pago de tarjeta'; r.categoria = nombreCuenta(m.destino); r.medio = nombreCuenta(m.medio); r.monto = total;
+  } else if (a.tipo === 'transferencia') {
+    r.rubro = 'Transferencia'; r.categoria = nombreCuenta(m.medio) + ' → ' + nombreCuenta(m.destino);
+  } else if (a.tipo === 'prestamo') {
+    const s = { dado: 'Prestamos', cobro: 'Nos devuelven', recibido: 'Nos prestan', devolucion: 'Devolvemos' }[m.sentido] || '';
+    r.rubro = 'Préstamo'; r.categoria = s + ' · ' + nombreCuenta(m.prestamo); r.medio = nombreCuenta(m.medio);
+  } else {
+    r.rubro = TIPOS_MOV[a.tipo] || a.tipo;
+    if (a.tipo === 'arqueo') {
+      const dif = a.lineas.find((l) => l.cuenta === C.ARQUEO_FALTANTE || l.cuenta === C.ARQUEO_SOBRANTE);
+      const otra = a.lineas.find((l) => l !== dif);
+      r.categoria = otra ? nombreCuenta(otra.cuenta) : '';
+      r.signo = dif && dif.cuenta === C.ARQUEO_FALTANTE ? 'gasto' : 'ingreso';
+    } else {
+      r.categoria = a.lineas.length + ' cuentas';
+    }
+  }
+  return r;
+}
+
+function asientosDelMes() {
+  return C.agrupar((app.estado && app.estado.asientos) || []).map(describirAsiento);
+}
+
+function pasaFiltros(d) {
+  const f = app.filtros;
+  const a = d.a;
+  if (f.tipo && a.tipo !== f.tipo) return false;
+  if (f.rubro && !d.cuentas.some((c) => c === f.rubro || c.startsWith(f.rubro + '.'))) return false;
+  if (f.categoria && !d.cuentas.includes(f.categoria)) return false;
+  if (f.medio && !d.cuentas.includes(f.medio)) return false;
+  if (f.quien && (a.usuario || '') !== f.quien) return false;
+  if (f.buscar) {
+    const t = sinAcentos(f.buscar);
+    const monto = leerMonto(f.buscar);
+    const texto = sinAcentos([a.concepto, a.notas, d.rubro, d.categoria, d.medio].join(' '));
+    if (!texto.includes(t) && !(monto && Math.abs(monto - d.monto) < 0.005)) return false;
+  }
+  return true;
+}
+
+const filtrados = () => asientosDelMes().filter(pasaFiltros);
+
+// ───────────────────────── Movimientos: pantalla ─────────────────────────
+
+function renderMovimientos() {
+  renderFiltros();
+  renderAtajos();
+  renderForm();
+  const lista = filtrados();
+  $$('#v-movimientos .segmentado[role="tablist"] button').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.sub === app.sub)));
+  $('#sub-planilla').hidden = app.sub !== 'planilla';
+  $('#sub-diario').hidden = app.sub !== 'diario';
+  $('#sub-mayor').hidden = app.sub !== 'mayor';
+  $('#filtros').hidden = app.sub === 'mayor';
+  $('#chips-filtros').hidden = app.sub === 'mayor';
+  const vb = $('#volver-balance');
+  vb.hidden = !app.desdeBalance;
+  if (app.desdeBalance) $('#volver-balance-txt').textContent = `Mostrando ${chipsTexto().join(' · ')} de ${nombreMes(app.mes)}`;
+  if (app.sub === 'planilla') renderPlanilla(lista);
+  if (app.sub === 'diario') renderDiario(lista);
+  if (app.sub === 'mayor') renderMayor();
+  $('#fab-voz').hidden = !Voz.disponible();
+  $('#btn-dictar').hidden = !Voz.disponible();
+}
+
+function renderFiltros() {
+  const f = app.filtros;
+  $('#f-buscar').value = f.buscar;
+  const tipos = ['gasto', 'ingreso', 'pago_tarjeta', 'transferencia', 'prestamo', 'apertura', 'ajuste', 'arqueo'];
+  $('#f-tipo').innerHTML = '<option value="">Todos los tipos</option>'
+    + tipos.map((t) => `<option value="${t}"${f.tipo === t ? ' selected' : ''}>${TIPOS_MOV[t]}</option>`).join('');
+  const rubs = rubros('5').concat(rubros('4'));
+  $('#f-rubro').innerHTML = '<option value="">Todos los rubros</option>'
+    + rubs.map((c) => `<option value="${c.codigo}"${f.rubro === c.codigo ? ' selected' : ''}>${esc(c.nombre)}</option>`).join('');
+  const cats = f.rubro ? hojas(f.rubro, true) : categoriasGasto().concat(categoriasIngreso());
+  $('#f-categoria').innerHTML = opcionesAgrupadas(cats.filter((c) => c.codigo !== f.rubro), f.categoria, 'Todas las categorías');
+  $('#f-medio').innerHTML = '<option value="">Todos los medios</option>'
+    + medios().concat(tarjetas()).map((c) => `<option value="${c.codigo}"${f.medio === c.codigo ? ' selected' : ''}>${esc(c.nombre)}</option>`).join('');
+  const quienes = [...new Set(((app.estado && app.estado.asientos) || []).map((l) => l.usuario).concat(config.nombre || '').filter(Boolean))];
+  $('#f-quien').innerHTML = '<option value="">Todas las personas</option>'
+    + quienes.map((q) => `<option${f.quien === q ? ' selected' : ''}>${esc(q)}</option>`).join('');
+  renderChips();
+}
+
+function chipsTexto() {
+  const f = app.filtros;
+  const r = [];
+  if (f.rubro) r.push(nombreCuenta(f.rubro));
+  if (f.categoria) r.push(nombreCuenta(f.categoria));
+  if (f.tipo) r.push(TIPOS_MOV[f.tipo]);
+  if (f.medio) r.push(nombreCuenta(f.medio));
+  if (f.quien) r.push(f.quien);
+  if (f.buscar) r.push('"' + f.buscar + '"');
+  return r;
+}
+
+function renderChips() {
+  const f = app.filtros;
+  const etiquetas = { buscar: (v) => '"' + v + '"', tipo: (v) => TIPOS_MOV[v], rubro: nombreCuenta, categoria: nombreCuenta, medio: nombreCuenta, quien: (v) => v };
+  const chips = Object.keys(etiquetas).filter((k) => f[k])
+    .map((k) => `<span class="chip">${esc(etiquetas[k](f[k]))}<button type="button" data-quitar="${k}" aria-label="Quitar filtro">×</button></span>`);
+  $('#chips-filtros').innerHTML = chips.length
+    ? chips.join('') + '<button type="button" class="enlace" data-quitar="todo">Limpiar filtros</button>' : '';
+}
+
+function aplicarFiltros(e) {
+  if (e) e.preventDefault();
+  app.filtros = {
+    buscar: $('#f-buscar').value.trim(), tipo: $('#f-tipo').value, rubro: $('#f-rubro').value,
+    categoria: $('#f-categoria').value, medio: $('#f-medio').value, quien: $('#f-quien').value,
+  };
+  if (app.filtros.categoria && app.filtros.rubro && !app.filtros.categoria.startsWith(app.filtros.rubro + '.')) app.filtros.categoria = '';
+  renderMovimientos();
+}
+
+function quitarFiltro(k) {
+  if (k === 'todo') app.filtros = { buscar: '', tipo: '', rubro: '', categoria: '', medio: '', quien: '' };
+  else {
+    app.filtros[k] = '';
+    if (k === 'rubro') app.filtros.categoria = '';
+  }
+  if (!chipsTexto().length) app.desdeBalance = null;
+  renderMovimientos();
+}
+
+function signoMonto(d) {
+  if (d.signo === 'gasto') return `<span class="m-gasto">− ${plata(d.monto).slice(2)}</span>`;
+  if (d.signo === 'ingreso') return `<span class="m-ingreso">+ ${plata(d.monto).slice(2)}</span>`;
+  return `<span class="m-neutro">⇄ ${plata(d.monto).slice(2)}</span>`;
+}
+
+function renderPlanilla(lista) {
+  const cerrado = mesCerrado(app.mes);
+  $('#lista-mov').innerHTML = lista.map((d) => {
+    const a = d.a;
+    const pend = a.lineas.some((l) => l.pendiente);
+    const editable = !cerrado && ['gasto', 'ingreso', 'pago_tarjeta', 'transferencia', 'prestamo'].includes(a.tipo);
+    const detalle = [fechaCorta(a.fecha), d.categoria || d.rubro, d.medio, a.usuario].filter(Boolean).join(' · ');
+    return `<tr data-id="${esc(a.id)}" class="${pend ? 'pendiente' : ''}" title="${editable ? 'Doble clic para editar' : ''}">
+      <td>${fechaCorta(a.fecha)}</td>
+      <td>${esc(d.rubro)}</td>
+      <td>${esc(d.categoria)}</td>
+      <td class="c-concepto">${esc(a.concepto)}${a.origen === 'voz' ? '<span class="etiqueta">voz</span>' : ''}${pend ? '<span class="etiqueta">sin enviar</span>' : ''}</td>
+      <td class="num c-monto">${signoMonto(d)}</td>
+      <td>${esc(d.medio)}</td>
+      <td>${esc(a.cuotas || '')}</td>
+      <td class="notas" title="${esc(a.notas)}">${esc(a.notas)}</td>
+      <td>${esc(a.usuario || '')}</td>
+      <td class="c-detalle">${esc(detalle)}</td>
+      <td class="acciones">${editable ? '<button class="icono" data-editar aria-label="Editar">✎</button>' : ''}${!cerrado ? '<button class="icono" data-borrar aria-label="Borrar">🗑</button>' : ''}</td>
+    </tr>`;
+  }).join('');
+  let gastos = 0;
+  let ingresos = 0;
+  lista.forEach((d) => {
+    if (d.a.tipo === 'gasto') gastos += C.centavos(d.monto);
+    if (d.a.tipo === 'ingreso') ingresos += C.centavos(d.monto);
+  });
+  $('#total-txt').textContent = `${lista.length} ${lista.length === 1 ? 'movimiento' : 'movimientos'}`
+    + (gastos ? ` · gastos ${plata(C.pesos(gastos))}` : '') + (ingresos ? ` · ingresos ${plata(C.pesos(ingresos))}` : '');
+  $('#total-val').innerHTML = gastos || ingresos ? `Neto ${plata(C.pesos(ingresos - gastos))}` : '';
+  const vacio = $('#vacio-mov');
+  vacio.hidden = lista.length > 0;
+  const total = (app.estado.asientos || []).length;
+  vacio.innerHTML = total ? 'Ningún movimiento coincide con los filtros. <button class="enlace" data-quitar="todo">Limpiar filtros</button>'
+    : `Todavía no hay movimientos en ${nombreMes(app.mes)}. Cargá el primero en la fila de arriba${Voz.disponible() ? ' o dictalo' : ''}.`;
+}
+
+function renderDiario(lista) {
+  const asientos = lista.map((d) => d.a).sort((x, y) => (x.fecha < y.fecha ? -1 : x.fecha > y.fecha ? 1 : (x.numero || 1e9) - (y.numero || 1e9)));
+  let debe = 0;
+  let haber = 0;
+  $('#lista-diario').innerHTML = asientos.map((a) => {
+    const filas = a.lineas.slice().sort((x, y) => (C.centavos(y.debe) > 0) - (C.centavos(x.debe) > 0)).map((l, i) => {
+      debe += C.centavos(l.debe);
+      haber += C.centavos(l.haber);
+      const enHaber = C.centavos(l.haber) > 0;
+      return `<tr class="${i === 0 ? 'asiento-inicio' : ''}">
+        <td>${i === 0 ? (a.numero || '…') : ''}</td><td>${i === 0 ? fechaCorta(a.fecha) : ''}</td>
+        <td class="${enHaber ? 'haber-cuenta' : ''}">${enHaber ? 'a ' : ''}${esc(l.cuenta)} ${esc(nombreCuenta(l.cuenta))}</td>
+        <td class="num">${C.centavos(l.debe) ? plata(l.debe).slice(2) : ''}</td><td class="num">${C.centavos(l.haber) ? plata(l.haber).slice(2) : ''}</td></tr>`;
+    }).join('');
+    return filas + `<tr><td></td><td></td><td class="nota" colspan="3">${esc(a.concepto)}${a.notas ? ' · ' + esc(a.notas) : ''}</td></tr>`;
+  }).join('') || '<tr><td colspan="5" class="vacio">No hay asientos para mostrar.</td></tr>';
+  $('#diario-debe').textContent = plata(C.pesos(debe)).slice(2);
+  $('#diario-haber').textContent = plata(C.pesos(haber)).slice(2);
+}
+
+function renderMayor() {
+  const filtro = sinAcentos($('#mayor-buscar').value);
+  const grupos = [['1', 'Activo'], ['2', 'Pasivo'], ['3', 'Patrimonio'], ['4', 'Ingresos'], ['5', 'Gastos']];
+  const resumen = app.estado.resumen;
+  if (!app.mayorCuenta) app.mayorCuenta = (medios()[0] || {}).codigo || '';
+  $('#mayor-lista').innerHTML = grupos.map(([raiz, titulo]) => {
+    const cs = hojas(raiz).filter((c) => !filtro || sinAcentos(c.nombre + ' ' + c.codigo).includes(filtro));
+    if (!cs.length) return '';
+    return `<div class="grupo">${titulo}</div>` + cs.map((c) => `<button type="button" data-mayor="${c.codigo}" class="${c.codigo === app.mayorCuenta ? 'activa' : ''}">
+      <span>${esc(c.nombre)}</span><span class="num">${plata(C.saldoHasta(resumen, c.codigo, app.mes), true)}</span></button>`).join('');
+  }).join('');
+  const cod = app.mayorCuenta;
+  if (!cod || !cuenta(cod)) {
+    $('#mayor-titulo').textContent = 'Elegí una cuenta';
+    $('#mayor-saldo').textContent = '';
+    $('#lista-mayor').innerHTML = '';
+    $('#pie-mayor').innerHTML = '';
+    return;
+  }
+  const may = C.mayor(cod, app.estado.asientos, resumen, app.mes);
+  const cerrado = mesCerrado(app.mes);
+  $('#mayor-titulo').textContent = `${cod} ${nombreCuenta(cod)}`;
+  $('#mayor-saldo').textContent = 'Saldo: ' + plata(may.final);
+  const sinConciliar = may.movs.filter((l) => l.conciliado !== 'si').length;
+  $('#lista-mayor').innerHTML = `<tr><td></td><td></td><td></td><td><b>Saldo al inicio del mes</b></td><td></td><td></td><td class="num"><b>${plata(may.inicial).slice(0)}</b></td></tr>`
+    + may.movs.map((l) => `<tr>
+      <td><input type="checkbox" data-conciliar="${esc(l.id)}" data-linea="${l.linea}" ${l.conciliado === 'si' ? 'checked' : ''} ${cerrado ? 'disabled' : ''} aria-label="Conciliado"></td>
+      <td>${fechaCorta(l.fecha)}</td><td>${l.numero || '…'}</td><td>${esc(l.concepto)}</td>
+      <td class="num">${C.centavos(l.debe) ? plata(l.debe).slice(2) : ''}</td><td class="num">${C.centavos(l.haber) ? plata(l.haber).slice(2) : ''}</td>
+      <td class="num">${plata(l.saldo)}</td></tr>`).join('');
+  $('#pie-mayor').innerHTML = `<tr><td colspan="4">Totales del mes${may.movs.length ? ` · ${sinConciliar} sin conciliar` : ''}</td>
+    <td class="num">${plata(may.debe).slice(2)}</td><td class="num">${plata(may.haber).slice(2)}</td><td class="num">${plata(may.final)}</td></tr>`;
+}
+
+// ───────────────────────── Formulario de carga ─────────────────────────
+
+const ETIQUETAS = {
+  gasto: { medio: 'Medio de pago', categoria: 'Categoría' },
+  ingreso: { medio: 'Entra en', categoria: 'Categoría' },
+  pago_tarjeta: { medio: 'Pagado desde', destino: 'Tarjeta' },
+  transferencia: { medio: 'Sale de', destino: 'Entra en' },
+  prestamo: { medio: 'Cuenta' },
+};
+
+/** Rubro de impuestos y servicios (el de las compensaciones). */
+function rubroImpServ() {
+  return rubros('5').find((c) => /imp.*serv/i.test(sinAcentos(c.nombre))) || null;
+}
+function esImpServ(codigo) {
+  const r = rubroImpServ();
+  return !!r && !!codigo && String(codigo).startsWith(r.codigo + '.');
+}
+
+function renderForm() {
+  const t = app.tipo;
+  $$('#tipos button').forEach((b) => b.setAttribute('aria-checked', String(b.dataset.tipo === t)));
+  $$('#form-mov [data-para]').forEach((el) => { el.hidden = !el.dataset.para.split(' ').includes(t); });
+  const et = ETIQUETAS[t];
+  $('#lbl-medio').textContent = et.medio;
+  if (et.categoria) $('#lbl-categoria').textContent = et.categoria;
+  if (et.destino) $('#lbl-destino').textContent = et.destino;
+  const val = (id) => $(id).value;
+  const cat = val('#m-categoria');
+  const med = val('#m-medio');
+  const des = val('#m-destino');
+  const pre = val('#m-prestamo');
+  const cimp = val('#m-cimpuestos');
+  if (t === 'gasto' || t === 'ingreso') {
+    $('#m-categoria').innerHTML = opcionesAgrupadas(t === 'gasto' ? categoriasGasto() : categoriasIngreso(), cat, 'Elegí…');
+  }
+  const listaMedio = t === 'gasto' ? medios().concat(tarjetas()) : medios();
+  $('#m-medio').innerHTML = opcionesAgrupadas(listaMedio, med, 'Elegí…');
+  if (t === 'pago_tarjeta') $('#m-destino').innerHTML = opcionesAgrupadas(tarjetas(), des, 'Elegí…');
+  if (t === 'transferencia') $('#m-destino').innerHTML = opcionesAgrupadas(medios(), des, 'Elegí…');
+  if (t === 'prestamo') {
+    const s = val('#m-sentido');
+    const raiz = s === 'dado' || s === 'cobro' ? '1' : '2';
+    $('#m-prestamo').innerHTML = opcionesAgrupadas(prestamos().filter((c) => c.codigo.startsWith(raiz + '.')), pre,
+      prestamos().some((c) => c.codigo.startsWith(raiz + '.')) ? 'Elegí…' : 'Creá el préstamo en Ajustes');
+  }
+  if (t === 'pago_tarjeta') {
+    const sugerida = cimp || (categoriasGasto().find((c) => /interes|comision|impuesto|sello/.test(sinAcentos(c.nombre))) || {}).codigo;
+    $('#m-cimpuestos').innerHTML = opcionesAgrupadas(categoriasGasto(), sugerida, 'Elegí…');
+  }
+  $('.c-vencimiento').hidden = !(t === 'gasto' && esImpServ($('#m-categoria').value));
+  $('#lista-conceptos').innerHTML = ((app.estado && app.estado.conceptos) || []).slice(0, 300)
+    .map((c) => `<option value="${esc(c.concepto)}">`).join('');
+  const cerrado = mesCerrado(app.mes) && !app.editando;
+  $('#btn-guardar').disabled = false;
+  $('#form-titulo').textContent = app.editando ? `Editando el N.º ${app.editando.numero || '…'}` : 'Nuevo';
+  $('#form-mov').classList.toggle('editando', !!app.editando);
+  $('#btn-guardar').textContent = app.editando ? 'Guardar cambios' : 'Agregar ⏎';
+  $('#btn-cancelar-edicion').hidden = !app.editando;
+  $('#btn-guardar-otro').hidden = !!app.editando;
+  if (!$('#m-fecha').value) $('#m-fecha').value = fechaPorDefecto();
+  if (cerrado && !$('#form-mov').dataset.avisoCerrado) {
+    $('#m-asiento').textContent = `${nombreMes(app.mes)} está cerrado: lo que cargues tiene que ir con fecha de un mes abierto.`;
+  } else actualizarPrevia();
+}
+
+function fechaPorDefecto() {
+  const hoy = hoyIso();
+  if (hoy.slice(0, 7) === app.mes) return hoy;
+  return app.mes < hoy.slice(0, 7) ? ultimoDia(app.mes) : app.mes + '-01';
+}
+
+function datosForm() {
+  return {
+    tipo: app.tipo,
+    monto: leerMonto($('#m-monto').value),
+    categoria: $('#m-categoria').value,
+    medio: $('#m-medio').value,
+    destino: $('#m-destino').value,
+    impuestos: leerMonto($('#m-impuestos').value),
+    cuentaImpuestos: $('#m-cimpuestos').value,
+    sentido: $('#m-sentido').value,
+    prestamo: $('#m-prestamo').value,
+  };
+}
+
+function actualizarPrevia() {
+  const m = datosForm();
+  const el = $('#m-asiento');
+  try {
+    const ls = C.armarLineas(m);
+    if (!m.monto || ls.some((l) => !l.cuenta)) { el.textContent = 'Asiento: completá monto y cuentas para verlo.'; return; }
+    el.textContent = 'Asiento: ' + ls.map((l) => (C.centavos(l.debe) ? 'D ' : 'H ') + nombreCuenta(l.cuenta) + ' ' + plata(l.debe || l.haber)).join(' · ');
+  } catch (e) { el.textContent = ''; }
+}
+
+/** Al elegir un concepto ya usado, completa las cuentas de la última vez. */
+function completarConcepto() {
+  const t = sinAcentos($('#m-concepto').value.trim());
+  if (!t || app.editando) return;
+  const c = ((app.estado && app.estado.conceptos) || []).find((x) => sinAcentos(x.concepto) === t);
+  if (!c) return;
+  if (c.tipo !== app.tipo) { app.tipo = c.tipo; renderForm(); }
+  const poner = (id, v) => { if (v && cuenta(v) && [...$(id).options].some((o) => o.value === v)) $(id).value = v; };
+  if (c.tipo === 'gasto') { poner('#m-categoria', c.debe[0]); poner('#m-medio', c.haber[0]); }
+  if (c.tipo === 'ingreso') { poner('#m-categoria', c.haber[0]); poner('#m-medio', c.debe[0]); }
+  if (c.tipo === 'pago_tarjeta') { poner('#m-destino', c.debe.find((x) => C.tipoDe(x) === 'pasivo')); poner('#m-medio', c.haber[0]); }
+  if (c.tipo === 'transferencia') { poner('#m-destino', c.debe[0]); poner('#m-medio', c.haber[0]); }
+  renderForm();
+}
+
+function limpiarForm(mantenerFecha) {
+  const fecha = $('#m-fecha').value;
+  ['#m-concepto', '#m-monto', '#m-impuestos', '#m-cuotas', '#m-notas', '#m-vencimiento'].forEach((id) => { $(id).value = ''; });
+  $('#m-fecha').value = mantenerFecha && fecha ? fecha : fechaPorDefecto();
+  const ult = leerLS(LS_ULTIMOS, {})[app.tipo];
+  if (ult && ult.medio) $('#m-medio').value = ult.medio;
+  app.origen = 'manual';
+  app.editando = null;
+  renderForm();
+}
+
+async function guardarMovimiento(otro) {
+  const m = datosForm();
+  const fecha = $('#m-fecha').value;
+  const concepto = $('#m-concepto').value.trim();
+  if (!fecha) return errorForm('#m-fecha', 'Falta la fecha');
+  if (mesCerrado(fecha.slice(0, 7))) return errorForm('#m-fecha', `${nombreMes(fecha.slice(0, 7))} está cerrado. Usá una fecha de un mes abierto.`);
+  if (!concepto) return errorForm('#m-concepto', 'Falta el concepto');
+  if (!(m.monto > 0)) return errorForm('#m-monto', 'El monto tiene que ser mayor que cero');
+  const lineas = C.armarLineas(m);
+  const falta = lineas.find((l) => !l.cuenta);
+  if (falta) {
+    const id = { gasto: '#m-categoria', ingreso: '#m-categoria', pago_tarjeta: '#m-destino', transferencia: '#m-destino', prestamo: '#m-prestamo' }[app.tipo];
+    return errorForm(!m.medio ? '#m-medio' : id, 'Elegí todas las cuentas');
+  }
+  if (app.tipo === 'transferencia' && m.medio === m.destino) return errorForm('#m-destino', 'La cuenta de origen y la de destino son la misma');
+  if (!C.balanceado(lineas)) return errorForm('#m-monto', 'El asiento no balancea');
+  const antes = app.editando;
+  const vencimiento = !$('.c-vencimiento').hidden ? $('#m-vencimiento').value : '';
+  const datos = {
+    id: antes ? antes.id : nuevoId(), fecha, concepto, tipo: app.tipo, lineas,
+    cuotas: app.tipo === 'gasto' ? $('#m-cuotas').value.trim() : '', notas: $('#m-notas').value.trim(),
+    origen: antes ? antes.origen || 'manual' : app.origen, vencimiento,
+  };
+  const ult = leerLS(LS_ULTIMOS, {});
+  ult[app.tipo] = { medio: m.medio };
+  guardarLS(LS_ULTIMOS, ult);
+  limpiarForm(true);
+  if (!otro) cerrarFormCelular();
+  try {
+    const j = await api('asientoGuardar', datos);
+    render();
+    const otroMes = fecha.slice(0, 7) !== app.mes ? ` en ${nombreMes(fecha.slice(0, 7))}` : '';
+    const msg = (antes ? 'Cambios guardados' : 'Agregado' + otroMes) + (j.offline ? ' (sin conexión: se envía después)' : ' ✓');
+    ofrecerDeshacer(msg, antes
+      ? () => api('asientoGuardar', asientoADatos(antes)).then(render)
+      : () => api('asientoBorrar', { id: datos.id }).then(render));
+    if (!j.offline) refrescarPronto();
+  } catch (e) {
+    toast(e.message, true);
+    if (antes) editar(antes.id);
+  }
+  if (otro) $('#m-concepto').focus();
+}
+
+function errorForm(sel, msg) {
+  toast(msg, true);
+  const el = $(sel);
+  if (el) el.focus();
+  return false;
+}
+
+function asientoADatos(a) {
+  return {
+    id: a.id, fecha: a.fecha, concepto: a.concepto, tipo: a.tipo, cuotas: a.cuotas || '', notas: a.notas || '', origen: a.origen || 'manual',
+    vencimiento: a.vencimiento || '',
+    lineas: a.lineas.map((l) => ({ cuenta: l.cuenta, debe: l.debe || 0, haber: l.haber || 0 })),
+  };
+}
+
+function ofrecerDeshacer(msg, hacer) {
+  app.deshacer = hacer;
+  toast(msg, false, { texto: 'Deshacer', hacer: deshacer });
+}
+async function deshacer() {
+  const h = app.deshacer;
+  app.deshacer = null;
+  if (!h) return;
+  try { await h(); toast('Se deshizo'); refrescarPronto(); } catch (e) { toast(e.message, true); }
+}
+
+function asientoPorId(id) {
+  return C.agrupar(app.estado.asientos).find((a) => a.id === id);
+}
+
+function editar(id) {
+  const a = asientoPorId(id);
+  if (!a) return;
+  if (mesCerrado(a.fecha.slice(0, 7))) { toast('Ese mes está cerrado. Cargá un ajuste en un mes abierto.', true); return; }
+  if (!ETIQUETAS[a.tipo]) { toast('Los asientos de apertura, ajuste y arqueo no se editan: borralo y volvé a cargarlo.', true); return; }
+  const m = C.leerLineas(a.tipo, a.lineas, esPrestamo);
+  app.tipo = a.tipo;
+  app.editando = { id: a.id, numero: a.numero, fecha: a.fecha, concepto: a.concepto, tipo: a.tipo, cuotas: a.cuotas, notas: a.notas,
+    origen: a.origen, vencimiento: a.lineas[0].vencimiento || '', lineas: a.lineas.map((l) => ({ cuenta: l.cuenta, debe: l.debe, haber: l.haber })) };
+  $('#m-sentido').value = m.sentido || 'dado';
+  renderForm();
+  $('#m-fecha').value = a.fecha;
+  $('#m-concepto').value = a.concepto;
+  $('#m-monto').value = formato.format(m.monto);
+  const poner = (id, v) => { if (v) $(id).value = v; };
+  poner('#m-categoria', m.categoria);
+  poner('#m-medio', m.medio);
+  poner('#m-destino', m.destino);
+  poner('#m-prestamo', m.prestamo);
+  poner('#m-cimpuestos', m.cuentaImpuestos);
+  $('#m-impuestos').value = m.impuestos ? formato.format(m.impuestos) : '';
+  $('#m-cuotas').value = a.cuotas || '';
+  $('#m-notas').value = a.notas || '';
+  $('#m-vencimiento').value = a.lineas[0].vencimiento || '';
+  renderForm();
+  abrirFormCelular();
+  $('#form-mov').scrollIntoView({ block: 'nearest' });
+  $('#m-monto').focus();
+}
+
+function cancelarEdicion() {
+  limpiarForm();
+  cerrarFormCelular();
+}
+
+async function borrar(id) {
+  const a = asientoPorId(id);
+  if (!a) return;
+  const ok = await pedir({ titulo: 'Borrar movimiento', texto: `¿Borrar "${a.concepto}" del ${fechaCorta(a.fecha)}? Se puede deshacer enseguida.`, boton: 'Borrar' });
+  if (!ok) return;
+  let pin;
+  if (a.tipo === 'apertura') {
+    pin = await pedirPin('Borrar la apertura', 'El asiento de apertura se borra solo con el PIN de administración.');
+    if (!pin) return;
+  }
+  const copia = asientoADatos(a);
+  try {
+    await api('asientoBorrar', { id, pin });
+    render();
+    ofrecerDeshacer('Movimiento borrado', () => api('asientoGuardar', Object.assign(copia, { pin })).then(render));
+    refrescarPronto();
+  } catch (e) { toast(e.message, true); }
+}
+
+function esCelular() {
+  return window.matchMedia('(max-width: 760px)').matches;
+}
+function abrirFormCelular() {
+  if (!esCelular()) return;
+  $('#form-mov').classList.add('abierto');
+  document.body.style.overflow = 'hidden';
+}
+function cerrarFormCelular() {
+  $('#form-mov').classList.remove('abierto');
+  document.body.style.overflow = '';
+}
+function nuevoMovimiento() {
+  if (app.vista !== 'movimientos') irA('movimientos');
+  if (app.sub === 'mayor') { app.sub = 'planilla'; renderMovimientos(); }
+  abrirFormCelular();
+  $('#m-concepto').focus();
+}
+
+// ───────────────────────── Atajos ─────────────────────────
+
+function renderAtajos() {
+  const at = (app.estado && app.estado.atajos) || [];
+  $('#atajos').innerHTML = at.map((a) => `<button type="button" data-atajo="${esc(a.id)}">${esc(a.nombre)}</button>`).join('');
+}
+
+function usarAtajo(id) {
+  const a = ((app.estado && app.estado.atajos) || []).find((x) => x.id === id);
+  if (!a) return;
+  if (app.editando) cancelarEdicion();
+  app.tipo = a.tipo || 'gasto';
+  renderForm();
+  if (a.categoria) {
+    if (app.tipo === 'gasto' || app.tipo === 'ingreso') $('#m-categoria').value = a.categoria;
+    else $('#m-destino').value = a.categoria;
+  }
+  if (a.medio) $('#m-medio').value = a.medio;
+  $('#m-concepto').value = a.concepto || a.nombre;
+  app.origen = 'atajo';
+  renderForm();
+  abrirFormCelular();
+  $('#m-monto').focus();
+}
+
+async function guardarAtajo() {
+  const m = datosForm();
+  const concepto = $('#m-concepto').value.trim();
+  if (!concepto && !m.categoria) { toast('Completá al menos el concepto o la categoría', true); return; }
+  const nombre = await pedir({ titulo: 'Guardar como atajo', texto: 'Aparece arriba como un botón: con un toque completa tipo, cuentas y concepto.', campo: 'texto', etiqueta: 'Nombre del atajo', valor: concepto, boton: 'Guardar' });
+  if (!nombre) return;
+  const datos = {
+    id: nuevoId(), nombre: nombre.slice(0, 40), tipo: app.tipo,
+    categoria: app.tipo === 'gasto' || app.tipo === 'ingreso' ? m.categoria : m.destino, medio: m.medio, concepto,
+    orden: ((app.estado && app.estado.atajos) || []).length,
+  };
+  try {
+    await api('atajoGuardar', datos);
+    renderAtajos();
+    toast('Atajo guardado ✓');
+  } catch (e) { toast(e.message, true); }
+}
+
+// ───────────────────────── Dictado por voz ─────────────────────────
+
+let escucha = null;
+let entendido = null;
+
+function abrirVoz() {
+  if (!Voz.disponible()) { toast('Este navegador no permite dictar. Probá con Chrome.', true); return; }
+  entendido = null;
+  $('#voz-texto').textContent = '';
+  $('#voz-resultado').innerHTML = '';
+  $('#voz-usar').disabled = true;
+  $('#voz-estado').textContent = 'Tocá el micrófono y decí, por ejemplo: "panadería 2.100 pesos con Mercado Pago ayer".';
+  $('#dlg-voz').showModal();
+  escuchar();
+}
+
+async function escuchar() {
+  if (escucha) { escucha.parar(); return; }
+  const mic = $('#voz-mic');
+  mic.classList.add('escuchando');
+  $('#voz-estado').textContent = 'Escuchando… (tocá el micrófono para terminar)';
+  try {
+    escucha = Voz.escuchar((t) => { $('#voz-texto').textContent = t; });
+    const texto = await escucha.promesa;
+    if (!texto) { $('#voz-estado').textContent = 'No se escuchó nada. Tocá el micrófono para probar de nuevo.'; return; }
+    interpretarVoz(texto);
+  } catch (e) {
+    $('#voz-estado').textContent = e.message;
+  } finally {
+    escucha = null;
+    mic.classList.remove('escuchando');
+  }
+}
+
+function interpretarVoz(texto) {
+  const r = Voz.interpretar(texto, {
+    medios: medios().concat(tarjetas()), categoriasGasto: categoriasGasto(), categoriasIngreso: categoriasIngreso(),
+    conceptos: (app.estado && app.estado.conceptos) || [], quien: config.nombre || '', hoy: new Date(),
+  });
+  entendido = r;
+  // Resalta en el texto lo que entendió.
+  let html = esc(texto);
+  r.resaltar.forEach((x) => {
+    if (!x.texto) return;
+    const re = new RegExp('(' + x.texto.split('').map((ch) => ch.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('') + ')', 'i');
+    html = html.replace(re, `<mark class="r-${x.que}">$1</mark>`);
+  });
+  $('#voz-texto').innerHTML = html;
+  const filas = [
+    ['Tipo', TIPOS_MOV[r.tipo]], ['Monto', r.monto ? plata(r.monto) : '¿?'], ['Categoría', r.categoria ? nombreCuenta(r.categoria) : '¿?'],
+    ['Medio', r.medio ? nombreCuenta(r.medio) : '¿?'], ['Fecha', r.fecha ? fechaCorta(r.fecha) : 'hoy'], ['Concepto', r.concepto],
+  ];
+  $('#voz-resultado').innerHTML = filas.map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join('');
+  $('#voz-estado').textContent = 'Revisá lo que entendí. Lo que falte lo completás en el formulario.';
+  $('#voz-usar').disabled = false;
+}
+
+function usarVoz() {
+  const r = entendido;
+  if (!r) return;
+  $('#dlg-voz').close();
+  if (app.editando) cancelarEdicion();
+  app.tipo = r.tipo === 'pago_tarjeta' ? 'pago_tarjeta' : r.tipo;
+  renderForm();
+  $('#m-fecha').value = r.fecha || hoyIso();
+  $('#m-concepto').value = r.concepto || '';
+  $('#m-monto').value = r.monto ? formato.format(r.monto) : '';
+  if (r.categoria && (app.tipo === 'gasto' || app.tipo === 'ingreso')) $('#m-categoria').value = r.categoria;
+  if (r.medio) $('#m-medio').value = r.medio;
+  app.origen = 'voz';
+  renderForm();
+  irA('movimientos');
+  abrirFormCelular();
+  $('#btn-guardar').focus();
+}
+
+// ───────────────────────── Compensaciones y CSV ─────────────────────────
+
+function datosCompensaciones() {
+  const rub = rubroImpServ();
+  if (!rub) return null;
+  // Las compensaciones siempre van en el orden a mano (el del formulario de la oficina).
+  const cats = ordenManual(hojas(rub.codigo, true).filter((c) => c.codigo !== rub.codigo));
+  const lineas = (app.estado.asientos || []);
+  return {
+    rubro: rub,
+    filas: cats.map((c) => {
+      const ls = lineas.filter((l) => l.cuenta === c.codigo);
+      const total = C.pesos(ls.reduce((s, l) => s + C.centavos(l.debe) - C.centavos(l.haber), 0));
+      const venc = ls.map((l) => l.vencimiento).filter(Boolean).sort().pop() || '';
+      return { nombre: c.nombre, valor: total, vencimiento: venc };
+    }),
+  };
+}
+
+const fechaLarga = (iso) => (iso ? iso.split('-').reverse().join('/') : '');
+
+function abrirCompensaciones() {
+  if (!app.estado) return;
+  const d = datosCompensaciones();
+  if (!d) { toast('No hay un rubro de impuestos y servicios (por ejemplo "Imp-Serv") en el plan de cuentas.', true); return; }
+  $('#comp-desc').textContent = `${nombreMes(app.mes)} · rubro ${d.rubro.nombre}. Una fila por categoría, en el orden del plan de cuentas.`;
+  $('#lista-comp').innerHTML = d.filas.map((f) => `<tr><td>${fechaLarga(f.vencimiento) || '<span class="nota">—</span>'}</td><td>${esc(f.nombre)}</td>
+    <td class="num">${f.valor ? plata(f.valor) : '<span class="nota">sin pago</span>'}</td></tr>`).join('');
+  const sinPago = d.filas.filter((f) => !f.valor).map((f) => f.nombre);
+  const sinVenc = d.filas.filter((f) => f.valor && !f.vencimiento).map((f) => f.nombre);
+  const avisos = [];
+  if (sinPago.length) avisos.push(`Sin pago en el mes (quedan vacíos): ${sinPago.join(', ')}.`);
+  if (sinVenc.length) avisos.push(`Sin fecha de vencimiento: ${sinVenc.join(', ')}.`);
+  $('#comp-aviso').hidden = !avisos.length;
+  $('#comp-aviso').textContent = avisos.join(' ');
+  $('#dlg-compensaciones').showModal();
+}
+
+function descargarCompensaciones() {
+  const d = datosCompensaciones();
+  const filas = [['Vencimiento', 'IMPUESTOS / SERVICIOS', 'Valor factura']]
+    .concat(d.filas.map((f) => [fechaLarga(f.vencimiento), f.nombre, f.valor || '']));
+  descargar(`compensaciones-${app.mes}.xlsx`, Xlsx.crear(nombreMes(app.mes), filas, { anchos: [14, 36, 18], moneda: [2] }));
+  $('#dlg-compensaciones').close();
+}
+
+function exportarCsvFiltrado() {
+  const filas = [['Fecha', 'Tipo', 'Rubro', 'Categoría', 'Concepto', 'Monto', 'Medio de pago', 'Cuotas', 'Notas', 'Quién', 'N.º asiento']];
+  filtrados().forEach((d) => {
+    const a = d.a;
+    const signo = d.signo === 'gasto' ? -1 : 1;
+    filas.push([a.fecha, TIPOS_MOV[a.tipo], d.rubro, d.categoria, a.concepto, signo * d.monto, d.medio, a.cuotas || '', a.notas || '', a.usuario || '', a.numero || '']);
+  });
+  descargar(`movimientos-${app.mes}.csv`, csv(filas));
+}
+
+function exportarCsvDiario() {
+  const filas = [['N.º', 'Fecha', 'Concepto', 'Cuenta', 'Nombre', 'Debe', 'Haber', 'Tipo', 'Notas', 'Quién', 'Conciliado']];
+  C.agrupar(app.estado.asientos).reverse().forEach((a) => a.lineas.forEach((l) => {
+    filas.push([a.numero || '', a.fecha, a.concepto, l.cuenta, nombreCuenta(l.cuenta), l.debe || 0, l.haber || 0, TIPOS_MOV[a.tipo], a.notas || '', a.usuario || '', l.conciliado || '']);
+  }));
+  descargar(`diario-${app.mes}.csv`, csv(filas));
+}
+
+// ───────────────────────── Balance ─────────────────────────
+
+function renderBalance() {
+  const e = app.estado;
+  const meses = C.mesesHasta(app.mes, app.balanceMeses);
+  const b = C.balance(cuentas(), e.resumen, meses);
+  $$('#balance-rango button').forEach((x) => x.setAttribute('aria-pressed', String(Number(x.dataset.meses) === app.balanceMeses)));
+  const suma = (vals) => C.pesos(vals.reduce((s, v) => s + C.centavos(v), 0));
+  const celda = (v, cod, mes, clase = '') => `<td class="num ${clase}${cod ? ' clic' : ''}${mes === app.mes ? ' mes-actual' : ''}"${cod ? ` data-rubro="${cod}" data-mes="${mes || ''}"` : ''}>${v ? plata(v, true).replace('$ ', '') : '–'}</td>`;
+  const fila = (f) => `<tr><td class="clic" data-rubro="${f.codigo}" data-mes="">${esc(f.nombre)}</td>${f.valores.map((v, i) => celda(v, f.codigo, meses[i])).join('')}${celda(suma(f.valores), f.codigo, '')}</tr>`;
+  const filaTotal = (titulo, vals, clase) => `<tr class="${clase}"><td>${titulo}</td>${vals.map((v, i) => `<td class="num${meses[i] === app.mes ? ' mes-actual' : ''}${v < 0 ? ' negativo' : ''}">${plata(v, true).replace('$ ', '')}</td>`).join('')}<td class="num">${plata(suma(vals), true).replace('$ ', '')}</td></tr>`;
+  // Las diferencias de arqueo solo aparecen si se usaron en el período.
+  const usada = (f) => !/\.9$/.test(f.codigo) || f.valores.some(Boolean);
+  b.ingresos = b.ingresos.filter(usada);
+  b.gastos = b.gastos.filter(usada);
+  const cols = meses.length + 2;
+  $('#tabla-balance').innerHTML = `<thead><tr><th>Rubro</th>${meses.map((m) => `<th class="num${m === app.mes ? ' mes-actual' : ''}">${nombreMes(m, true)}</th>`).join('')}<th class="num">Total</th></tr></thead>
+    <tbody>
+      <tr class="seccion"><td colspan="${cols}">Ingresos</td></tr>
+      ${b.ingresos.map(fila).join('')}
+      ${filaTotal('Total ingresos', b.totalIngresos, 'total')}
+      <tr class="seccion"><td colspan="${cols}">Gastos</td></tr>
+      ${b.gastos.map(fila).join('')}
+      ${filaTotal('Total gastos', b.totalGastos, 'total')}
+      ${filaTotal('Resultado del mes (ganancia o pérdida)', b.saldoMensual, 'resultado')}
+      ${filaTotal('Resultado acumulado', b.acumulado, '')}
+    </tbody>`;
+  renderSaldos();
+  renderPatrimonio();
+  const cerrado = mesCerrado(app.mes);
+  $('#btn-cerrar-mes').textContent = cerrado ? 'Reabrir mes' : 'Cerrar mes';
+}
+
+function renderSaldos() {
+  const r = app.estado.resumen;
+  const grupo = (titulo, lista, signo = 1) => {
+    if (!lista.length) return '';
+    const total = C.pesos(lista.reduce((s, c) => s + C.centavos(C.saldoHasta(r, c.codigo, app.mes)), 0));
+    return `<div class="grupo-saldos">${titulo}</div>` + lista.map((c) => `<div class="fila-saldo sub"><span>${esc(c.nombre)}</span><span class="num">${plata(signo * C.saldoHasta(r, c.codigo, app.mes))}</span></div>`).join('')
+      + `<div class="fila-saldo fuerte"><span>Total</span><span class="num">${plata(signo * total)}</span></div>`;
+  };
+  $('#saldos-cuentas').innerHTML = (grupo('Disponible', medios()) + grupo('Deuda de tarjetas', tarjetas())
+    + grupo('Préstamos', prestamos())) || '<p class="nota">Todavía no hay medios de pago. Agregalos en Ajustes › Plan de cuentas.</p>';
+}
+
+function renderPatrimonio() {
+  const p = C.patrimonio(app.estado.resumen, app.mes);
+  $('#patrimonio-fecha').textContent = 'al ' + fechaLarga(ultimoDia(app.mes));
+  const res = p.resultadoMes;
+  $('#patrimonio').innerHTML = `
+    <div class="fila-saldo"><span>Activo (lo que tienen)</span><span class="num">${plata(p.activo)}</span></div>
+    <div class="fila-saldo"><span>Pasivo (lo que deben)</span><span class="num">${plata(p.pasivo)}</span></div>
+    <div class="fila-saldo fuerte"><span>Patrimonio neto</span><span class="num">${plata(p.neto)}</span></div>
+    <div class="fila-saldo sub"><span>Saldos iniciales</span><span class="num">${plata(p.inicial)}</span></div>
+    <div class="fila-saldo sub"><span>Resultados de meses anteriores</span><span class="num">${plata(p.anteriores)}</span></div>
+    <div class="fila-saldo sub"><span>${res >= 0 ? 'Ganancia' : 'Pérdida'} del mes</span><span class="num ${res < 0 ? 'negativo' : ''}">${plata(res)}</span></div>
+    <p class="nota">${p.cuadra ? '✓ Cuadra: activo − pasivo = saldos iniciales + resultados.' : '⚠ No cuadra: revisá el asiento de apertura.'}</p>`;
+}
+
+function irAMovimientosFiltrados(rubro, mes) {
+  app.desdeBalance = { mes: app.mes };
+  app.filtros = { buscar: '', tipo: '', rubro, categoria: '', medio: '', quien: '' };
+  app.sub = 'planilla';
+  if (mes && mes !== app.mes) { app.mes = mes; desdeCache(mes); cargar(); }
+  irA('movimientos');
+}
+
+function volverAlBalance() {
+  const d = app.desdeBalance;
+  app.desdeBalance = null;
+  app.filtros = { buscar: '', tipo: '', rubro: '', categoria: '', medio: '', quien: '' };
+  if (d && d.mes !== app.mes) { app.mes = d.mes; desdeCache(d.mes); cargar(); }
+  irA('balance');
+}
+
+async function cerrarOReabrirMes(mes = app.mes) {
+  const cerrado = mesCerrado(mes);
+  const pin = await pedirPin(cerrado ? `Reabrir ${nombreMes(mes)}` : `Cerrar ${nombreMes(mes)}`,
+    cerrado ? 'Al reabrirlo se puede volver a editar. Queda registrado quién lo reabrió.'
+      : 'Un mes cerrado no se puede editar ni borrar. Conviene cerrarlo cuando esté completo y conciliado.');
+  if (!pin) return;
+  try {
+    await api(cerrado ? 'mesReabrir' : 'mesCerrar', { mes, pin });
+    toast(cerrado ? 'Mes reabierto' : 'Mes cerrado 🔒');
+    await cargar();
+  } catch (e) { toast(e.message, true); }
+}
+
+// ───────────────────────── Arqueo ─────────────────────────
+
+function abrirArqueo() {
+  const r = app.estado.resumen;
+  const lista = medios().concat(tarjetas());
+  if (!lista.length) { toast('Todavía no hay medios de pago', true); return; }
+  $('#lista-arqueo').innerHTML = lista.map((c) => {
+    const calc = C.saldoHasta(r, c.codigo, '9999-12');
+    return `<tr data-cuenta="${c.codigo}" data-calc="${calc}"><td>${esc(c.nombre)}${c.uso === 'tarjeta' ? ' <span class="etiqueta">deuda</span>' : ''}</td>
+      <td class="num">${plata(calc)}</td><td><input inputmode="decimal" class="arq-real" placeholder="$ 0,00" aria-label="Saldo real de ${esc(c.nombre)}"></td>
+      <td class="num arq-dif"></td><td><button type="button" class="secundario arq-ajustar" hidden>Ajustar</button></td></tr>`;
+  }).join('');
+  $('#dlg-arqueo').showModal();
+}
+
+function actualizarArqueo(tr) {
+  const v = tr.querySelector('.arq-real').value.trim();
+  const dif = v ? C.pesos(C.centavos(leerMonto(v)) - C.centavos(Number(tr.dataset.calc))) : 0;
+  tr.querySelector('.arq-dif').innerHTML = v ? (dif ? `<span class="${dif < 0 ? 'negativo' : 'm-ingreso'}">${plata(dif)}</span>` : '✓ coincide') : '';
+  tr.querySelector('.arq-ajustar').hidden = !dif;
+}
+
+async function ajustarArqueo(tr) {
+  const cod = tr.dataset.cuenta;
+  const calc = Number(tr.dataset.calc);
+  const real = leerMonto(tr.querySelector('.arq-real').value);
+  const pasivo = C.tipoDe(cod) === 'pasivo';
+  // En un pasivo (tarjeta) más deuda es faltante: se invierte el sentido.
+  const lineas = pasivo ? C.lineasArqueo(cod, -calc, -real) : C.lineasArqueo(cod, calc, real);
+  if (!lineas.length) return;
+  const fecha = hoyIso();
+  if (mesCerrado(fecha.slice(0, 7))) { toast('El mes actual está cerrado: reabrilo para ajustar', true); return; }
+  const dif = C.pesos(C.centavos(real) - C.centavos(calc));
+  const ok = await pedir({ titulo: 'Ajustar por arqueo', texto: `Se carga hoy un ajuste de ${plata(dif)} en ${nombreCuenta(cod)} contra Diferencias de arqueo. ¿Seguro que ya revisaste el mayor?`, boton: 'Ajustar' });
+  if (!ok) return;
+  try {
+    await api('asientoGuardar', { id: nuevoId(), fecha, concepto: 'Ajuste por arqueo · ' + nombreCuenta(cod), tipo: 'arqueo', lineas, origen: 'manual' });
+    tr.dataset.calc = String(real);
+    tr.children[1].textContent = plata(real);
+    actualizarArqueo(tr);
+    toast('Ajuste cargado ✓');
+    render();
+    refrescarPronto();
+  } catch (e) { toast(e.message, true); }
+}
+
+// ───────────────────────── Indicadores ─────────────────────────
+
+function renderIndicadores() {
+  const r = app.estado.resumen;
+  const mes = app.mes;
+  const ing = C.saldoDelMes(r, '4', mes);
+  const gas = C.saldoDelMes(r, '5', mes);
+  const res = C.resultado(r, mes);
+  const ahorro = ing ? Math.round((res / ing) * 100) : 0;
+  const hero = $('#ind-hero');
+  hero.classList.toggle('perdida', res < 0);
+  hero.innerHTML = `<span class="etiqueta-hero">${res >= 0 ? 'Ganancia' : 'Pérdida'} de ${nombreMes(mes)}</span>
+    <span class="valor-hero">${plata(res, true)}</span>
+    <span class="detalle-hero">${ing ? `Ahorraron el ${ahorro}% de los ingresos` : 'Todavía no hay ingresos cargados este mes'}</span>`;
+  const anteriores = C.mesesHasta(C.mesAnterior(mes), 6);
+  // Promedio solo de los meses que tienen gastos cargados.
+  const conGasto = anteriores.map((m) => C.saldoDelMes(r, '5', m)).filter((v) => v > 0);
+  const promGasto = conGasto.length ? C.pesos(conGasto.reduce((s, v) => s + C.centavos(v), 0) / conGasto.length) : 0;
+  const gasAnt = C.saldoDelMes(r, '5', C.mesAnterior(mes));
+  const varGasto = gasAnt ? Math.round(((gas - gasAnt) / gasAnt) * 100) : null;
+  const disponible = C.pesos(medios().reduce((s, c) => s + C.centavos(C.saldoHasta(r, c.codigo, mes)), 0));
+  const deuda = C.pesos(tarjetas().reduce((s, c) => s + C.centavos(C.saldoHasta(r, c.codigo, mes)), 0));
+  const tile = (etq, val, det) => `<div class="tile"><div class="t-etq">${etq}</div><div class="t-val">${val}</div><div class="t-det">${det || ''}</div></div>`;
+  $('#ind-tiles').innerHTML = tile('Ingresos del mes', plata(ing, true))
+    + tile('Gastos del mes', plata(gas, true), varGasto === null ? '' : `${varGasto > 0 ? '▲' : '▼'} ${Math.abs(varGasto)}% vs. mes anterior`)
+    + tile('Disponible', plata(disponible, true), 'efectivo, bancos y billeteras')
+    + tile('Deuda en tarjetas', plata(deuda, true), 'a pagar en los próximos resúmenes')
+    + tile('Gasto promedio', conGasto.length ? plata(promGasto, true) : '—', conGasto.length ? `meses anteriores (${conGasto.length} con datos)` : 'todavía no hay meses anteriores');
+  renderGrafico();
+  // Gastos por rubro del mes.
+  const porRubro = rubros('5').map((c) => ({ c, v: C.saldoDelMes(r, c.codigo, mes) })).filter((x) => x.v > 0).sort((a, b) => b.v - a.v);
+  const max = porRubro.length ? porRubro[0].v : 1;
+  $('#ind-cat-titulo').textContent = 'Gastos por rubro · ' + nombreMes(mes);
+  $('#ind-categorias').innerHTML = porRubro.map((x) => `<div class="barra-cat" title="${esc(x.c.nombre)}: ${plata(x.v)} (${gas ? Math.round(x.v / gas * 100) : 0}%)"><span>${esc(x.c.nombre)}</span><span class="num">${plata(x.v, true)}</span>
+    <div class="riel"><i style="width:${Math.max(2, (x.v / max) * 100)}%"></i></div></div>`).join('') || '<p class="nota">Sin gastos este mes.</p>';
+  // Categorías con más gasto.
+  const top = categoriasGasto().map((c) => ({ c, v: C.saldoDelMes(r, c.codigo, mes) })).filter((x) => x.v > 0).sort((a, b) => b.v - a.v).slice(0, 6);
+  $('#ind-top').innerHTML = top.length ? '<ol class="lista-simple">' + top.map((x) => `<li><span>${esc(x.c.nombre)} <span class="nota">${esc(nombreCuenta(x.c.padre))}</span></span><span class="num">${plata(x.v, true)}</span></li>`).join('') + '</ol>'
+    : '<p class="nota">Sin gastos este mes.</p>';
+  renderAvisos();
+}
+
+function renderGrafico() {
+  const r = app.estado.resumen;
+  const meses = C.mesesHasta(app.mes, 12);
+  const datos = meses.map((m) => ({ m, ing: C.saldoDelMes(r, '4', m), gas: C.saldoDelMes(r, '5', m) }));
+  const max = Math.max(1, ...datos.map((d) => Math.max(d.ing, d.gas)));
+  const W = 720;
+  const H = 240;
+  const izq = 56;
+  const abajo = 24;
+  const alto = H - abajo - 10;
+  const paso = (W - izq) / meses.length;
+  const ancho = Math.min(14, paso / 3);
+  const y = (v) => 10 + alto - (v / max) * alto;
+  const marcas = [0, 0.5, 1].map((f) => max * f);
+  const barra = (x, v, color) => {
+    const h = Math.max(0, (v / max) * alto);
+    if (!h) return '';
+    const r4 = Math.min(4, h);
+    const yy = 10 + alto - h;
+    return `<path d="M${x},${10 + alto} V${yy + r4} Q${x},${yy} ${x + r4},${yy} H${x + ancho - r4} Q${x + ancho},${yy} ${x + ancho},${yy + r4} V${10 + alto} Z" fill="${color}"/>`;
+  };
+  $('#ind-grafico').innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Ingresos y gastos de los últimos 12 meses">
+    ${marcas.map((v) => `<line class="grilla" x1="${izq}" x2="${W}" y1="${y(v)}" y2="${y(v)}"/><text class="eje" x="${izq - 6}" y="${y(v) + 4}" text-anchor="end">${plata(v, true).replace('$ ', '')}</text>`).join('')}
+    ${datos.map((d, i) => {
+      const x0 = izq + i * paso + paso / 2 - ancho - 1;
+      return `<g data-i="${i}">${barra(x0, d.ing, '#257DE0')}${barra(x0 + ancho + 2, d.gas, '#F47230')}
+        <rect x="${izq + i * paso}" y="0" width="${paso}" height="${H}" fill="transparent"/>
+        <text class="eje" x="${izq + i * paso + paso / 2}" y="${H - 6}" text-anchor="middle">${nombreMes(d.m, true)}</text></g>`;
+    }).join('')}
+  </svg><div class="globo" hidden></div>`;
+  const svg = $('#ind-grafico svg');
+  const globo = $('#ind-grafico .globo');
+  svg.addEventListener('pointermove', (ev) => {
+    const g = ev.target.closest('g[data-i]');
+    if (!g) { globo.hidden = true; return; }
+    const d = datos[Number(g.dataset.i)];
+    globo.innerHTML = `<b>${nombreMes(d.m)}</b><br>Ingresos ${plata(d.ing, true)}<br>Gastos ${plata(d.gas, true)}<br>Resultado ${plata(C.pesos(C.centavos(d.ing) - C.centavos(d.gas)), true)}`;
+    const caja = $('#ind-grafico').getBoundingClientRect();
+    globo.style.left = (ev.clientX - caja.left) + 'px';
+    globo.style.top = (ev.clientY - caja.top) + 'px';
+    globo.hidden = false;
+  });
+  svg.addEventListener('pointerleave', () => { globo.hidden = true; });
+}
+
+function renderAvisos() {
+  const r = app.estado.resumen;
+  const mes = app.mes;
+  const avisos = [];
+  // Rubros que crecieron mucho contra el promedio de los 3 meses anteriores.
+  const prev = C.mesesHasta(C.mesAnterior(mes), 3);
+  rubros('5').forEach((c) => {
+    const v = C.saldoDelMes(r, c.codigo, mes);
+    const prom = prev.reduce((s, m) => s + C.saldoDelMes(r, c.codigo, m), 0) / 3;
+    if (prom > 0 && v > prom * 1.3 && v - prom > 1000) avisos.push(['📈', `${c.nombre} subió ${Math.round((v / prom - 1) * 100)}% contra el promedio de los últimos 3 meses.`]);
+  });
+  // Vencimientos de tarjetas en los próximos 7 días.
+  const hoy = new Date();
+  tarjetas().forEach((c) => {
+    const d = Number(c.vencimiento);
+    if (!d) return;
+    let falta = d - hoy.getDate();
+    if (falta < 0) falta += new Date(hoy.getFullYear(), hoy.getMonth() + 1, 0).getDate();
+    if (falta <= 7) avisos.push(['💳', `${c.nombre} vence ${falta === 0 ? 'hoy' : `en ${falta} ${falta === 1 ? 'día' : 'días'}`} (día ${d}). Deuda: ${plata(C.saldoHasta(r, c.codigo, '9999-12'), true)}.`]);
+  });
+  const sinConc = (app.estado.asientos || []).filter((l) => l.conciliado !== 'si' && (cuenta(l.cuenta) || {}).uso && ['medio', 'tarjeta'].includes(cuenta(l.cuenta).uso)).length;
+  if (sinConc) avisos.push(['☑', `${sinConc} movimientos de bancos y tarjetas sin conciliar en ${nombreMes(mes)}. Revisalos en Movimientos › Mayor.`]);
+  const ant = C.mesAnterior(hoyIso().slice(0, 7));
+  if (!mesCerrado(ant) && Object.keys(r).some((c) => r[c][ant])) avisos.push(['🔓', `${nombreMes(ant)} todavía no está cerrado.`]);
+  if (cola.length) avisos.push(['📶', `${cola.length} movimientos cargados sin conexión esperan para enviarse.`]);
+  $('#ind-avisos').innerHTML = avisos.map(([i, t]) => `<div class="aviso-item"><span>${i}</span><span>${esc(t)}</span></div>`).join('')
+    || '<p class="nota">Todo en orden. 👌</p>';
+}
+
+// ───────────────────────── Ajustes ─────────────────────────
+
+function renderAjustes() {
+  $('#cfg-nombre').value = config.nombre || '';
+  $('#cfg-url').value = config.url || '';
+  $('#cfg-clave').value = config.clave || '';
+  $('#btn-invitar').hidden = !app.pin || !config.url;
+  const e = app.estado;
+  $('#pin-estado').textContent = !e ? '' : !e.hayPin ? 'Todavía no hay PIN: el primero que pongas queda como PIN de administración.'
+    : app.pin ? 'Estás como administración en este dispositivo (hasta cerrar la app).' : '';
+  $('#btn-salir-admin').hidden = !app.pin;
+  avisarVersionScript();
+  if (!e) {
+    $('#plan-cuentas').innerHTML = '';
+    $('#clasificadores').innerHTML = '<p class="nota">Completá la conexión (más abajo) para ver y cargar rubros, categorías, medios de pago y tarjetas.</p>';
+    return;
+  }
+  renderPlan();
+  renderClasificadores();
+  $('#lista-atajos').innerHTML = (e.atajos || []).map((a) => `<div class="fila-lista"><span>${esc(a.nombre)} <span class="nota">${esc(TIPOS_MOV[a.tipo] || '')} · ${esc(nombreCuenta(a.categoria))}</span></span>
+    <button class="icono" data-borrar-atajo="${esc(a.id)}" aria-label="Borrar atajo">🗑</button></div>`).join('') || '<p class="nota">No hay atajos.</p>';
+  const meses = C.mesesHasta(hoyIso().slice(0, 7), 12).reverse();
+  $('#lista-cierres').innerHTML = meses.map((m) => `<div class="fila-lista"><span>${nombreMes(m)} ${mesCerrado(m) ? '🔒 cerrado' : '<span class="nota">abierto</span>'}</span>
+    <button class="secundario" data-cierre="${m}">${mesCerrado(m) ? 'Reabrir' : 'Cerrar'}</button></div>`).join('');
+}
+
+function renderPlan() {
+  const filas = [];
+  const recorrer = (cod) => {
+    hijos(cod).forEach((c) => {
+      const n = nivel(c.codigo);
+      const uso = { medio: 'medio de pago', tarjeta: 'tarjeta', prestamo: 'préstamo' }[c.uso] || '';
+      const base = ['3.1', '4.9', '5.9'].includes(c.codigo);
+      const extra = c.uso === 'tarjeta' && (c.cierre || c.vencimiento) ? ` · cierra ${c.cierre || '?'} · vence ${c.vencimiento || '?'}` : '';
+      filas.push(`<div class="cta n${Math.min(n, 4)}${activa(c) ? '' : ' inactiva'}"><span class="cod">${c.codigo}</span><span class="nom">${esc(c.nombre)}${uso ? ` <span class="etiqueta">${uso}</span>` : ''}<span class="nota">${extra}</span></span>
+        ${n < 4 && !base ? `<button class="icono" data-sub-cuenta="${c.codigo}" aria-label="Agregar dentro de ${esc(c.nombre)}" title="Agregar subcuenta">＋</button>` : ''}
+        ${!base ? `<button class="icono" data-editar-cuenta="${c.codigo}" aria-label="Editar ${esc(c.nombre)}" title="Editar">✎</button>` : ''}</div>`);
+      recorrer(c.codigo);
+    });
+  };
+  ['1', '2', '3', '4', '5'].forEach((r) => {
+    filas.push(`<div class="cta n1"><span class="cod">${r}</span><span class="nom">${esc(nombreCuenta(r))}</span></div>`);
+    recorrer(r);
+  });
+  $('#plan-cuentas').innerHTML = `<div class="plan">${filas.join('')}</div>`;
+}
+
+const BASE = ['1', '2', '3', '4', '5', '3.1', '4.9', '5.9'];
+
+function filaClas(c, clase, extra = '') {
+  const on = activaSola(c);
+  return `<div class="clas-fila ${clase}${on ? '' : ' inactiva'}"><span class="nom">${esc(c.nombre)}${extra}</span>
+    ${clase === 'rubro' && on ? `<button class="icono" data-sub-cuenta="${c.codigo}" title="Agregar categoría" aria-label="Agregar categoría en ${esc(c.nombre)}">＋</button>` : ''}
+    ${modoOrden() === 'manual' ? `<button class="icono" data-mover="${c.codigo}" data-dir="-1" title="Subir" aria-label="Subir ${esc(c.nombre)}">↑</button><button class="icono" data-mover="${c.codigo}" data-dir="1" title="Bajar" aria-label="Bajar ${esc(c.nombre)}">↓</button>` : ''}
+    <button class="icono" data-editar-cuenta="${c.codigo}" title="Modificar" aria-label="Modificar ${esc(c.nombre)}">✎</button>
+    <button class="icono" data-baja="${c.codigo}" title="${on ? 'Dar de baja' : 'Volver a activar'}" aria-label="${on ? 'Dar de baja' : 'Activar'} ${esc(c.nombre)}">${on ? '⊘' : '↺'}</button></div>`;
+}
+
+/** Alta, modificación y baja de rubros, categorías, medios de pago, tarjetas y préstamos. */
+function renderClasificadores() {
+  $$('#orden-cuentas button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.orden === modoOrden())));
+  const rubrosDe = (raiz) => hijos(raiz).filter((c) => !BASE.includes(c.codigo))
+    .map((r) => filaClas(r, 'rubro') + hijos(r.codigo).map((c) => filaClas(c, 'cat')).join('')).join('')
+    || '<p class="nota">Todavía no hay rubros.</p>';
+  const porUso = (uso) => ordenar(cuentas().filter((c) => c.uso === uso && esHoja(c.codigo)));
+  const lista = (cs, extra) => cs.map((c) => filaClas(c, 'hoja', extra ? extra(c) : '')).join('') || '<p class="nota">No hay ninguno.</p>';
+  const caja = (titulo, cuerpo, tipo, boton) => `<div class="clas"><h3>${titulo}</h3>${cuerpo}<button class="secundario agregar" data-nueva="${tipo}">${boton}</button></div>`;
+  $('#clasificadores').innerHTML =
+    caja('Rubros y categorías de gasto', rubrosDe('5'), 'rubro-gasto', '+ Rubro de gasto')
+    + caja('Rubros y categorías de ingreso', rubrosDe('4'), 'rubro-ingreso', '+ Rubro de ingreso')
+    + caja('Medios de pago', lista(porUso('medio')), 'medio', '+ Medio de pago')
+    + caja('Tarjetas de crédito', lista(porUso('tarjeta'), (c) => (c.cierre || c.vencimiento ? ` <span class="nota">cierra ${c.cierre || '?'} · vence ${c.vencimiento || '?'}</span>` : '')), 'tarjeta', '+ Tarjeta')
+    + caja('Préstamos', lista(porUso('prestamo'), (c) => ` <span class="nota">${C.tipoDe(c.codigo) === 'activo' ? 'nos deben' : 'debemos'}</span>`), 'prestamo', '+ Préstamo');
+}
+
+/** Sube o baja una cuenta entre sus hermanas y guarda el orden nuevo de las que cambiaron. */
+async function moverCuenta(codigo, dir) {
+  const c = cuenta(codigo);
+  if (!c) return;
+  const hermanas = ordenManual(cuentas().filter((x) => x.padre === c.padre && !BASE.includes(x.codigo)
+    && (!c.uso || x.uso === c.uso)));
+  const i = hermanas.findIndex((x) => x.codigo === codigo);
+  const j = i + dir;
+  if (i < 0 || j < 0 || j >= hermanas.length) return;
+  [hermanas[i], hermanas[j]] = [hermanas[j], hermanas[i]];
+  const cambios = hermanas.map((x, k) => ({ x, k })).filter(({ x, k }) => Number(x.orden) !== k);
+  cambios.forEach(({ x, k }) => { x.orden = k; });
+  renderClasificadores();
+  try {
+    for (const { x, k } of cambios) await api('cuentaGuardar', { codigo: x.codigo, nombre: x.nombre, orden: k });
+  } catch (e) { toast(e.message, true); }
+  refrescarPronto();
+}
+
+/** Baja = desactivar: la cuenta no se borra (puede tener movimientos), deja de aparecer al cargar. */
+async function bajaCuenta(codigo) {
+  const c = cuenta(codigo);
+  if (!c) return;
+  const on = activaSola(c);
+  if (on) {
+    const saldo = C.saldoHasta(app.estado.resumen, codigo, '9999-12');
+    const conSaldo = saldo && ['activo', 'pasivo'].includes(C.tipoDe(codigo));
+    const texto = `"${c.nombre}" deja de aparecer al cargar${esHoja(codigo) ? '' : ', junto con sus categorías'}. Lo ya cargado se conserva y sigue en el balance. Se puede volver a activar cuando quieras.`
+      + (conSaldo ? ` Ojo: todavía tiene saldo (${plata(saldo)}); conviene pasarlo a otra cuenta con una transferencia.` : '');
+    if (!(await pedir({ titulo: 'Dar de baja', texto, boton: 'Dar de baja' }))) return;
+  }
+  try {
+    await api('cuentaGuardar', { codigo, nombre: c.nombre, activa: on ? 'no' : 'si' });
+    toast(on ? 'Dada de baja' : 'Activa otra vez ✓');
+    await cargar();
+  } catch (e) { toast(e.message, true); }
+}
+
+/** Diálogo de alta o edición de cuenta. tipo: rubro-gasto, rubro-ingreso, medio, tarjeta, prestamo, sub o editar. */
+async function dialogoCuenta(tipo, codigo) {
+  const editando = tipo === 'editar' ? cuenta(codigo) : null;
+  const uso = editando ? editando.uso : { medio: 'medio', tarjeta: 'tarjeta', prestamo: 'prestamo' }[tipo] || '';
+  const titulos = { 'rubro-gasto': 'Nuevo rubro de gasto', 'rubro-ingreso': 'Nuevo rubro de ingreso', medio: 'Nuevo medio de pago', tarjeta: 'Nueva tarjeta', prestamo: 'Nuevo préstamo', sub: 'Nueva categoría', editar: 'Modificar' };
+  $('#cuenta-titulo').textContent = titulos[tipo];
+  $('#cuenta-nombre').value = editando ? editando.nombre : '';
+  $('#cuenta-cierre').value = editando ? editando.cierre || '' : '';
+  $('#cuenta-venc').value = editando ? editando.vencimiento || '' : '';
+  $('#cuenta-activa').checked = editando ? activa(editando) : true;
+  $('#cuenta-campos-tarjeta').hidden = uso !== 'tarjeta';
+  $('#cuenta-activa').parentElement.hidden = true;
+  let padres = [];
+  if (tipo === 'medio') padres = ['1'].concat(hijos('1').filter((c) => !c.uso).map((c) => c.codigo));
+  if (tipo === 'tarjeta') padres = ['2'].concat(hijos('2').filter((c) => !c.uso).map((c) => c.codigo));
+  if (tipo === 'prestamo') padres = ['1', '2'].concat(hijos('1').concat(hijos('2')).filter((c) => !c.uso).map((c) => c.codigo));
+  const sugerido = tipo === 'medio' ? (hijos('1').find((c) => /dispon/i.test(c.nombre)) || {}).codigo
+    : tipo === 'tarjeta' ? (hijos('2').find((c) => /tarjeta/i.test(c.nombre)) || {}).codigo : '';
+  const etiquetaPadre = (p) => p === '1' ? 'Activo (nos deben / tenemos)' : p === '2' ? 'Pasivo (debemos)' : nombreCuenta(p);
+  $('#cuenta-campo-padre').hidden = !padres.length;
+  $('#cuenta-padre').innerHTML = padres.map((p) => `<option value="${p}"${p === sugerido ? ' selected' : ''}>${esc(etiquetaPadre(p))}</option>`).join('');
+  const dlg = $('#dlg-cuenta');
+  dlg.returnValue = '';
+  dlg.showModal();
+  setTimeout(() => $('#cuenta-nombre').focus(), 50);
+  const ok = await new Promise((res) => dlg.addEventListener('close', () => res(dlg.returnValue === 'ok'), { once: true }));
+  if (!ok) return;
+  const nombre = $('#cuenta-nombre').value.trim();
+  if (!nombre) return;
+  const datos = { nombre, cierre: $('#cuenta-cierre').value, vencimiento: $('#cuenta-venc').value };
+  if (editando) datos.codigo = editando.codigo;
+  else {
+    datos.padre = tipo === 'rubro-gasto' ? '5' : tipo === 'rubro-ingreso' ? '4' : tipo === 'sub' ? codigo : $('#cuenta-padre').value;
+    const madre = cuenta(datos.padre);
+    datos.uso = uso || (madre && madre.uso) || '';
+  }
+  try {
+    await api('cuentaGuardar', datos);
+    toast('Cuenta guardada ✓');
+    await cargar();
+  } catch (e) { toast(e.message, true); }
+}
+
+async function guardarConexion(e) {
+  e.preventDefault();
+  const url = $('#cfg-url').value.trim();
+  const clave = $('#cfg-clave').value.trim();
+  const nombre = $('#cfg-nombre').value.trim();
+  if (!nombre) { toast('Poné tu nombre: queda guardado en cada movimiento que cargues', true); $('#cfg-nombre').focus(); return; }
+  if (url && !/^https?:\/\//.test(url)) { toast('La dirección tiene que empezar con https://', true); return; }
+  config = Object.assign({}, config, { url, clave, nombre });
+  guardarLS(LS_CONFIG, config);
+  toast('Guardado. Conectando…');
+  await cargar();
+  if (app.estado) { toast('Conectado ✓'); irA('movimientos'); }
+}
+
+async function entrarAdmin(e) {
+  e.preventDefault();
+  const pin = $('#pin').value.trim();
+  const nuevo = $('#pin-nuevo').value.trim();
+  try {
+    const j = await api('adminEntrar', { pin, nuevo });
+    app.pin = nuevo || pin;
+    sessionStorage.setItem(SS_PIN, app.pin);
+    $('#pin').value = '';
+    $('#pin-nuevo').value = '';
+    if (j.clave && !config.clave) { config.clave = j.clave; guardarLS(LS_CONFIG, config); }
+    toast(j.primeraVez ? 'PIN definido ✓ Guardalo bien.' : j.cambiado ? 'PIN cambiado ✓' : 'Entraste como administración ✓');
+    if (app.estado) app.estado.hayPin = true;
+    renderAjustes();
+  } catch (err) { toast(err.message, true); }
+}
+
+function linkInvitacion() {
+  const datos = btoa(JSON.stringify({ u: config.url, c: config.clave }));
+  return location.origin + location.pathname + '#conexion=' + encodeURIComponent(datos);
+}
+
+function leerInvitacion() {
+  const m = location.hash.match(/conexion=([^&]+)/);
+  if (!m) return false;
+  history.replaceState(null, '', location.pathname);
+  try {
+    const d = JSON.parse(atob(decodeURIComponent(m[1])));
+    config = Object.assign({}, config, { url: d.u, clave: d.c });
+    guardarLS(LS_CONFIG, config);
+    return true;
+  } catch (e) {
+    toast('El link de invitación no es válido', true);
+    return false;
+  }
+}
+
+async function copiarInvitacion() {
+  const link = linkInvitacion();
+  const texto = 'Abrí este link para usar Hogareña con nuestra planilla:';
+  if (navigator.share) {
+    try { await navigator.share({ title: 'Hogareña', text: texto, url: link }); return; } catch (e) { if (e.name === 'AbortError') return; }
+  }
+  try { await navigator.clipboard.writeText(link); toast('Link copiado ✓'); } catch (e) { toast('No se pudo copiar el link', true); }
+}
+
+// ───────────────────────── Instructivo ─────────────────────────
+
+function renderAyuda() {
+  const temas = $$('#ayuda-contenido details');
+  if (!$('#ayuda-indice').children.length) {
+    $('#ayuda-indice').innerHTML = temas.map((d, i) => `<button type="button" data-tema="${i}">${esc(d.querySelector('summary').textContent)}</button>`).join('');
+  }
+}
+
+function buscarAyuda() {
+  const t = sinAcentos($('#ayuda-buscar').value.trim());
+  $$('#ayuda-contenido details').forEach((d) => {
+    d.querySelectorAll('mark').forEach((m) => m.replaceWith(m.textContent));
+    d.normalize();
+    const hay = !t || sinAcentos(d.textContent).includes(t);
+    d.hidden = !hay;
+    if (t && hay) d.open = true;
+  });
+}
+
+// ───────────────────────── Bienvenida ─────────────────────────
+
+const IMP_SERV = ['Electricidad', 'Gas', 'Agua', 'Internet y TV', 'Inmobiliario provincial', 'Inmobiliario municipal', 'Seguro del hogar', 'Streaming'];
+
+function rubrosSugeridos(p1, p2) {
+  return {
+    gasto: [
+      ['Gtos Hogar', ['Supermercado', 'Verdulería', 'Carnicería', 'Panadería', 'Limpieza', 'Mantenimiento']],
+      ['Imp-Serv', IMP_SERV],
+      ['Transporte', ['Combustible', 'Peajes y estacionamiento', 'Transporte público', 'Mantenimiento auto']],
+      ['Salud', ['Prepaga', 'Farmacia', 'Médicos']],
+      ['Educación', ['Cuotas', 'Útiles', 'Cursos']],
+      ['Varios', ['Ropa', 'Regalos', 'Salidas', 'Otros']],
+      ['Intereses y comisiones', ['Intereses tarjeta', 'Impuestos y sellos', 'Comisiones bancarias']],
+    ],
+    ingreso: [
+      ['Ingresos ' + p1, ['Sueldo', 'Aguinaldo', 'Otros']],
+      ['Ingresos ' + p2, ['Sueldo', 'Aguinaldo', 'Otros']],
+      ['Otros ingresos', ['Intereses', 'Reintegros', 'Varios']],
+    ],
+  };
+}
+
+const bien = { paso: 0, p1: '', p2: '', yo: '', rubros: null, medios: '', tarjetas: '', fecha: '', saldos: {} };
+const PASOS = ['Ustedes', 'Rubros', 'Medios de pago', 'Saldos iniciales'];
+
+/** La bienvenida se abre sola si el plan de cuentas solo tiene las cuentas base. */
+function revisarBienvenida() {
+  if (!app.estado || $('#dlg-bienvenida').open) return;
+  const propias = cuentas().filter((c) => nivel(c.codigo) >= 2 && !['3.1', '4.9', '5.9'].includes(c.codigo));
+  if (!propias.length) abrirBienvenida();
+}
+
+function abrirBienvenida() {
+  bien.paso = 0;
+  bien.p1 = bien.p1 || config.nombre || 'Persona 1';
+  bien.p2 = bien.p2 || 'Persona 2';
+  bien.yo = config.nombre || bien.p1;
+  bien.fecha = bien.fecha || hoyIso().slice(0, 7) + '-01';
+  renderBienvenida();
+  $('#dlg-bienvenida').showModal();
+}
+
+function leerPasoBienvenida() {
+  const v = (id) => { const el = $(id); return el ? el.value.trim() : ''; };
+  if (bien.paso === 0) {
+    bien.p1 = v('#b-p1') || 'Persona 1';
+    bien.p2 = v('#b-p2') || 'Persona 2';
+    bien.yo = v('#b-yo') || bien.p1;
+  }
+  if (bien.paso === 1) {
+    bien.rubros.forEach((r, i) => {
+      r.usar = $(`#b-r${i}`).checked;
+      r.cats = $(`#b-c${i}`).value.split(/\n|,/).map((s) => s.trim()).filter(Boolean);
+    });
+  }
+  if (bien.paso === 2) {
+    bien.medios = $('#b-medios').value;
+    bien.tarjetas = $('#b-tarjetas').value;
+  }
+  if (bien.paso === 3) {
+    bien.fecha = v('#b-fecha') || bien.fecha;
+    $$('#paso-cuerpo [data-saldo]').forEach((inp) => { bien.saldos[inp.dataset.saldo] = inp.value; });
+  }
+}
+
+const lineasTexto = (t) => String(t || '').split(/\n|,/).map((s) => s.trim()).filter(Boolean);
+
+function renderBienvenida() {
+  $('#pasos').innerHTML = PASOS.map((p, i) => `<li class="${i === bien.paso ? 'actual' : i < bien.paso ? 'hecho' : ''}">${p}</li>`).join('');
+  const cuerpo = $('#paso-cuerpo');
+  if (bien.paso === 0) {
+    cuerpo.innerHTML = `<p>Hogareña es para las dos personas de la casa. Los nombres se usan para los rubros de ingresos y las cuentas de cada una.</p>
+      <div class="dos"><label>Primera persona<input id="b-p1" value="${esc(bien.p1)}" maxlength="20"></label><label>Segunda persona<input id="b-p2" value="${esc(bien.p2)}" maxlength="20"></label></div>
+      <label>¿Quién usa este dispositivo?<input id="b-yo" value="${esc(bien.yo)}" maxlength="40"></label>`;
+  }
+  if (bien.paso === 1) {
+    if (!bien.rubros) {
+      const s = rubrosSugeridos(bien.p1, bien.p2);
+      bien.rubros = s.gasto.map(([n, c]) => ({ nombre: n, cats: c, raiz: '5', usar: true }))
+        .concat(s.ingreso.map(([n, c]) => ({ nombre: n, cats: c, raiz: '4', usar: true })));
+    }
+    cuerpo.innerHTML = '<p>Rubros sugeridos con sus categorías (una por renglón). Destildá los que no usen y editá las categorías a gusto.</p>'
+      + bien.rubros.map((r, i) => `${i === 0 ? '<b>Gastos</b>' : r.raiz === '4' && bien.rubros[i - 1].raiz === '5' ? '<b>Ingresos</b>' : ''}
+        <div class="rubro-sug"><label><input type="checkbox" id="b-r${i}" ${r.usar ? 'checked' : ''}> ${esc(r.nombre)}</label>
+        <textarea id="b-c${i}" aria-label="Categorías de ${esc(r.nombre)}">${esc(r.cats.join('\n'))}</textarea></div>`).join('');
+  }
+  if (bien.paso === 2) {
+    if (!bien.medios) bien.medios = ['Efectivo', 'Cta. Banco ' + bien.p1, 'Cta. Banco ' + bien.p2, 'Mercado Pago'].join('\n');
+    if (!bien.tarjetas) bien.tarjetas = ['Visa ' + bien.p1, 'Mastercard ' + bien.p2].join('\n');
+    cuerpo.innerHTML = `<p>¿Con qué pagan y dónde tienen la plata? Uno por renglón. Los días de cierre y vencimiento de las tarjetas se cargan después en Ajustes.</p>
+      <label>Medios de pago (efectivo, bancos, billeteras)<textarea id="b-medios" rows="5">${esc(bien.medios)}</textarea></label>
+      <label>Tarjetas de crédito<textarea id="b-tarjetas" rows="3">${esc(bien.tarjetas)}</textarea></label>`;
+    $$('#paso-cuerpo textarea').forEach((t) => { t.style.cssText = 'border:1px solid #C9D3DC;border-radius:8px;padding:8px;font:inherit;color:#1A1F2B'; });
+  }
+  if (bien.paso === 3) {
+    if (app.estado.apertura) {
+      cuerpo.innerHTML = '<p>Ya hay un asiento de apertura cargado. Para corregirlo, borralo desde Movimientos (con el PIN) y volvé a abrir la bienvenida.</p>';
+    } else {
+      const fila = (n, tipo) => `<div class="fila-saldo-ini"><span>${esc(n)}${tipo === 't' ? ' <span class="etiqueta">deuda</span>' : ''}</span><input inputmode="decimal" data-saldo="${tipo}:${esc(n)}" value="${esc(bien.saldos[tipo + ':' + n] || '')}" placeholder="$ 0,00"></div>`;
+      cuerpo.innerHTML = `<p>¿Cuánto hay hoy en cada cuenta y cuánto se debe de cada tarjeta? Con esto se arma el asiento de apertura. Si no saben, déjenlo en blanco y lo ajustan después con un arqueo.</p>
+        <label>Fecha de apertura<input id="b-fecha" type="date" value="${esc(bien.fecha)}"></label>
+        ${lineasTexto(bien.medios).map((n) => fila(n, 'm')).join('')}${lineasTexto(bien.tarjetas).map((n) => fila(n, 't')).join('')}`;
+    }
+  }
+  $('#paso-atras').hidden = bien.paso === 0;
+  $('#paso-sig').textContent = bien.paso === PASOS.length - 1 ? 'Terminar' : 'Siguiente';
+}
+
+async function pasoSiguiente() {
+  leerPasoBienvenida();
+  if (bien.paso < PASOS.length - 1) {
+    if (bien.paso === 0 && bien.rubros) {
+      // Si cambiaron los nombres, se actualizan los rubros de ingresos sugeridos.
+      bien.rubros.filter((r) => r.raiz === '4').forEach((r, i) => { if (i < 2) r.nombre = 'Ingresos ' + (i === 0 ? bien.p1 : bien.p2); });
+    }
+    bien.paso++;
+    renderBienvenida();
+    return;
+  }
+  await terminarBienvenida();
+}
+
+async function terminarBienvenida() {
+  const boton = $('#paso-sig');
+  boton.disabled = true;
+  boton.textContent = 'Creando cuentas…';
+  config.nombre = bien.yo;
+  guardarLS(LS_CONFIG, config);
+  const lista = [];
+  bien.rubros.filter((r) => r.usar).forEach((r, i) => {
+    const ref = 'r' + i;
+    lista.push({ ref, padre: r.raiz, nombre: r.nombre });
+    r.cats.forEach((c) => lista.push({ padre: ref, nombre: c }));
+  });
+  const medNombres = lineasTexto(bien.medios);
+  const tarNombres = lineasTexto(bien.tarjetas);
+  if (medNombres.length) {
+    lista.push({ ref: 'disp', padre: '1', nombre: 'Disponibilidades' });
+    medNombres.forEach((n, i) => lista.push({ ref: 'm:' + n, padre: 'disp', nombre: n, uso: 'medio' }));
+  }
+  if (tarNombres.length) {
+    lista.push({ ref: 'tarj', padre: '2', nombre: 'Tarjetas de crédito' });
+    tarNombres.forEach((n) => lista.push({ ref: 't:' + n, padre: 'tarj', nombre: n, uso: 'tarjeta' }));
+  }
+  try {
+    const j = await api('cuentasCrear', { cuentas: lista });
+    if (!app.estado.apertura) {
+      const saldos = Object.keys(bien.saldos).filter((k) => leerMonto(bien.saldos[k]) && j.refs[k])
+        .map((k) => ({ cuenta: j.refs[k], monto: leerMonto(bien.saldos[k]) }));
+      const lineas = C.lineasApertura(saldos);
+      if (lineas.length >= 2) {
+        boton.textContent = 'Cargando la apertura…';
+        await api('asientoGuardar', { id: nuevoId(), fecha: bien.fecha, concepto: 'Asiento de apertura', tipo: 'apertura', lineas, origen: 'sistema', pin: app.pin });
+      }
+    }
+    $('#dlg-bienvenida').close();
+    toast('¡Listo! Ya pueden cargar movimientos.');
+    await cargar();
+    irA('movimientos');
+  } catch (e) {
+    toast(e.message, true);
+  } finally {
+    boton.disabled = false;
+    renderBienvenida();
+  }
+}
+
+// ───────────────────────── Eventos ─────────────────────────
+
+function conectarEventos() {
+  $$('[data-vista]').forEach((b) => b.addEventListener('click', () => irA(b.dataset.vista)));
+  $('#mes-ant').addEventListener('click', () => cambiarMes(C.mesAnterior(app.mes)));
+  $('#mes-sig').addEventListener('click', () => cambiarMes(C.mesSiguiente(app.mes)));
+  document.addEventListener('click', (e) => {
+    const ir = e.target.closest('[data-ir]');
+    if (ir) irA(ir.dataset.ir);
+    const q = e.target.closest('[data-quitar]');
+    if (q) quitarFiltro(q.dataset.quitar);
+  });
+
+  // Movimientos
+  $$('#v-movimientos [data-sub]').forEach((b) => b.addEventListener('click', () => { app.sub = b.dataset.sub; renderMovimientos(); }));
+  $('#filtros').addEventListener('submit', aplicarFiltros);
+  $('#f-rubro').addEventListener('change', () => {
+    const r = $('#f-rubro').value;
+    const cats = r ? hojas(r, true).filter((c) => c.codigo !== r) : categoriasGasto().concat(categoriasIngreso());
+    $('#f-categoria').innerHTML = opcionesAgrupadas(cats, '', 'Todas las categorías');
+  });
+  $('#btn-volver-balance').addEventListener('click', volverAlBalance);
+  $('#btn-compensaciones').addEventListener('click', abrirCompensaciones);
+  $('#comp-descargar').addEventListener('click', descargarCompensaciones);
+  $('#btn-csv').addEventListener('click', exportarCsvFiltrado);
+  $('#atajos').addEventListener('click', (e) => { const b = e.target.closest('[data-atajo]'); if (b) usarAtajo(b.dataset.atajo); });
+
+  $$('#tipos button').forEach((b) => b.addEventListener('click', () => {
+    if (app.editando && app.editando.tipo !== b.dataset.tipo) { toast('Para cambiar el tipo, borrá el movimiento y cargalo de nuevo', true); return; }
+    app.tipo = b.dataset.tipo;
+    const ult = leerLS(LS_ULTIMOS, {})[app.tipo];
+    renderForm();
+    if (ult && ult.medio && [...$('#m-medio').options].some((o) => o.value === ult.medio) && !$('#m-medio').value) $('#m-medio').value = ult.medio;
+    actualizarPrevia();
+  }));
+  $('#form-mov').addEventListener('submit', (e) => { e.preventDefault(); guardarMovimiento(false); });
+  $('#btn-guardar-otro').addEventListener('click', () => guardarMovimiento(true));
+  $('#btn-cancelar-edicion').addEventListener('click', cancelarEdicion);
+  $('#cerrar-form').addEventListener('click', () => { if (app.editando) cancelarEdicion(); else cerrarFormCelular(); });
+  $('#btn-atajo').addEventListener('click', guardarAtajo);
+  $('#m-concepto').addEventListener('change', completarConcepto);
+  $('#m-sentido').addEventListener('change', renderForm);
+  $('#m-categoria').addEventListener('change', renderForm);
+  $('#form-mov').addEventListener('input', actualizarPrevia);
+  $('#form-mov').addEventListener('change', actualizarPrevia);
+  $('#m-monto').addEventListener('blur', () => { const v = leerMonto($('#m-monto').value); if (v) $('#m-monto').value = formato.format(v); });
+
+  $('#lista-mov').addEventListener('click', (e) => {
+    const tr = e.target.closest('tr[data-id]');
+    if (!tr) return;
+    if (e.target.closest('[data-borrar]')) return borrar(tr.dataset.id);
+    if (e.target.closest('[data-editar]') || esCelular()) return editar(tr.dataset.id);
+  });
+  $('#lista-mov').addEventListener('dblclick', (e) => { const tr = e.target.closest('tr[data-id]'); if (tr) editar(tr.dataset.id); });
+
+  $('#mayor-buscar').addEventListener('input', renderMayor);
+  $('#mayor-lista').addEventListener('click', (e) => { const b = e.target.closest('[data-mayor]'); if (b) { app.mayorCuenta = b.dataset.mayor; renderMayor(); } });
+  $('#lista-mayor').addEventListener('change', async (e) => {
+    const c = e.target.closest('[data-conciliar]');
+    if (!c) return;
+    try { await api('conciliar', { id: c.dataset.conciliar, linea: Number(c.dataset.linea), valor: c.checked }); renderMayor(); } catch (err) { toast(err.message, true); }
+  });
+
+  $('#fab-nuevo').addEventListener('click', nuevoMovimiento);
+  $('#fab-voz').addEventListener('click', abrirVoz);
+  $('#btn-dictar').addEventListener('click', abrirVoz);
+  $('#voz-mic').addEventListener('click', escuchar);
+  $('#voz-usar').addEventListener('click', usarVoz);
+  $('#dlg-voz').addEventListener('close', () => { if (escucha) escucha.parar(); });
+
+  // Balance
+  $$('#balance-rango button').forEach((b) => b.addEventListener('click', () => { app.balanceMeses = Number(b.dataset.meses); renderBalance(); }));
+  $('#tabla-balance').addEventListener('click', (e) => {
+    const td = e.target.closest('[data-rubro]');
+    if (td) irAMovimientosFiltrados(td.dataset.rubro, td.dataset.mes || app.mes);
+  });
+  $('#btn-cerrar-mes').addEventListener('click', () => cerrarOReabrirMes());
+  $('#btn-arqueo').addEventListener('click', abrirArqueo);
+  $('#lista-arqueo').addEventListener('input', (e) => { const tr = e.target.closest('tr'); if (tr) actualizarArqueo(tr); });
+  $('#lista-arqueo').addEventListener('click', (e) => { if (e.target.closest('.arq-ajustar')) ajustarArqueo(e.target.closest('tr')); });
+
+  // Ajustes
+  $('#form-conexion').addEventListener('submit', guardarConexion);
+  $('#form-pin').addEventListener('submit', entrarAdmin);
+  $('#btn-salir-admin').addEventListener('click', () => { app.pin = ''; sessionStorage.removeItem(SS_PIN); renderAjustes(); });
+  $('#btn-invitar').addEventListener('click', copiarInvitacion);
+  $('#aj-cuentas').addEventListener('click', (e) => {
+    const or = e.target.closest('[data-orden]');
+    if (or) { guardarLS(LS_ORDEN, or.dataset.orden); render(); }
+    const mv = e.target.closest('[data-mover]');
+    if (mv) moverCuenta(mv.dataset.mover, Number(mv.dataset.dir));
+    const nb = e.target.closest('[data-baja]');
+    if (nb) bajaCuenta(nb.dataset.baja);
+    const nv = e.target.closest('[data-nueva]');
+    if (nv) dialogoCuenta(nv.dataset.nueva);
+    const s = e.target.closest('[data-sub-cuenta]');
+    if (s) dialogoCuenta('sub', s.dataset.subCuenta);
+    const ed = e.target.closest('[data-editar-cuenta]');
+    if (ed) dialogoCuenta('editar', ed.dataset.editarCuenta);
+  });
+  $('#lista-atajos').addEventListener('click', async (e) => {
+    const b = e.target.closest('[data-borrar-atajo]');
+    if (!b) return;
+    try { await api('atajoBorrar', { id: b.dataset.borrarAtajo }); renderAjustes(); renderAtajos(); toast('Atajo borrado'); } catch (err) { toast(err.message, true); }
+  });
+  $('#lista-cierres').addEventListener('click', (e) => { const b = e.target.closest('[data-cierre]'); if (b) cerrarOReabrirMes(b.dataset.cierre); });
+  $('#btn-respaldar').addEventListener('click', async () => {
+    try { const j = await api('respaldar'); toast('Respaldo creado en Drive: ' + j.respaldo); } catch (err) { toast(err.message, true); }
+  });
+  $('#btn-csv-todo').addEventListener('click', () => { if (app.estado) exportarCsvDiario(); });
+  $('#btn-bienvenida').addEventListener('click', () => { if (app.estado) abrirBienvenida(); else toast('Primero completá la conexión', true); });
+
+  // Instructivo
+  $('#ayuda-buscar').addEventListener('input', buscarAyuda);
+  $('#ayuda-indice').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-tema]');
+    if (!b) return;
+    const d = $$('#ayuda-contenido details')[Number(b.dataset.tema)];
+    d.hidden = false;
+    d.open = true;
+    d.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  });
+
+  // Bienvenida
+  $('#paso-sig').addEventListener('click', pasoSiguiente);
+  $('#paso-atras').addEventListener('click', () => { leerPasoBienvenida(); bien.paso = Math.max(0, bien.paso - 1); renderBienvenida(); });
+
+  // Teclado: N nuevo, / buscar, Ctrl+Z deshacer.
+  document.addEventListener('keydown', (e) => {
+    const enCampo = /^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName) || document.querySelector('dialog[open]');
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z' && !enCampo && app.deshacer) { e.preventDefault(); deshacer(); return; }
+    if (enCampo || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.key === 'n' || e.key === 'N') { e.preventDefault(); nuevoMovimiento(); }
+    if (e.key === '/') { e.preventDefault(); if (app.vista !== 'movimientos') irA('movimientos'); $('#f-buscar').focus(); }
+  });
+  $('#form-mov').addEventListener('keydown', (e) => { if (e.key === 'Escape' && app.editando) cancelarEdicion(); });
+
+  window.addEventListener('online', () => { marcarRed(true); if (cola.length) enviarCola(); else cargar(true); });
+  window.addEventListener('offline', () => marcarRed(false));
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') cargar(true); });
+}
+
+function iniciar() {
+  $('#version').textContent = 'Hogareña ' + VERSION;
+  conectarEventos();
+  leerInvitacion();
+  desdeCache(app.mes);
+  render();
+  actualizarRed();
+  if (!config.url || !config.clave) irA('ajustes');
+  else if (!config.nombre) { irA('ajustes'); toast('Poné tu nombre en Ajustes › Conexión'); cargar(true); }
+  else cargar(true);
+  if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
+    navigator.serviceWorker.register('sw.js').catch(() => {});
+  }
+}
+
+document.addEventListener('DOMContentLoaded', iniciar);
