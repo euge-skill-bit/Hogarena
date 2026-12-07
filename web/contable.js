@@ -263,6 +263,33 @@
     return fechaDia(Number(vence) > cierraDia ? mes : mesSiguiente(mes), vence);
   }
 
+  /**
+   * Fechas de un resumen: las reales si se cargaron (t.fechas[mes] = { cierre, vencimiento } en AAAA-MM-DD);
+   * si no, las estimadas con el día fijo de la tarjeta. Devuelve { cierre, vence, cierreEstimado, venceEstimado }.
+   */
+  function fechasResumen(t, mes) {
+    const f = (t.fechas || {})[mes] || {};
+    return {
+      cierre: f.cierre || fechaDia(mes, t.cierre),
+      vence: f.vencimiento || vencimientoResumen(mes, t.cierre, t.vencimiento),
+      cierreEstimado: !f.cierre, venceEstimado: !f.vencimiento,
+    };
+  }
+
+  /**
+   * Resumen en el que entra una compra, con las fechas reales de cierre cuando están cargadas:
+   * el primer resumen (desde el del mes anterior) que cierra en la fecha de la compra o después.
+   */
+  function mesResumenDe(fecha, t) {
+    if (!Number(t.cierre) && !Object.keys(t.fechas || {}).length) return fecha.slice(0, 7);
+    let m = mesAnterior(fecha.slice(0, 7));
+    for (let i = 0; i < 4; i++) {
+      if (fecha <= fechasResumen(t, m).cierre) return m;
+      m = mesSiguiente(m);
+    }
+    return m;
+  }
+
   /** Cantidad de cuotas escrita en el movimiento: "3", "1 de 3" o vacío (1). */
   function cantidadCuotas(txt) {
     const s = String(txt || '').trim();
@@ -283,13 +310,17 @@
   function resumenesTarjeta(t) {
     const hoyF = t.hoy;
     const porMes = {};
-    const resumenDe = (mes) => (porMes[mes] = porMes[mes] || {
-      mes, cierre: fechaDia(mes, t.cierre), vence: vencimientoResumen(mes, t.cierre, t.vencimiento), total: 0, items: [],
-    });
+    const resumenDe = (mes) => {
+      if (!porMes[mes]) {
+        const f = fechasResumen(t, mes);
+        porMes[mes] = { mes, cierre: f.cierre, vence: f.vence, cierreEstimado: f.cierreEstimado, venceEstimado: f.venceEstimado, total: 0, items: [] };
+      }
+      return porMes[mes];
+    };
     let pagos = 0;
     const anterior = centavos(t.saldoAnterior);
     if (anterior > 0 && t.desde) {
-      const r = resumenDe(mesResumen(t.desde, t.cierre));
+      const r = resumenDe(mesResumenDe(t.desde, t));
       r.total += anterior;
       r.items.push({ fecha: t.desde, concepto: 'Saldo anterior', cuota: '', monto: pesos(anterior) });
     } else if (anterior < 0) pagos += -anterior;
@@ -299,7 +330,7 @@
       if (!cargo) return;
       const n = cantidadCuotas(l.cuotas);
       const base = Math.floor(cargo / n);
-      let mes = mesResumen(l.fecha, t.cierre);
+      let mes = mesResumenDe(l.fecha, t);
       for (let i = 0; i < n; i++) {
         const parte = i === 0 ? cargo - base * (n - 1) : base;
         const r = resumenDe(mes);
@@ -316,7 +347,7 @@
       r.estado = !pendiente ? 'pagado'
         : r.vence && hoyF > r.vence ? 'vencido'
           : hoyF > r.cierre ? 'a pagar'
-            : mesResumen(hoyF, t.cierre) === r.mes ? 'abierto' : 'futuro';
+            : mesResumenDe(hoyF, t) === r.mes ? 'abierto' : 'futuro';
       r.total = pesos(r.total);
       r.pagado = pesos(pagado);
       r.pendiente = pesos(pendiente);
@@ -379,12 +410,12 @@
   }
 
   /**
-   * Cotización a usar: tipo = 'bolsa' (MEP), 'oficial', 'blue' o 'manual'; lado = 'compra' o 'venta'.
+   * Cotización a usar: tipo = 'oficial' (Banco Nación, por defecto), 'bolsa' (MEP), 'blue' o 'manual'; lado = 'compra' o 'venta'.
    * El euro solo tiene la oficial en la fuente: para el euro se usa esa (o la manual).
    * Devuelve { valor, tipo, fecha } o null si no hay dato.
    */
   function cotizacionDe(cotizaciones, config, moneda, lado) {
-    const tipo = (config && config.cotizacion) || 'bolsa';
+    const tipo = (config && config.cotizacion) || 'oficial';
     if (tipo === 'manual') {
       const v = Number(((config && config.manual) || {})[moneda]);
       return v > 0 ? { valor: v, tipo: 'manual', fecha: config.manual.fecha || '' } : null;
@@ -394,6 +425,37 @@
     if (!c) return null;
     const v = Number(c[lado || 'compra']) || Number(c.venta) || Number(c.compra);
     return v > 0 ? { valor: v, tipo: tabla[tipo] ? tipo : 'oficial', fecha: (cotizaciones && cotizaciones.fecha) || '' } : null;
+  }
+
+  /**
+   * Revaluación de cuentas en moneda extranjera (diferencia de cambio, contabilidad clásica).
+   * cuentas: [{ codigo, saldoMoneda, libros }] con `libros` = saldo natural en pesos registrado hasta la fecha.
+   * cot(moneda) → cotización; monedaDe(codigo) → 'USD' | 'EUR'. ganancia / perdida: cuentas de 4.x y 5.x.
+   * Activo que vale más (o pasivo que se debe menos) → ganancia; al revés → pérdida.
+   * Devuelve { lineas, detalle: [{ codigo, saldoMoneda, libros, valor, diferencia }] } (líneas en pesos, balanceadas).
+   */
+  function lineasRevaluacion(cuentas, cot, monedaDe, ganancia, perdida) {
+    const lineas = [];
+    const detalle = [];
+    let gan = 0;
+    let per = 0;
+    cuentas.forEach((c) => {
+      const valor = aPesos(c.saldoMoneda, cot(monedaDe(c.codigo)));
+      const dif = centavos(valor) - centavos(c.libros);
+      detalle.push({ codigo: c.codigo, saldoMoneda: c.saldoMoneda, libros: pesos(centavos(c.libros)), valor, diferencia: pesos(dif) });
+      if (!dif) return;
+      const activo = tipoDe(c.codigo) === 'activo';
+      // En el activo el saldo crece por el Debe; en el pasivo, por el Haber.
+      const alDebe = activo ? dif > 0 : dif < 0;
+      lineas.push({ cuenta: c.codigo, debe: alDebe ? pesos(Math.abs(dif)) : 0, haber: alDebe ? 0 : pesos(Math.abs(dif)) });
+      const esGanancia = activo ? dif > 0 : dif < 0;
+      if (esGanancia) gan += Math.abs(dif); else per += Math.abs(dif);
+    });
+    // Ganancias y pérdidas se compensan: queda una sola línea de resultado (o ninguna si se anulan).
+    const neto = gan - per;
+    if (neto > 0) lineas.push({ cuenta: ganancia, debe: 0, haber: pesos(neto) });
+    if (neto < 0) lineas.push({ cuenta: perdida, debe: pesos(-neto), haber: 0 });
+    return { lineas, detalle };
   }
 
   // ───────────── Comparaciones ─────────────
@@ -473,10 +535,10 @@
     armarLineas, leerLineas, balanceado, lineasApertura, lineasArqueo,
     movimientoMes, saldoHasta, saldoDelMes, mesAnterior, mesSiguiente, mesesHasta,
     resultado, resultadoHasta, patrimonio, balance, mayor, agrupar,
-    fechaDia, mesResumen, vencimientoResumen, cantidadCuotas, resumenesTarjeta,
+    fechaDia, mesResumen, vencimientoResumen, cantidadCuotas, resumenesTarjeta, fechasResumen, mesResumenDe,
     presupuestoVsReal, presupuestoDelMes,
     mesAnioAnterior, variacion, comparacionAnual, fijosVariables,
-    aPesos, anotarMoneda, cotizacionDe,
+    aPesos, anotarMoneda, cotizacionDe, lineasRevaluacion,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else raiz.Contable = api;

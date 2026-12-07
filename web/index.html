@@ -253,8 +253,8 @@
             <summary>Cotización <small>para las cuentas en dólares y euros</small></summary>
             <div class="form-simple">
               <label>Cotización para valuar<select id="cfg-cotizacion">
-                <option value="bolsa">Dólar MEP (bolsa)</option>
                 <option value="oficial">Dólar oficial (Banco Nación)</option>
+                <option value="bolsa">Dólar MEP (bolsa)</option>
                 <option value="blue">Dólar blue</option>
                 <option value="manual">La cargo a mano</option>
               </select></label>
@@ -335,7 +335,7 @@
               <li>Nunca guarda solo: revisá los datos y tocá Agregar. Si el ticket está en otra moneda, el monto se pasa a pesos con la cotización del ticket. Si es una nota de crédito, te avisa para que la cargues como devolución.</li></ul></details>
             <details><summary>Dólares y euros</summary><ul>
               <li>Para tener plata en dólares o euros, creá la cuenta (por ejemplo "Caja US$") y elegí la moneda en Ajustes (＋ Medio de pago › Moneda). La moneda se elige al crearla; si ya tiene movimientos no se puede cambiar.</li>
-              <li>Al cargar un movimiento con esa cuenta aparecen "Monto en US$" y "Cotización": el monto en pesos se calcula solo. La cotización se completa con la del día (la que elegiste en Ajustes › Cotización: MEP por defecto, oficial, blue o a mano) y se puede corregir con la que te dieron de verdad.</li>
+              <li>Al cargar un movimiento con esa cuenta aparecen "Monto en US$" y "Cotización": el monto en pesos se calcula solo. La cotización se completa con la del día (la que elegiste en Ajustes › Cotización: oficial del Banco Nación por defecto, MEP, blue o a mano) y se puede corregir con la que te dieron de verdad.</li>
               <li>Para comprar dólares usá Transferencia: de la cuenta en pesos a la cuenta en dólares. Para gastar dólares, un Gasto con esa cuenta como medio.</li>
               <li>La contabilidad se lleva en pesos. En Balance › Saldos de cuentas, las cuentas en otra moneda muestran cuántos dólares o euros tienen y cuánto valen hoy.</li></ul></details>
             <details><summary>Dictar por voz</summary><ul>
@@ -352,7 +352,7 @@
               <li>Al pagar el resumen usá "Pago de tarjeta": baja la deuda y sale la plata de la cuenta. Los impuestos y cargos del resumen van en el mismo movimiento.</li>
               <li>Si la compra es en cuotas, poné la cantidad en "Cuotas" (por ejemplo 3). El gasto igual cuenta completo el día de la compra; las cuotas solo sirven para saber cuánto vas a pagar en cada resumen.</li>
               <li>En Indicadores › Tarjetas a pagar ves cada resumen: cuándo cierra, cuándo vence, cuánto falta pagar y el detalle con las cuotas. Cada compra entra en el resumen del mes si es hasta el día de cierre; si es después, en el siguiente. Los pagos cancelan primero el resumen más viejo.</li>
-              <li>Para que esto funcione, cargá en Ajustes el día de cierre y de vencimiento de cada tarjeta (✎ Modificar). Si falta algún vencimiento, en Avisos te avisa unos días antes y cuando un resumen quedó sin pagar.</li>
+              <li>Como el cierre y el vencimiento cambian un poco cada mes, cargá las fechas reales de cada resumen: en Tarjetas a pagar tocá "📅 Cargar fechas de los resúmenes" (o en Ajustes, el menú ⋯ de la tarjeta). Se ven como dd/mm/aa. Los meses sin fecha cargada usan el día fijo de la tarjeta (✎ Modificar) y se marcan "estimado". En Avisos te avisa unos días antes del vencimiento y cuando un resumen quedó sin pagar.</li>
               <li>Lo que debe cada tarjeta se ve en Balance › Saldos de cuentas.</li></ul></details>
             <details><summary>Libro diario y libro mayor</summary><ul>
               <li>Diario: todos los asientos del mes en orden, con su número, el Debe y el Haber.</li>
@@ -432,6 +432,15 @@
       <div class="botones"><button type="button" id="pres-copiar" class="secundario">Copiar del mes anterior</button><span class="nota" id="pres-copiar-nota"></span></div>
       <div class="tabla-caja pres-tabla"><table class="tabla"><thead><tr><th>Cuenta</th><th class="num">Mes anterior</th><th class="num">Gastado el mes anterior</th><th class="num">Presupuesto</th></tr></thead><tbody id="lista-presupuesto"></tbody></table></div>
       <div class="botones fin"><button type="button" data-cerrar class="secundario">Cancelar</button><button type="submit" class="primario" value="ok">Guardar presupuesto</button></div>
+    </form>
+  </dialog>
+
+  <dialog id="dlg-resumenes" class="dialogo ancho">
+    <form method="dialog" class="dlg-cuerpo" id="form-resumenes">
+      <div class="dlg-cabeza"><h2>Fechas de los resúmenes · <span id="res-titulo"></span></h2><button type="button" class="icono" data-cerrar aria-label="Cerrar">×</button></div>
+      <p class="nota">Cargá el cierre y el vencimiento de cada resumen como figuran en el resumen de la tarjeta. Los meses que dejes vacíos usan el día fijo de la tarjeta (se marcan "estimado"). Las compras se asignan a cada resumen según la fecha de cierre real.</p>
+      <div class="tabla-caja"><table class="tabla tabla-resumenes"><thead><tr><th>Resumen</th><th>Cierre</th><th>Vencimiento</th></tr></thead><tbody id="lista-resumenes"></tbody></table></div>
+      <div class="botones fin"><button type="button" data-cerrar class="secundario">Cancelar</button><button type="submit" class="primario" value="ok">Guardar fechas</button></div>
     </form>
   </dialog>
 

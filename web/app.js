@@ -2,9 +2,9 @@
 // App web sin compilación: habla con un Apps Script pegado a una planilla de Google Sheets.
 'use strict';
 
-const VERSION = '2.0.0';
+const VERSION = '2.0.1';
 // Versión mínima del script que esta app necesita (la manda `estado`).
-const VERSION_SCRIPT = 5;
+const VERSION_SCRIPT = 6;
 const LS_CONFIG = 'hog.config';
 const LS_CACHE = 'hog.cache';
 const LS_COLA = 'hog.cola';
@@ -918,7 +918,7 @@ function renderCotizacion() {
   sec.hidden = !e || !e.config;
   if (sec.hidden) return;
   const cfg = e.config;
-  if (document.activeElement !== $('#cfg-cotizacion')) $('#cfg-cotizacion').value = cfg.cotizacion || 'bolsa';
+  if (document.activeElement !== $('#cfg-cotizacion')) $('#cfg-cotizacion').value = cfg.cotizacion || 'oficial';
   $('#cfg-manual').hidden = $('#cfg-cotizacion').value !== 'manual';
   if (!$('#cfg-manual-usd').value && cfg.manual && cfg.manual.USD) $('#cfg-manual-usd').value = formato.format(cfg.manual.USD);
   if (!$('#cfg-manual-eur').value && cfg.manual && cfg.manual.EUR) $('#cfg-manual-eur').value = formato.format(cfg.manual.EUR);
@@ -1751,10 +1751,72 @@ function resumenesDe(c) {
   const e = app.estado;
   const desde = e.desdeTarjetas || '';
   const anterior = desde ? C.saldoHasta(e.resumen, c.codigo, C.mesAnterior(desde.slice(0, 7))) : 0;
-  return C.resumenesTarjeta({
-    cierre: c.cierre, vencimiento: c.vencimiento, hoy: hoyIso(), desde, saldoAnterior: anterior,
+  return C.resumenesTarjeta(Object.assign(datosTarjeta(c), {
+    hoy: hoyIso(), desde, saldoAnterior: anterior,
     lineas: (e.tarjetas || []).filter((l) => l.cuenta === c.codigo),
-  });
+  }));
+}
+
+/** Día fijo de cierre y vencimiento de la tarjeta, más las fechas reales cargadas por resumen (script v6). */
+function datosTarjeta(c) {
+  const fechas = {};
+  ((app.estado && app.estado.resumenes) || []).filter((r) => r.tarjeta === c.codigo)
+    .forEach((r) => { fechas[r.mes] = { cierre: r.cierre, vencimiento: r.vencimiento }; });
+  return { cierre: c.cierre, vencimiento: c.vencimiento, fechas };
+}
+
+/** AAAA-MM-DD → dd/mm/aa. */
+function fechaDMA(iso) {
+  if (!iso) return '';
+  const [a, m, d] = iso.split('-');
+  return `${d}/${m}/${a.slice(2)}`;
+}
+
+/** "cierra 28/12/26 · vence 08/01/27", con "(estimado)" en lo que sale del día fijo y no de la fecha real. */
+function textoFechasResumen(x) {
+  const est = '<small class="estimado">(estimado)</small>';
+  if (!x.cierre) return '';
+  return `cierra ${fechaDMA(x.cierre)}${x.cierreEstimado ? ' ' + est : ''}${x.vence ? ` · vence ${fechaDMA(x.vence)}${x.venceEstimado ? ' ' + est : ''}` : ''}`;
+}
+
+/** Diálogo para cargar las fechas reales de cierre y vencimiento de los resúmenes de una tarjeta. */
+function abrirFechasResumenes(codigo) {
+  const c = cuenta(codigo);
+  if (!c) return;
+  if (!app.estado.resumenes) { toast('Para cargar las fechas de cada resumen hay que actualizar el script de la planilla (versión 6).', true); return; }
+  const t = datosTarjeta(c);
+  const actual = C.mesResumenDe(hoyIso(), t);
+  let m = C.mesAnterior(C.mesAnterior(actual));
+  const meses = [];
+  for (let i = 0; i < 6; i++) { meses.push(m); m = C.mesSiguiente(m); }
+  $('#res-titulo').textContent = c.nombre;
+  $('#form-resumenes').dataset.tarjeta = codigo;
+  $('#lista-resumenes').innerHTML = meses.map((mes) => {
+    const real = t.fechas[mes] || {};
+    const est = C.fechasResumen({ cierre: c.cierre, vencimiento: c.vencimiento }, mes);
+    const ayuda = (v) => (v ? `<small class="nota">día fijo: ${fechaDMA(v)}</small>` : '');
+    return `<tr data-mes="${mes}"${mes === actual ? ' class="actual"' : ''}><td>${nombreMes(mes, true)}${mes === actual ? ' <span class="etiqueta">actual</span>' : ''}</td>
+      <td><input type="date" data-res="cierre" value="${real.cierre || ''}" data-antes="${real.cierre || ''}" aria-label="Cierre del resumen de ${nombreMes(mes)}">${Number(c.cierre) ? ayuda(est.cierre) : ''}</td>
+      <td><input type="date" data-res="vencimiento" value="${real.vencimiento || ''}" data-antes="${real.vencimiento || ''}" aria-label="Vencimiento del resumen de ${nombreMes(mes)}">${Number(c.vencimiento) ? ayuda(est.vence) : ''}</td></tr>`;
+  }).join('');
+  $('#dlg-resumenes').showModal();
+}
+
+async function guardarFechasResumenes(e) {
+  e.preventDefault();
+  const tarjeta = $('#form-resumenes').dataset.tarjeta;
+  const cambios = $$('#lista-resumenes tr').map((tr) => {
+    const ci = tr.querySelector('[data-res="cierre"]');
+    const ve = tr.querySelector('[data-res="vencimiento"]');
+    return (ci.value !== ci.dataset.antes || ve.value !== ve.dataset.antes) ? { tarjeta, mes: tr.dataset.mes, cierre: ci.value, vencimiento: ve.value } : null;
+  }).filter(Boolean);
+  if (!cambios.length) { $('#dlg-resumenes').close(); return; }
+  try {
+    for (const d of cambios) await api('resumenGuardar', d);
+    $('#dlg-resumenes').close();
+    toast(cambios.length === 1 ? 'Fechas del resumen guardadas ✓' : `Fechas de ${cambios.length} resúmenes guardadas ✓`);
+    await cargar();
+  } catch (err) { toast(err.message, true); }
 }
 
 const ESTADOS_RESUMEN = {
@@ -1771,7 +1833,7 @@ function proximoVencimientoTexto() {
   if (!prox.length) return '';
   const f = prox.map((x) => x.vence).sort()[0];
   const total = C.pesos(prox.filter((x) => x.vence === f).reduce((s, x) => s + C.centavos(x.pendiente), 0));
-  return `próximo vencimiento: ${plata(total)} el ${fechaCorta(f)}`;
+  return `próximo vencimiento: ${plata(total)} el ${fechaDMA(f)}`;
 }
 
 /** Indicadores › Tarjetas a pagar: por tarjeta, los resúmenes con deuda, su vencimiento y el detalle (con cuotas). */
@@ -1787,17 +1849,19 @@ function renderTarjetasAPagar() {
   cont.innerHTML = lista.map((c) => {
     const { resumenes, aFavor, deuda } = resumenesDe(c);
     const pendientes = resumenes.filter((x) => x.pendiente > 0).slice(0, 8);
-    const sinDias = !Number(c.cierre) || !Number(c.vencimiento);
+    const t = datosTarjeta(c);
+    const sinDias = (!Number(c.cierre) || !Number(c.vencimiento)) && !Object.keys(t.fechas).length;
     const filas = pendientes.map((x) => `<details class="resumen-tarj estado-${x.estado.replace(' ', '-')}">
       <summary><span class="r-mes">Resumen ${nombreMes(x.mes, true)}</span>
-        ${sinDias ? '<span class="r-fechas">compras del mes</span>' : `<span class="r-fechas">cierra ${fechaCorta(x.cierre)}${x.vence ? ` · vence ${fechaCorta(x.vence)}` : ''}</span>`}
+        ${sinDias ? '<span class="r-fechas">compras del mes</span>' : `<span class="r-fechas">${textoFechasResumen(x)}</span>`}
         <span class="etiqueta r-estado">${ESTADOS_RESUMEN[x.estado]}</span>
         <span class="num r-monto">${plata(x.pendiente)}</span></summary>
       <ul class="lista-simple">${x.items.map((i) => `<li><span>${fechaCorta(i.fecha)} · ${esc(i.concepto || '')}${i.cuota ? ` <span class="etiqueta">cuota ${i.cuota}</span>` : ''}</span><span class="num">${plata(i.monto)}</span></li>`).join('')}
       ${x.pagado ? `<li><span>Ya pagado de este resumen</span><span class="num">−${plata(x.pagado).replace('$ ', '$ ')}</span></li>` : ''}</ul>
     </details>`).join('');
     return `<div class="tarj-bloque"><div class="tarj-cabeza"><b>${esc(c.nombre)}</b><span class="num">Debe ${plata(deuda)}</span></div>
-      ${sinDias ? '<p class="nota">Cargá el día de cierre y de vencimiento en Ajustes (✎ en la tarjeta) para ver bien a qué resumen va cada compra.</p>' : ''}
+      <button type="button" class="enlace" data-fechas-tarj="${c.codigo}">📅 Cargar fechas de los resúmenes</button>
+      ${sinDias ? '<p class="nota">Cargá las fechas de cierre y vencimiento de cada resumen (o el día fijo en Ajustes) para ver bien a qué resumen va cada compra.</p>' : ''}
       ${filas || '<p class="nota">No hay nada para pagar. 👌</p>'}
       ${aFavor ? `<p class="nota">Saldo a favor: ${plata(aFavor)}</p>` : ''}</div>`;
   }).join('');
@@ -1821,10 +1885,10 @@ function renderAvisos() {
   if (app.estado.tarjetas) {
     tarjetas().forEach((c) => {
       resumenesDe(c).resumenes.forEach((x) => {
-        if (x.estado === 'vencido') avisos.push(['⚠️', `${c.nombre}: el resumen que venció el ${fechaCorta(x.vence)} tiene ${plata(x.pendiente)} sin pagar.`]);
+        if (x.estado === 'vencido') avisos.push(['⚠️', `${c.nombre}: el resumen que venció el ${fechaDMA(x.vence)} tiene ${plata(x.pendiente)} sin pagar.`]);
         else if (x.estado === 'a pagar' && x.vence && diasHasta(x.vence) <= 7) {
           const n = diasHasta(x.vence);
-          avisos.push(['💳', `${c.nombre} vence ${n === 0 ? 'hoy' : `en ${n} ${n === 1 ? 'día' : 'días'}`} (${fechaCorta(x.vence)}): ${plata(x.pendiente)}.`]);
+          avisos.push(['💳', `${c.nombre} vence ${n === 0 ? 'hoy' : `en ${n} ${n === 1 ? 'día' : 'días'}`} (${fechaDMA(x.vence)}${x.venceEstimado ? ', estimado' : ''}): ${plata(x.pendiente)}.`]);
         }
       });
     });
@@ -1969,7 +2033,13 @@ function codigoPlegable(c, pliegue) {
 function diasTarjeta(c) {
   const ci = Number(c.cierre);
   const ve = Number(c.vencimiento);
-  if (ci && ve) return `<span class="dias-tarj">cierre ${ci} · vto ${ve}</span>`;
+  const t = datosTarjeta(c);
+  if ((ci && ve) || Object.keys(t.fechas).length) {
+    // Fechas del resumen que está abierto hoy (las reales si se cargaron; si no, con el día fijo).
+    const f = C.fechasResumen(t, C.mesResumenDe(hoyIso(), t));
+    const est = (e) => (e ? ' (est.)' : '');
+    if (f.cierre && f.vence) return `<span class="dias-tarj">cierre ${fechaDMA(f.cierre)}${est(f.cierreEstimado)} · vto ${fechaDMA(f.vence)}${est(f.venceEstimado)}</span>`;
+  }
   const falta = !ci && !ve ? 'día de cierre y vto' : !ci ? 'día de cierre' : 'día de vto';
   return `<span class="dias-tarj falta">${ci ? `cierre ${ci} · ` : ''}${ve ? `vto ${ve} · ` : ''}falta ${falta}</span>`;
 }
@@ -2050,6 +2120,7 @@ function abrirMenuCuenta(boton) {
   menu.innerHTML = `<div class="menu-titulo">${esc(c.codigo)} ${esc(c.nombre)}</div>
     <button type="button" role="menuitem" data-editar-cuenta="${c.codigo}">✎ Modificar<small>Cambiar el nombre${c.uso === 'tarjeta' ? ', el cierre o el vencimiento' : ''}</small></button>
     <button type="button" role="menuitem" data-baja="${c.codigo}">${on ? '⊘ Dar de baja<small>Se oculta al cargar; no se pierde nada</small>' : '↺ Volver a activar<small>Vuelve a aparecer al cargar</small>'}</button>
+    ${c.uso === 'tarjeta' ? `<button type="button" role="menuitem" data-fechas-tarj="${c.codigo}">📅 Fechas de los resúmenes<small>Cierre y vencimiento de cada mes, como figuran en el resumen</small></button>` : ''}
     <button type="button" role="menuitem" class="peligro" data-eliminar="${c.codigo}">🗑 Eliminar<small>Si tiene movimientos, elegís a qué cuenta pasarlos</small></button>`;
   const caja = $('#aj-cuentas').getBoundingClientRect();
   const b = boton.getBoundingClientRect();
@@ -2599,6 +2670,11 @@ function conectarEventos() {
   $('#btn-cerrar-mes').addEventListener('click', () => cerrarOReabrirMes());
   $('#btn-arqueo').addEventListener('click', abrirArqueo);
   $('#btn-presupuesto').addEventListener('click', abrirPresupuesto);
+  $('#form-resumenes').addEventListener('submit', guardarFechasResumenes);
+  document.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-fechas-tarj]');
+    if (b) { cerrarMenuCuenta(); abrirFechasResumenes(b.dataset.fechasTarj); }
+  });
   $('#pres-copiar').addEventListener('click', copiarPresupuestoAnterior);
   $('#form-presupuesto').addEventListener('submit', guardarPresupuesto);
   $('#lista-arqueo').addEventListener('input', (e) => { const tr = e.target.closest('tr'); if (tr) actualizarArqueo(tr); });

@@ -264,12 +264,59 @@ prueba('cotización según el tipo elegido (MEP, oficial, manual)', () => {
   const cot = { fecha: '2026-12-07', USD: { bolsa: { compra: 1165.5, venta: 1171.2 }, oficial: { compra: 1040, venta: 1090 } }, EUR: { oficial: { compra: 1150, venta: 1220 } } };
   assert.strictEqual(C.cotizacionDe(cot, { cotizacion: 'bolsa' }, 'USD', 'venta').valor, 1171.2);
   assert.strictEqual(C.cotizacionDe(cot, { cotizacion: 'bolsa' }, 'USD', 'compra').valor, 1165.5);
-  assert.strictEqual(C.cotizacionDe(cot, {}, 'USD').valor, 1165.5);
+  // Sin configuración: dólar oficial (Banco Nación).
+  assert.strictEqual(C.cotizacionDe(cot, {}, 'USD', 'venta').valor, 1090);
   const eur = C.cotizacionDe(cot, { cotizacion: 'bolsa' }, 'EUR', 'venta');
   assert.strictEqual(eur.valor, 1220); assert.strictEqual(eur.tipo, 'oficial');
   assert.strictEqual(C.cotizacionDe(cot, { cotizacion: 'manual', manual: { USD: 1200 } }, 'USD').valor, 1200);
   assert.strictEqual(C.cotizacionDe(cot, { cotizacion: 'manual', manual: {} }, 'USD'), null);
   assert.strictEqual(C.cotizacionDe(null, { cotizacion: 'bolsa' }, 'USD'), null);
+});
+
+prueba('revaluación: diferencia de cambio contra resultado, el patrimonio sigue cuadrando', () => {
+  const monedaDe = (c) => (c === '1.1.5' || c === '2.5.1' ? 'USD' : '');
+  const asientos2 = [
+    { fecha: '2026-11-01', lineas: C.lineasApertura([{ cuenta: '1.1', monto: 500000 }]) },
+    // Compra 100 US$ a 1000 y debe 50 US$ (préstamo en dólares) tomados a 1000.
+    { fecha: '2026-11-02', lineas: C.armarLineas({ tipo: 'transferencia', monto: 100000, destino: '1.1.5', medio: '1.1' }) },
+    { fecha: '2026-11-03', lineas: C.armarLineas({ tipo: 'prestamo', sentido: 'recibido', monto: 50000, prestamo: '2.5.1', medio: '1.1' }) },
+  ];
+  const r0 = resumenDe(asientos2);
+  // El dólar sube a 1200: la caja gana 20.000 y la deuda pierde 10.000 → neto +10.000 de ganancia.
+  const rv = C.lineasRevaluacion([
+    { codigo: '1.1.5', saldoMoneda: 100, libros: C.saldoHasta(r0, '1.1.5', '2026-11') },
+    { codigo: '2.5.1', saldoMoneda: 50, libros: C.saldoHasta(r0, '2.5.1', '2026-11') },
+  ], () => 1200, monedaDe, '4.5', '5.7');
+  assert(C.balanceado(rv.lineas));
+  assert.deepStrictEqual(rv.lineas, [
+    { cuenta: '1.1.5', debe: 20000, haber: 0 }, { cuenta: '2.5.1', debe: 0, haber: 10000 }, { cuenta: '4.5', debe: 0, haber: 10000 },
+  ]);
+  const r1 = resumenDe(asientos2.concat([{ fecha: '2026-11-30', lineas: rv.lineas }]));
+  assert.strictEqual(C.saldoHasta(r1, '1.1.5', '2026-11'), 120000);
+  assert.strictEqual(C.resultado(r1, '2026-11'), 10000);
+  assert(C.patrimonio(r1, '2026-11').cuadra);
+  // Si baja, pérdida; si no cambia, no hay líneas.
+  const baja = C.lineasRevaluacion([{ codigo: '1.1.5', saldoMoneda: 100, libros: 120000 }], () => 1100, monedaDe, '4.5', '5.7');
+  assert.deepStrictEqual(baja.lineas, [{ cuenta: '1.1.5', debe: 0, haber: 10000 }, { cuenta: '5.7', debe: 10000, haber: 0 }]);
+  assert.deepStrictEqual(C.lineasRevaluacion([{ codigo: '1.1.5', saldoMoneda: 100, libros: 110000 }], () => 1100, monedaDe, '4.5', '5.7').lineas, []);
+});
+
+prueba('tarjeta: fechas reales de cada resumen (cierres que cambian de mes a mes)', () => {
+  // Día fijo 25 como sugerencia; dic cierra de verdad el 28/12 y vence el 8/1; ene cierra el 22/1.
+  const t = { cierre: 25, vencimiento: 5, fechas: { '2026-12': { cierre: '2026-12-28', vencimiento: '2027-01-08' }, '2027-01': { cierre: '2027-01-22' } } };
+  const f = C.fechasResumen(t, '2026-12');
+  assert.deepStrictEqual(f, { cierre: '2026-12-28', vence: '2027-01-08', cierreEstimado: false, venceEstimado: false });
+  const e = C.fechasResumen(t, '2027-01');
+  assert.strictEqual(e.cierre, '2027-01-22'); assert.strictEqual(e.vence, '2027-02-05'); assert.strictEqual(e.venceEstimado, true);
+  assert.strictEqual(C.mesResumenDe('2026-12-27', t), '2026-12'); // con el día fijo (25) habría ido a enero
+  assert.strictEqual(C.mesResumenDe('2027-01-23', t), '2027-02'); // cerró el 22: va al siguiente
+  assert.strictEqual(C.mesResumenDe('2027-01-05', t), '2027-01');
+  // Resumen de noviembre que cierra el 2/12: una compra del 1/12 todavía entra en noviembre.
+  assert.strictEqual(C.mesResumenDe('2026-12-01', { cierre: 25, fechas: { '2026-11': { cierre: '2026-12-02' } } }), '2026-11');
+  const r = C.resumenesTarjeta(Object.assign({ hoy: '2026-12-29', desde: '2026-11-01', saldoAnterior: 0,
+    lineas: [{ fecha: '2026-12-27', concepto: 'x', haber: 1000 }, { fecha: '2026-12-29', concepto: 'y', haber: 500 }] }, t));
+  assert.deepStrictEqual(r.resumenes.map((x) => [x.mes, x.total, x.vence, x.estado]), [['2026-12', 1000, '2027-01-08', 'a pagar'], ['2027-01', 500, '2027-02-05', 'abierto']]);
+  assert.strictEqual(r.resumenes[1].venceEstimado, true);
 });
 
 prueba('ticket: QR fiscal de ARCA', () => {

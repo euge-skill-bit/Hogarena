@@ -359,6 +359,11 @@ details.tarjeta[open] > summary { margin-bottom: 10px; }
 @media (max-width: 760px) { .ind-medio { grid-template-columns: 1fr; } }
 
 /* ───── Tarjetas a pagar ───── */
+.estimado { color: var(--suave); font-style: italic; font-size: 11.5px; }
+.tarj-bloque .enlace { min-height: 36px; padding: 0; margin-bottom: 4px; }
+.tabla-resumenes input[type=date] { min-height: 40px; }
+.tabla-resumenes td small { display: block; }
+.tabla-resumenes tr.actual td { background: #F4F8F6; }
 .tarj-grilla { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 12px; }
 .tarj-bloque { border: 1px solid var(--borde); border-radius: 10px; padding: 8px 12px; }
 .tarj-cabeza { display: flex; justify-content: space-between; gap: 8px; align-items: center; min-height: 36px; }

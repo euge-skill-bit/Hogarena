@@ -44,6 +44,13 @@ const HOJAS = {
     cols: ['mes', 'cuenta', 'monto', 'usuario', 'actualizado'],
     texto: ['mes', 'cuenta'],
   },
+  // Fechas reales de cada resumen de tarjeta (script v6): cierre y vencimiento como figuran en el resumen.
+  // Los meses sin fila usan el día fijo de la tarjeta (Cuentas.cierre / vencimiento) como estimado.
+  resumenes: {
+    nombre: 'Resumenes',
+    cols: ['tarjeta', 'mes', 'cierre', 'vencimiento', 'actualizado', 'usuario'],
+    texto: ['tarjeta', 'mes', 'cierre', 'vencimiento'],
+  },
   historial: {
     nombre: 'Historial',
     cols: ['fecha', 'accion', 'usuario', 'detalle'],
@@ -56,8 +63,11 @@ const TIPOS_CUENTA = { 1: 'activo', 2: 'pasivo', 3: 'patrimonio', 4: 'ingreso', 
 const TIPOS_ASIENTO = ['gasto', 'ingreso', 'pago_tarjeta', 'transferencia', 'prestamo', 'apertura', 'ajuste', 'arqueo'];
 const ORIGENES = ['manual', 'voz', 'ticket', 'atajo', 'sistema'];
 const MONEDAS = ['USD', 'EUR'];
-// Cotización para valuar: casas de DolarAPI (https://dolarapi.com). 'manual' = la cargan en Ajustes.
-const TIPOS_COTIZACION = ['bolsa', 'oficial', 'blue', 'manual'];
+// Cotización para valuar: casas de DolarAPI (https://dolarapi.com). 'oficial' = Banco Nación (la elegida por la familia,
+// venta); 'bolsa' = MEP; 'manual' = la cargan en Ajustes.
+const TIPOS_COTIZACION = ['oficial', 'bolsa', 'blue', 'manual'];
+const NOMBRE_DIF_GANANCIA = 'Diferencias de cambio (ganancia)';
+const NOMBRE_DIF_PERDIDA = 'Diferencias de cambio (pérdida)';
 const URL_DOLARES = 'https://dolarapi.com/v1/dolares';
 const URL_EURO = 'https://dolarapi.com/v1/cotizaciones/eur';
 const CARPETA_RESPALDO = 'Hogareña respaldos';
@@ -414,8 +424,78 @@ const ACCIONES = {
     return {};
   },
 
+  /**
+   * Fechas reales de un resumen: { tarjeta, mes (AAAA-MM), cierre, vencimiento } (AAAA-MM-DD o vacío).
+   * Con las dos vacías se borra la fila (vuelve a usarse el día fijo de la tarjeta).
+   */
+  resumenGuardar: (d, usuario) => {
+    const tarjeta = String(d.tarjeta || '');
+    const c = leer('cuentas').find((x) => x.codigo === tarjeta);
+    if (!c || c.uso !== 'tarjeta') throw new Error('Esa cuenta no es una tarjeta');
+    const mes = validarMes(d.mes);
+    const fecha = (v, que) => {
+      const f = String(v || '');
+      if (f && !/^\d{4}-\d{2}-\d{2}$/.test(f)) throw new Error('Fecha de ' + que + ' inválida');
+      return f;
+    };
+    const cierre = fecha(d.cierre, 'cierre');
+    const vencimiento = fecha(d.vencimiento, 'vencimiento');
+    if (cierre && vencimiento && vencimiento < cierre) throw new Error('El vencimiento no puede ser antes del cierre');
+    const ya = leer('resumenes').find((r) => r.tarjeta === tarjeta && r.mes === mes);
+    if (!cierre && !vencimiento) { if (ya) borrarFilas('resumenes', [ya]); return {}; }
+    const fila = { tarjeta, mes, cierre, vencimiento, actualizado: ahoraIso(), usuario };
+    if (ya) { fila._fila = ya._fila; escribir('resumenes', fila); } else insertar('resumenes', fila);
+    return {};
+  },
+
   /** Cotizaciones del día (DolarAPI), con caché de 30 minutos. Si la fuente falla, devuelve la última guardada. */
   cotizaciones: () => ({ cotizaciones: cotizacionesAlDia(true) }),
+
+  /**
+   * Revaluación de las cuentas en moneda extranjera a una fecha: { fecha, cotizaciones: { USD, EUR } }.
+   * Lleva el saldo en pesos de cada cuenta a (saldo en la moneda × cotización) con un asiento de ajuste contra
+   * "Diferencias de cambio" (ganancia en 4, pérdida en 5): suma al resultado del mes. Nunca toca asientos viejos.
+   */
+  revaluar: (d, usuario) => {
+    const fecha = String(d.fecha || '');
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(fecha)) throw new Error('Fecha inválida');
+    if (mesesCerrados().has(fecha.slice(0, 7))) throw new Error('El mes ' + fecha.slice(0, 7) + ' está cerrado: revaluá en un mes abierto.');
+    const cot = d.cotizaciones || {};
+    const cuentas = leer('cuentas').filter((c) => c.moneda && (c.tipo === 'activo' || c.tipo === 'pasivo'));
+    const filas = leer('asientos').filter((f) => f.fecha <= fecha);
+    const lineas = [];
+    const detalle = [];
+    let neto = 0;
+    cuentas.forEach((c) => {
+      let saldoMoneda = 0;
+      let libros = 0;
+      filas.forEach((f) => {
+        if (f.cuenta !== c.codigo) return;
+        const dh = Math.round(num(f.debe) * 100) - Math.round(num(f.haber) * 100);
+        libros += c.tipo === 'activo' ? dh : -dh;
+        if (f.moneda && num(f.montoOrig)) saldoMoneda += (num(f.debe) ? 1 : -1) * Math.round(num(f.montoOrig) * 100);
+      });
+      if (!saldoMoneda && !libros) return;
+      const cotiz = num(cot[c.moneda]);
+      if (!(cotiz > 0)) throw new Error('Falta la cotización de ' + c.moneda);
+      const valor = Math.round(saldoMoneda * cotiz);
+      const dif = valor - libros;
+      detalle.push(c.nombre + ' ' + c.moneda + ' ' + (saldoMoneda / 100) + ' a ' + cotiz);
+      if (!dif) return;
+      const alDebe = c.tipo === 'activo' ? dif > 0 : dif < 0;
+      lineas.push({ cuenta: c.codigo, debe: alDebe ? Math.abs(dif) / 100 : 0, haber: alDebe ? 0 : Math.abs(dif) / 100 });
+      neto += (c.tipo === 'activo' ? dif : -dif);
+    });
+    if (!lineas.length) return { sinCambios: true };
+    if (neto > 0) lineas.push({ cuenta: cuentaDifCambio('4', usuario), debe: 0, haber: neto / 100 });
+    if (neto < 0) lineas.push({ cuenta: cuentaDifCambio('5', usuario), debe: -neto / 100, haber: 0 });
+    const dd = fecha.split('-').reverse().join('/');
+    const r = ACCIONES.asientoGuardar({
+      id: 'rv-' + nuevoId(), fecha, concepto: 'Diferencia de cambio al ' + dd, tipo: 'ajuste', origen: 'sistema',
+      notas: 'Revaluación: ' + detalle.join('; '), lineas,
+    }, usuario);
+    return { numero: r.numero, id: r.id, neto: neto / 100 };
+  },
 
   /** Configuración de la familia: qué cotización se usa para valuar y, si es manual, los valores. */
   configGuardar: (d, usuario) => {
@@ -529,6 +609,7 @@ function estado(mes) {
     desdeTarjetas,
     presupuesto,
     monedas,
+    resumenes: leer('resumenes').map((r) => ({ tarjeta: r.tarjeta, mes: r.mes, cierre: r.cierre, vencimiento: r.vencimiento })),
     cotizaciones: cotizacionesAlDia(false),
     config: configFamilia(),
     conceptos: Object.keys(conceptos).map((k) => conceptos[k])
@@ -539,7 +620,7 @@ function estado(mes) {
     ultimaFecha: ultimo,
     hayPin: !!PropertiesService.getScriptProperties().getProperty('ADMIN_PIN'),
     // La app usa este número para saber qué funciones tiene el script publicado.
-    version: 5,
+    version: 6,
   };
 }
 
@@ -763,11 +844,19 @@ function validarMoneda(m, tipo) {
   return v;
 }
 
+/** Cuenta de resultado para las diferencias de cambio ('4' ganancia, '5' pérdida); la crea si no existe. */
+function cuentaDifCambio(raiz, usuario) {
+  const nombre = raiz === '4' ? NOMBRE_DIF_GANANCIA : NOMBRE_DIF_PERDIDA;
+  const ya = leer('cuentas').find((c) => c.padre === raiz && c.nombre === nombre);
+  if (ya) return ya.codigo;
+  return guardarCuenta({ padre: raiz, nombre }, usuario).codigo;
+}
+
 function configFamilia() {
   const props = PropertiesService.getScriptProperties();
   let manual = {};
   try { manual = JSON.parse(props.getProperty('COTIZ_MANUAL') || '{}'); } catch (e) { manual = {}; }
-  return { cotizacion: props.getProperty('COTIZ_TIPO') || 'bolsa', manual };
+  return { cotizacion: props.getProperty('COTIZ_TIPO') || 'oficial', manual };
 }
 
 /**
