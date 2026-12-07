@@ -239,16 +239,6 @@ details.tarjeta > summary::before { content: '▸'; color: var(--suave); }
 details.tarjeta[open] > summary::before { content: '▾'; }
 details.tarjeta > summary small { color: var(--suave); font-weight: 400; font-size: 13px; }
 details.tarjeta[open] > summary { margin-bottom: 10px; }
-.plan { font-size: 13.5px; }
-.plan .cta { display: flex; align-items: center; gap: 8px; min-height: 36px; border-bottom: 1px solid #F1F3F5; }
-.plan .cta .cod { color: var(--suave); font-variant-numeric: tabular-nums; min-width: 52px; font-size: 12.5px; }
-.plan .cta .nom { flex: 1; }
-.plan .cta.inactiva .nom { color: var(--suave); text-decoration: line-through; }
-.plan .cta .icono { width: 32px; height: 32px; font-size: 14px; }
-.plan .n1 { font-weight: 700; margin-top: 8px; }
-.plan .n2 { padding-left: 14px; font-weight: 600; }
-.plan .n3 { padding-left: 32px; }
-.plan .n4 { padding-left: 50px; }
 .fila-lista { display: flex; align-items: center; gap: 8px; min-height: 40px; border-bottom: 1px solid #F1F3F5; }
 .fila-lista span { flex: 1; }
 
@@ -263,8 +253,6 @@ details.tarjeta[open] > summary { margin-bottom: 10px; }
 .clas-fila.inactiva .nom { color: var(--suave); text-decoration: line-through; }
 .clas-fila .icono { width: 36px; height: 36px; font-size: 15px; }
 .clas .agregar { align-self: flex-start; margin-top: 6px; }
-.plan-completo { margin-top: 12px; }
-.plan-completo > summary { cursor: pointer; color: var(--acento); font-weight: 600; min-height: 36px; display: flex; align-items: center; }
 
 /* ───── Instructivo ───── */
 .ayuda { display: grid; grid-template-columns: 240px 1fr; gap: 14px; align-items: start; }

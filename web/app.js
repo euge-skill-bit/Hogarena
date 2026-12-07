@@ -2,7 +2,7 @@
 // App web sin compilación: habla con un Apps Script pegado a una planilla de Google Sheets.
 'use strict';
 
-const VERSION = '0.1.9';
+const VERSION = '0.1.10';
 // Versión mínima del script que esta app necesita (la manda `estado`).
 const VERSION_SCRIPT = 2;
 const LS_CONFIG = 'hog.config';
@@ -124,9 +124,18 @@ const LS_ORDEN = 'hog.ordenCuentas';
 const ordenManual = (lista) => lista.slice().sort((a, b) => (Number(a.orden) || 0) - (Number(b.orden) || 0)
   || a.codigo.localeCompare(b.codigo, 'es', { numeric: true }));
 const ordenAlfabetico = (lista) => lista.slice().sort((a, b) => a.nombre.localeCompare(b.nombre, 'es', { sensitivity: 'base', numeric: true }));
-/** Cómo se listan rubros, categorías y cuentas en este dispositivo: 'az' (alfabético, por defecto) o 'manual'. */
+/** Por código contable, número por número (1.1.2 antes que 1.1.10). */
+const ordenCodigo = (lista) => lista.slice().sort((a, b) => {
+  const x = String(a.codigo).split('.').map(Number), y = String(b.codigo).split('.').map(Number);
+  for (let i = 0; i < Math.max(x.length, y.length); i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) - (y[i] || 0);
+  return 0;
+});
+/** Cómo se listan rubros, categorías y cuentas en este dispositivo: 'az' (alfabético, por defecto), 'codigo' o 'manual'. */
 const modoOrden = () => leerLS(LS_ORDEN, 'az');
-const ordenar = (lista) => (modoOrden() === 'manual' ? ordenManual(lista) : ordenAlfabetico(lista));
+const ordenar = (lista) => {
+  const m = modoOrden();
+  return m === 'manual' ? ordenManual(lista) : m === 'codigo' ? ordenCodigo(lista) : ordenAlfabetico(lista);
+};
 const hijos = (codigo) => ordenar(cuentas().filter((c) => c.padre === codigo));
 const esHoja = (codigo) => !cuentas().some((c) => c.padre === codigo);
 const activaSola = (c) => c.activa !== 'no';
@@ -1457,38 +1466,15 @@ function renderAjustes() {
   $('#btn-salir-admin').hidden = !app.pin;
   avisarVersionScript();
   if (!e) {
-    $('#plan-cuentas').innerHTML = '';
     $('#clasificadores').innerHTML = '<p class="nota">Completá la conexión (más abajo) para ver y cargar rubros, categorías, medios de pago y tarjetas.</p>';
     return;
   }
-  renderPlan();
   renderClasificadores();
   $('#lista-atajos').innerHTML = (e.atajos || []).map((a) => `<div class="fila-lista"><span>${esc(a.nombre)} <span class="nota">${esc(TIPOS_MOV[a.tipo] || '')} · ${esc(nombreCuenta(a.categoria))}</span></span>
     <button class="icono" data-borrar-atajo="${esc(a.id)}" aria-label="Borrar atajo">🗑</button></div>`).join('') || '<p class="nota">No hay atajos.</p>';
   const meses = C.mesesHasta(hoyIso().slice(0, 7), 12).reverse();
   $('#lista-cierres').innerHTML = meses.map((m) => `<div class="fila-lista"><span>${nombreMes(m)} ${mesCerrado(m) ? '🔒 cerrado' : '<span class="nota">abierto</span>'}</span>
     <button class="secundario" data-cierre="${m}">${mesCerrado(m) ? 'Reabrir' : 'Cerrar'}</button></div>`).join('');
-}
-
-function renderPlan() {
-  const filas = [];
-  const recorrer = (cod) => {
-    hijos(cod).forEach((c) => {
-      const n = nivel(c.codigo);
-      const uso = { medio: 'medio de pago', tarjeta: 'tarjeta', prestamo: 'préstamo' }[c.uso] || '';
-      const base = ['3.1', '4.9', '5.9'].includes(c.codigo);
-      const extra = c.uso === 'tarjeta' && (c.cierre || c.vencimiento) ? ` · cierra ${c.cierre || '?'} · vence ${c.vencimiento || '?'}` : '';
-      filas.push(`<div class="cta n${Math.min(n, 4)}${activa(c) ? '' : ' inactiva'}"><span class="cod">${c.codigo}</span><span class="nom">${esc(c.nombre)}${uso ? ` <span class="etiqueta">${uso}</span>` : ''}<span class="nota">${extra}</span></span>
-        ${n < 4 && !base ? `<button class="icono" data-sub-cuenta="${c.codigo}" aria-label="Agregar dentro de ${esc(c.nombre)}" title="Agregar subcuenta">＋</button>` : ''}
-        ${!base ? `<button class="icono" data-editar-cuenta="${c.codigo}" aria-label="Editar ${esc(c.nombre)}" title="Editar">✎</button>` : ''}</div>`);
-      recorrer(c.codigo);
-    });
-  };
-  ['1', '2', '3', '4', '5'].forEach((r) => {
-    filas.push(`<div class="cta n1"><span class="cod">${r}</span><span class="nom">${esc(nombreCuenta(r))}</span></div>`);
-    recorrer(r);
-  });
-  $('#plan-cuentas').innerHTML = `<div class="plan">${filas.join('')}</div>`;
 }
 
 const BASE = ['1', '2', '3', '4', '5', '3.1', '4.9', '5.9'];
