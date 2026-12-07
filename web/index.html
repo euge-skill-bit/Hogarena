@@ -17,10 +17,23 @@
       <h1>Hogareña</h1>
     </div>
     <div class="selector-mes" role="group" aria-label="Mes">
-      <button id="mes-ant" class="icono" aria-label="Mes anterior">‹</button>
-      <span id="mes-nombre">—</span>
-      <span id="mes-candado" class="candado"></span>
-      <button id="mes-sig" class="icono" aria-label="Mes siguiente">›</button>
+      <button id="mes-ant" class="icono mes-flecha" aria-label="Mes anterior" title="Mes anterior (Alt + ←)">‹</button>
+      <button type="button" id="mes-boton" class="mes-boton" aria-haspopup="dialog" aria-expanded="false" aria-controls="selector-meses" title="Elegir mes y año">
+        <span id="mes-nombre">—</span><span id="mes-candado" class="candado"></span><span class="mes-despliega" aria-hidden="true">▾</span>
+      </button>
+      <button id="mes-sig" class="icono mes-flecha" aria-label="Mes siguiente" title="Mes siguiente (Alt + →)">›</button>
+      <div id="selector-meses" class="selector-meses" role="dialog" aria-label="Elegir mes y año" hidden>
+        <div class="sm-anio">
+          <button type="button" class="icono" id="sm-anio-ant" aria-label="Año anterior">‹</button>
+          <b id="sm-anio">2026</b>
+          <button type="button" class="icono" id="sm-anio-sig" aria-label="Año siguiente">›</button>
+        </div>
+        <div class="sm-grilla" id="sm-grilla" role="grid"></div>
+        <div class="sm-pie">
+          <span class="sm-leyenda"><i class="sm-punto"></i> con movimientos · 🔒 cerrado</span>
+          <button type="button" class="secundario" id="sm-hoy">Ir a este mes</button>
+        </div>
+      </div>
     </div>
     <nav class="pestanas" aria-label="Secciones">
       <button data-vista="movimientos" class="activa"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h10"/></svg><span>Movimientos</span></button>
@@ -328,6 +341,7 @@
               <li>En la PC completá la fila de carga: Tab pasa de campo y Enter agrega. En el celular tocá "+".</li>
               <li>Después de agregar, los campos quedan vacíos para cargar el siguiente; se mantienen el tipo y la fecha, así cargás varios del mismo día seguidos.</li>
               <li>Al escribir el concepto, Hogareña completa la categoría y el medio de pago de la última vez.</li>
+              <li>Para cambiar de mes, tocá el nombre del mes arriba: se abre un calendario con el año y los 12 meses (los que tienen movimientos llevan un punto y los cerrados un candado). "Ir a este mes" vuelve al actual. También podés usar las flechas ‹ › o, en la PC, Alt + ← y Alt + →.</li>
               <li>Si te equivocaste, tocá Deshacer en el aviso, o editá el movimiento con doble clic (en el celular, tocándolo).</li>
               <li>Los atajos cargan de un toque las combinaciones de siempre. Se crean con "Guardar como atajo".</li></ul></details>
             <details><summary>Tickets con QR</summary><ul>

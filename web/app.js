@@ -2,7 +2,7 @@
 // App web sin compilación: habla con un Apps Script pegado a una planilla de Google Sheets.
 'use strict';
 
-const VERSION = '2.0.2';
+const VERSION = '2.0.3';
 // Versión mínima del script que esta app necesita (la manda `estado`).
 const VERSION_SCRIPT = 6;
 const LS_CONFIG = 'hog.config';
@@ -515,6 +515,51 @@ function renderMes() {
   c.className = 'candado ' + (cerrado ? 'cerrado' : 'abierto');
   c.innerHTML = (cerrado ? SVG_CANDADO : SVG_CANDADO_ABIERTO) + `<span>${cerrado ? 'Cerrado' : 'Abierto'}</span>`;
   c.title = cerrado ? 'Mes cerrado: no se puede editar' : 'Mes abierto: se puede editar';
+}
+
+/** Selector de mes y año: grilla de 12 meses con el año arriba (popover en la PC, hoja desde abajo en el celular). */
+function abrirSelectorMes() {
+  app.smAnio = Number(app.mes.slice(0, 4));
+  renderSelectorMes();
+  $('#selector-meses').hidden = false;
+  $('#mes-boton').setAttribute('aria-expanded', 'true');
+  document.body.classList.add('sm-abierto');
+  if (window.matchMedia('(max-width: 760px)').matches && !$('.sm-fondo')) {
+    const f = document.createElement('div');
+    f.className = 'sm-fondo';
+    f.addEventListener('click', cerrarSelectorMes);
+    // En el mismo contenedor que la hoja, para que el fondo quede debajo de ella y no la tape.
+    $('.selector-mes').appendChild(f);
+  }
+  const sel = $('#sm-grilla [aria-selected=true]') || $('#sm-grilla [data-sm-mes]');
+  if (sel) sel.focus();
+}
+
+function cerrarSelectorMes() {
+  $('#selector-meses').hidden = true;
+  $('#mes-boton').setAttribute('aria-expanded', 'false');
+  document.body.classList.remove('sm-abierto');
+  const f = $('.sm-fondo');
+  if (f) f.remove();
+}
+
+function renderSelectorMes() {
+  const anio = app.smAnio;
+  $('#sm-anio').textContent = anio;
+  const hoy = hoyIso().slice(0, 7);
+  const r = (app.estado && app.estado.resumen) || {};
+  const conMovs = new Set();
+  Object.keys(r).forEach((c) => Object.keys(r[c]).forEach((m) => conMovs.add(m)));
+  // Más de 3 meses hacia adelante se ve atenuado (se puede elegir igual, por ejemplo para cuotas).
+  let limite = hoy;
+  for (let i = 0; i < 3; i++) limite = C.mesSiguiente(limite);
+  $('#sm-grilla').innerHTML = MESES.map((n, i) => {
+    const mes = `${anio}-${String(i + 1).padStart(2, '0')}`;
+    const cerrado = mesCerrado(mes);
+    const etiqueta = `${n.charAt(0).toUpperCase() + n.slice(1)} ${anio}${cerrado ? ', cerrado' : ''}${conMovs.has(mes) ? ', con movimientos' : ''}${mes === hoy ? ', mes actual' : ''}`;
+    return `<button type="button" class="sm-mes${mes === hoy ? ' actual' : ''}${mes > limite ? ' lejano' : ''}" data-sm-mes="${mes}" role="gridcell"
+      aria-selected="${mes === app.mes}" aria-label="${etiqueta}">${n.slice(0, 3)}${cerrado ? '<span class="sm-candado" aria-hidden="true">🔒</span>' : ''}${conMovs.has(mes) ? '<i class="sm-punto" aria-hidden="true"></i>' : ''}</button>`;
+  }).join('');
 }
 
 // ───────────────────────── Movimientos: lectura de asientos ─────────────────────────
@@ -2651,6 +2696,36 @@ async function terminarBienvenida() {
 function conectarEventos() {
   $$('[data-vista]').forEach((b) => b.addEventListener('click', () => irA(b.dataset.vista)));
   $('#mes-ant').addEventListener('click', () => cambiarMes(C.mesAnterior(app.mes)));
+  $('#mes-boton').addEventListener('click', () => ($('#selector-meses').hidden ? abrirSelectorMes() : cerrarSelectorMes()));
+  $('#sm-anio-ant').addEventListener('click', () => { app.smAnio--; renderSelectorMes(); });
+  $('#sm-anio-sig').addEventListener('click', () => { app.smAnio++; renderSelectorMes(); });
+  $('#sm-hoy').addEventListener('click', () => { cerrarSelectorMes(); cambiarMes(hoyIso().slice(0, 7)); });
+  $('#sm-grilla').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-sm-mes]');
+    if (b) { cerrarSelectorMes(); if (b.dataset.smMes !== app.mes) cambiarMes(b.dataset.smMes); }
+  });
+  $('#sm-grilla').addEventListener('keydown', (e) => {
+    const paso = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -4, ArrowDown: 4 }[e.key];
+    if (!paso) return;
+    e.preventDefault();
+    const bs = $$('#sm-grilla [data-sm-mes]');
+    const i = bs.indexOf(document.activeElement);
+    const j = i + paso;
+    if (j < 0) { app.smAnio--; renderSelectorMes(); $$('#sm-grilla [data-sm-mes]')[j + 12].focus(); return; }
+    if (j > 11) { app.smAnio++; renderSelectorMes(); $$('#sm-grilla [data-sm-mes]')[j - 12].focus(); return; }
+    bs[j].focus();
+  });
+  document.addEventListener('click', (e) => {
+    if (!$('#selector-meses').hidden && !e.target.closest('#selector-meses, #mes-boton')) cerrarSelectorMes();
+  });
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && !$('#selector-meses').hidden) { cerrarSelectorMes(); $('#mes-boton').focus(); return; }
+    // Alt + ← / → cambian de mes (en la PC), salvo mientras se escribe en un campo.
+    if (e.altKey && (e.key === 'ArrowLeft' || e.key === 'ArrowRight') && !e.target.closest('input, textarea, select, [contenteditable]')) {
+      e.preventDefault();
+      cambiarMes(e.key === 'ArrowLeft' ? C.mesAnterior(app.mes) : C.mesSiguiente(app.mes));
+    }
+  });
   $('#mes-sig').addEventListener('click', () => cambiarMes(C.mesSiguiente(app.mes)));
   document.addEventListener('click', (e) => {
     // Cerrar y Cancelar de los diálogos: son type="button" para que Enter active el botón de aceptar.

@@ -86,9 +86,34 @@ label > input, label > select { color: var(--texto); font-weight: 400; font-size
 .marca img { border-radius: 8px; }
 .marca h1 { margin: 0; font-size: 22px; font-weight: 700; letter-spacing: -.3px; }
 .selector-mes { display: flex; align-items: center; background: #fff; border: 1px solid var(--borde); border-radius: 10px; }
-.selector-mes .icono { width: 44px; height: 44px; font-size: 20px; }
-#mes-nombre { font-weight: 600; min-width: 120px; text-align: center; }
-.candado { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; border-radius: 999px; padding: 3px 8px; margin-left: 6px; }
+.selector-mes { position: relative; }
+.selector-mes .mes-flecha { width: 44px; height: 44px; font-size: 26px; line-height: 1; color: var(--texto, #1A1F2B); }
+.mes-boton { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 10px; border: 0; background: none; border-radius: 8px; font: inherit; cursor: pointer; color: inherit; }
+.mes-boton:hover, .mes-boton[aria-expanded=true] { background: #EEF0F3; }
+#mes-nombre { font-weight: 600; min-width: 112px; text-align: center; }
+.mes-despliega { color: var(--suave); font-size: 12px; }
+.selector-meses { position: absolute; top: calc(100% + 6px); left: 50%; transform: translateX(-50%); z-index: 70; width: 300px; background: #fff;
+  border: 1px solid var(--borde); border-radius: 12px; box-shadow: 0 12px 32px rgba(16, 24, 40, .18); padding: 10px; }
+.selector-meses[hidden] { display: none; }
+.sm-anio { display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px; }
+.sm-anio b { font-size: 17px; }
+.sm-grilla { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+.sm-mes { position: relative; min-height: 44px; border: 1px solid transparent; border-radius: 8px; background: #F6F7F9; font: inherit; font-weight: 500; cursor: pointer; color: inherit; }
+.sm-mes:hover, .sm-mes:focus-visible { background: #E9EDF1; }
+.sm-mes.actual { border-color: var(--acento); }
+.sm-mes[aria-selected=true] { background: var(--acento); color: #fff; font-weight: 700; }
+.sm-mes.lejano { opacity: .55; }
+.sm-mes .sm-punto { position: absolute; left: 50%; bottom: 5px; transform: translateX(-50%); }
+.sm-mes .sm-candado { position: absolute; top: 2px; right: 4px; font-size: 10px; }
+.sm-punto { display: inline-block; width: 5px; height: 5px; border-radius: 50%; background: var(--acento); }
+.sm-mes[aria-selected=true] .sm-punto { background: #fff; }
+.sm-pie { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 8px; }
+.sm-leyenda { font-size: 11.5px; color: var(--suave); }
+.sm-pie .secundario { min-height: 40px; }
+/* Con el selector abierto en el celular, los botones flotantes no lo tapan. */
+body.sm-abierto .flotantes { display: none !important; }
+.sm-fondo { position: fixed; inset: 0; background: rgba(0, 0, 0, .35); z-index: 69; }
+.candado { display: inline-flex; align-items: center; gap: 3px; font-size: 11px; border-radius: 999px; padding: 2px 6px; }
 .candado svg { width: 13px; height: 13px; }
 .candado.abierto { color: var(--acento); background: var(--acento-suave); }
 .candado.cerrado { color: var(--oscuro); background: #E5E7EB; }
@@ -452,6 +477,10 @@ mark.r-fecha { background: #EDE4FA; }
   .marca img { width: 28px; height: 28px; }
   .selector-mes { margin-left: auto; }
   #mes-nombre { min-width: 0; font-size: 13px; }
+  /* En el celular el selector sale como una hoja desde abajo. */
+  .selector-meses { position: fixed; top: auto; bottom: 0; left: 0; right: 0; transform: none; width: auto; border-radius: 16px 16px 0 0;
+    padding: 14px 14px calc(14px + env(safe-area-inset-bottom)); }
+  .sm-mes { min-height: 52px; }
   .candado span { display: none; }
   .pestanas {
     position: fixed; left: 0; right: 0; bottom: 0; z-index: 30; background: #fff; border-top: 1px solid var(--borde);
