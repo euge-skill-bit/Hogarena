@@ -138,4 +138,4 @@ node dev/servidor.js     # sirve la app y simula la planilla con el mismo Code.g
 
 ## Estado
 
-Versión 0.1 publicada (app 0.1.6, `CACHE` hogarena-v7, script v2). Repo `euge-skill-bit/Hogarena`. Repo público con Pages activo. Planilla creada e implementada. Se trabaja en la carpeta local de la usuaria y se sube a GitHub desde ahí. Pendiente: que pegue el script v2 (Nueva versión de la implementación) y probar con la planilla real.
+Versión 0.1 publicada (app 0.1.7, `CACHE` hogarena-v8, script v2). Repo `euge-skill-bit/Hogarena`. Repo público con Pages activo. Planilla creada e implementada. Se trabaja en la carpeta local de la usuaria y se sube a GitHub desde ahí. Pendiente: que pegue el script v2 (Nueva versión de la implementación) y probar con la planilla real.

@@ -2,7 +2,7 @@
 // App web sin compilación: habla con un Apps Script pegado a una planilla de Google Sheets.
 'use strict';
 
-const VERSION = '0.1.6';
+const VERSION = '0.1.7';
 // Versión mínima del script que esta app necesita (la manda `estado`).
 const VERSION_SCRIPT = 2;
 const LS_CONFIG = 'hog.config';
@@ -1610,6 +1610,9 @@ async function bajaCuenta(codigo) {
 }
 
 /** Diálogo de alta o edición de cuenta. tipo: rubro-gasto, rubro-ingreso, medio, tarjeta, prestamo, sub o editar. */
+/** ¿El nombre parece de una tarjeta de crédito? (para no crearla como medio de pago por error) */
+const pareceTarjeta = (nombre) => /\b(t\.?\s*cred\w*|tarj\w*|visa|master\w*|amex|american express|cabal|diners)\b/.test(sinAcentos(nombre)) && !/debito/.test(sinAcentos(nombre));
+
 async function dialogoCuenta(tipo, codigo) {
   const editando = tipo === 'editar' ? cuenta(codigo) : null;
   const uso = editando ? editando.uso : { medio: 'medio', tarjeta: 'tarjeta', prestamo: 'prestamo' }[tipo] || '';
@@ -1638,6 +1641,14 @@ async function dialogoCuenta(tipo, codigo) {
   if (!ok) return;
   const nombre = $('#cuenta-nombre').value.trim();
   if (!nombre) return;
+  if (tipo === 'medio' && pareceTarjeta(nombre)) {
+    const comoTarjeta = await pedir({
+      titulo: '¿Es una tarjeta de crédito?',
+      texto: `"${nombre}" parece una tarjeta de crédito. Las tarjetas van en Tarjetas (son deuda): así lo que compres con ella suma a lo que se debe y no baja la plata disponible. Si es una billetera o una tarjeta de débito, cancelá y queda como medio de pago.`,
+      boton: 'Crearla como tarjeta',
+    });
+    if (comoTarjeta) return dialogoCuentaConNombre('tarjeta', nombre);
+  }
   const datos = { nombre, cierre: $('#cuenta-cierre').value, vencimiento: $('#cuenta-venc').value };
   if (editando) datos.codigo = editando.codigo;
   else {
@@ -1841,8 +1852,32 @@ function renderBienvenida() {
   $('#paso-sig').textContent = bien.paso === PASOS.length - 1 ? 'Terminar' : 'Siguiente';
 }
 
+/** Abre el alta de una cuenta con el nombre ya escrito. */
+function dialogoCuentaConNombre(tipo, nombre) {
+  setTimeout(() => { $('#cuenta-nombre').value = nombre; }, 0);
+  return dialogoCuenta(tipo);
+}
+
 async function pasoSiguiente() {
   leerPasoBienvenida();
+  if (bien.paso === 2) {
+    // Tarjetas de crédito escritas entre los medios de pago: se ofrece pasarlas a Tarjetas.
+    const medios = lineasTexto(bien.medios);
+    const dudosas = medios.filter(pareceTarjeta);
+    if (dudosas.length) {
+      const mover = await pedir({
+        titulo: '¿Son tarjetas de crédito?',
+        texto: `Entre los medios de pago hay nombres que parecen tarjetas de crédito: ${dudosas.join(', ')}. Las tarjetas van en su propia lista (son deuda). Si son de débito o billeteras, dejalas donde están.`,
+        boton: 'Pasarlas a Tarjetas',
+      });
+      if (mover) {
+        bien.medios = medios.filter((n) => !dudosas.includes(n)).join('\n');
+        bien.tarjetas = lineasTexto(bien.tarjetas).concat(dudosas).join('\n');
+        renderBienvenida();
+        return;
+      }
+    }
+  }
   if (bien.paso < PASOS.length - 1) {
     if (bien.paso === 0 && bien.rubros) {
       // Si cambiaron los nombres, se actualizan los rubros de ingresos sugeridos.
@@ -1948,7 +1983,13 @@ function conectarEventos() {
   $('#m-categoria').addEventListener('change', renderForm);
   $('#form-mov').addEventListener('input', actualizarPrevia);
   $('#form-mov').addEventListener('change', actualizarPrevia);
-  $('#m-monto').addEventListener('blur', () => { const v = leerMonto($('#m-monto').value); if (v) $('#m-monto').value = formato.format(v); });
+  // Al salir de cualquier campo de importe, se muestra con dos decimales (1500 → 1.500,00).
+  document.addEventListener('focusout', (e) => {
+    const el = e.target;
+    if (el.tagName !== 'INPUT' || el.inputMode !== 'decimal' || !el.value.trim()) return;
+    const v = leerMonto(el.value);
+    if (v) { el.value = formato.format(v); el.dispatchEvent(new Event('input', { bubbles: true })); }
+  });
 
   $('#lista-mov').addEventListener('click', (e) => {
     const tr = e.target.closest('tr[data-id]');
