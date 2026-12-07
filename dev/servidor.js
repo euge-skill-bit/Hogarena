@@ -77,9 +77,10 @@ const planilla = {
   deleteSheet: (h) => hojas.delete(h.nombre),
 };
 
+const cache = new Map();
 const contexto = vm.createContext({
   console,
-  process: { env: { SUELTO: process.env.SUELTO } },
+  process: { env: { SUELTO: process.env.SUELTO, SIN_COTIZ: process.env.SIN_COTIZ } },
   // Con SUELTO=1 se simula un script que no está pegado a una planilla.
   SpreadsheetApp: {
     getActive: () => (process.env.SUELTO ? null : planilla),
@@ -90,6 +91,21 @@ const contexto = vm.createContext({
     getScriptProperties: () => ({ getProperty: (k) => props.get(k) ?? null, setProperty: (k, v) => props.set(k, v) }),
   },
   LockService: { getScriptLock: () => ({ waitLock() {}, releaseLock() {} }) },
+  // Cotizaciones de ejemplo (con el formato de DolarAPI): el simulador no sale a internet.
+  // Con SIN_COTIZ=1 se simula que la fuente no responde.
+  UrlFetchApp: {
+    fetch: (url) => {
+      if (process.env.SIN_COTIZ) throw new Error('sin conexión (simulado)');
+      const f = new Date().toISOString();
+      const casa = (c, n, compra, venta) => ({ moneda: 'USD', casa: c, nombre: n, compra, venta, fechaActualizacion: f });
+      const datos = url.includes('/eur')
+        ? { moneda: 'EUR', casa: 'oficial', nombre: 'Euro', compra: 1150, venta: 1220, fechaActualizacion: f }
+        : [casa('oficial', 'Oficial', 1040, 1090), casa('blue', 'Blue', 1180, 1200), casa('bolsa', 'Bolsa', 1165.5, 1171.2),
+          casa('contadoconliqui', 'Contado con liquidación', 1190, 1195), casa('tarjeta', 'Tarjeta', 1690, 1744)];
+      return { getContentText: () => JSON.stringify(datos), getResponseCode: () => 200 };
+    },
+  },
+  CacheService: { getScriptCache: () => ({ get: (k) => cache.get(k) ?? null, put: (k, v) => cache.set(k, v), remove: (k) => cache.delete(k) }) },
   ContentService: {
     MimeType: { JSON: 'application/json' },
     createTextOutput: (t) => ({ texto: t, setMimeType() { return this; } }),

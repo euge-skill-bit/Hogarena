@@ -356,6 +356,46 @@
     return { filas, total: { presupuesto: pesos(p), real: pesos(real), diferencia: pesos(p - real), uso: p ? real / p : 0 } };
   }
 
+  // ───────────── Moneda extranjera ─────────────
+  // La partida doble siempre se hace en pesos. En las líneas de cuentas en otra moneda se guarda además
+  // el monto en esa moneda (`montoOrig`) y la cotización usada, para saber cuántos dólares o euros hay.
+
+  /** Pesos = monto en moneda × cotización, redondeado al centavo. */
+  const aPesos = (montoOrig, cotizacion) => pesos(Math.round((Number(montoOrig) || 0) * (Number(cotizacion) || 0) * 100));
+
+  /**
+   * Marca las líneas de cuentas en moneda extranjera. monedaDe(cuenta) → '' | 'USD' | 'EUR'.
+   * Devuelve las mismas líneas con { moneda, montoOrig, cotizacion } en las que correspondan.
+   * Si hay cuentas de dos monedas extranjeras distintas en el mismo asiento, avisa (hay que hacerlo en dos pasos).
+   */
+  function anotarMoneda(lineas, monedaDe, montoOrig, cotizacion) {
+    const monedas = [...new Set(lineas.map((l) => monedaDe(l.cuenta)).filter(Boolean))];
+    if (monedas.length > 1) throw new Error('No se pueden mezclar dos monedas extranjeras en un mismo movimiento: pasalo primero a pesos.');
+    if (!monedas.length) return lineas;
+    if (!(Number(montoOrig) > 0) || !(Number(cotizacion) > 0)) throw new Error(`Falta el monto en ${monedas[0]} o la cotización`);
+    return lineas.map((l) => (monedaDe(l.cuenta)
+      ? Object.assign({}, l, { moneda: monedas[0], montoOrig: pesos(centavos(montoOrig)), cotizacion: Number(cotizacion) })
+      : l));
+  }
+
+  /**
+   * Cotización a usar: tipo = 'bolsa' (MEP), 'oficial', 'blue' o 'manual'; lado = 'compra' o 'venta'.
+   * El euro solo tiene la oficial en la fuente: para el euro se usa esa (o la manual).
+   * Devuelve { valor, tipo, fecha } o null si no hay dato.
+   */
+  function cotizacionDe(cotizaciones, config, moneda, lado) {
+    const tipo = (config && config.cotizacion) || 'bolsa';
+    if (tipo === 'manual') {
+      const v = Number(((config && config.manual) || {})[moneda]);
+      return v > 0 ? { valor: v, tipo: 'manual', fecha: config.manual.fecha || '' } : null;
+    }
+    const tabla = (cotizaciones || {})[moneda] || {};
+    const c = tabla[tipo] || tabla.oficial;
+    if (!c) return null;
+    const v = Number(c[lado || 'compra']) || Number(c.venta) || Number(c.compra);
+    return v > 0 ? { valor: v, tipo: tabla[tipo] ? tipo : 'oficial', fecha: (cotizaciones && cotizaciones.fecha) || '' } : null;
+  }
+
   // ───────────── Comparaciones ─────────────
 
   /** El mismo mes del año anterior: '2026-12' → '2025-12'. */
@@ -436,6 +476,7 @@
     fechaDia, mesResumen, vencimientoResumen, cantidadCuotas, resumenesTarjeta,
     presupuestoVsReal, presupuestoDelMes,
     mesAnioAnterior, variacion, comparacionAnual, fijosVariables,
+    aPesos, anotarMoneda, cotizacionDe,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else raiz.Contable = api;

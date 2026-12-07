@@ -14,16 +14,19 @@ const HOJAS = {
   cuentas: {
     nombre: 'Cuentas',
     // `fijo`: 'si' en las categorías de gasto fijo (alquiler, expensas…); se agregó al final en el script v4.
-    cols: ['codigo', 'nombre', 'tipo', 'padre', 'uso', 'activa', 'cierre', 'vencimiento', 'orden', 'actualizado', 'usuario', 'fijo'],
-    texto: ['codigo', 'nombre', 'tipo', 'padre', 'uso', 'activa', 'fijo'],
+    // `moneda` (script v5): '' = pesos; 'USD' o 'EUR' para cuentas en moneda extranjera.
+    cols: ['codigo', 'nombre', 'tipo', 'padre', 'uso', 'activa', 'cierre', 'vencimiento', 'orden', 'actualizado', 'usuario', 'fijo', 'moneda'],
+    texto: ['codigo', 'nombre', 'tipo', 'padre', 'uso', 'activa', 'fijo', 'moneda'],
   },
   // Una fila por línea de asiento. Todas las líneas de un asiento comparten `id` y `numero`.
   asientos: {
     nombre: 'Asientos',
     cols: ['id', 'numero', 'linea', 'fecha', 'concepto', 'cuenta', 'debe', 'haber', 'tipo', 'cuotas',
-      'notas', 'usuario', 'conciliado', 'origen', 'creado', 'actualizado', 'vencimiento'],
+      'notas', 'usuario', 'conciliado', 'origen', 'creado', 'actualizado', 'vencimiento', 'moneda', 'montoOrig', 'cotizacion'],
     // `vencimiento`: fecha de vencimiento de la factura (impuestos y servicios), para las compensaciones.
-    texto: ['id', 'fecha', 'concepto', 'cuenta', 'tipo', 'cuotas', 'notas', 'usuario', 'conciliado', 'origen', 'vencimiento'],
+    // `moneda`, `montoOrig`, `cotizacion` (script v5): en las líneas de cuentas en moneda extranjera, el monto en esa
+    // moneda y la cotización usada. `debe`/`haber` siguen siempre en pesos (la partida doble se hace en pesos).
+    texto: ['id', 'fecha', 'concepto', 'cuenta', 'tipo', 'cuotas', 'notas', 'usuario', 'conciliado', 'origen', 'vencimiento', 'moneda'],
   },
   cierres: {
     nombre: 'Cierres',
@@ -52,6 +55,11 @@ const ZONA = 'America/Argentina/Buenos_Aires';
 const TIPOS_CUENTA = { 1: 'activo', 2: 'pasivo', 3: 'patrimonio', 4: 'ingreso', 5: 'gasto' };
 const TIPOS_ASIENTO = ['gasto', 'ingreso', 'pago_tarjeta', 'transferencia', 'prestamo', 'apertura', 'ajuste', 'arqueo'];
 const ORIGENES = ['manual', 'voz', 'ticket', 'atajo', 'sistema'];
+const MONEDAS = ['USD', 'EUR'];
+// Cotización para valuar: casas de DolarAPI (https://dolarapi.com). 'manual' = la cargan en Ajustes.
+const TIPOS_COTIZACION = ['bolsa', 'oficial', 'blue', 'manual'];
+const URL_DOLARES = 'https://dolarapi.com/v1/dolares';
+const URL_EURO = 'https://dolarapi.com/v1/cotizaciones/eur';
 const CARPETA_RESPALDO = 'Hogareña respaldos';
 
 // Cuentas que la app necesita siempre (el resto lo arma la familia en la bienvenida).
@@ -243,6 +251,7 @@ const ACCIONES = {
       id: a.id, numero, linea: i + 1, fecha: a.fecha, concepto: a.concepto, cuenta: l.cuenta,
       debe: l.debe || '', haber: l.haber || '', tipo: a.tipo, cuotas: a.cuotas, notas: a.notas,
       usuario, conciliado: '', origen: a.origen, creado, actualizado: ahora, vencimiento: a.vencimiento,
+      moneda: l.moneda || '', montoOrig: l.moneda ? l.montoOrig : '', cotizacion: l.moneda ? l.cotizacion : '',
     }));
     insertarVarias('asientos', nuevas);
     return { numero, id: a.id };
@@ -405,6 +414,26 @@ const ACCIONES = {
     return {};
   },
 
+  /** Cotizaciones del día (DolarAPI), con caché de 30 minutos. Si la fuente falla, devuelve la última guardada. */
+  cotizaciones: () => ({ cotizaciones: cotizacionesAlDia(true) }),
+
+  /** Configuración de la familia: qué cotización se usa para valuar y, si es manual, los valores. */
+  configGuardar: (d, usuario) => {
+    const props = PropertiesService.getScriptProperties();
+    if (d.cotizacion !== undefined) {
+      if (TIPOS_COTIZACION.indexOf(String(d.cotizacion)) < 0) throw new Error('Tipo de cotización desconocido');
+      props.setProperty('COTIZ_TIPO', String(d.cotizacion));
+    }
+    if (d.manual) {
+      const m = {};
+      MONEDAS.forEach((mon) => { const v = num(d.manual[mon]); if (v > 0) m[mon] = Math.round(v * 10000) / 10000; });
+      m.fecha = hoy();
+      props.setProperty('COTIZ_MANUAL', JSON.stringify(m));
+    }
+    insertar('historial', { fecha: ahoraIso(), accion: 'configuración', usuario, detalle: JSON.stringify(d).slice(0, 300) });
+    return { config: configFamilia() };
+  },
+
   mesCerrar: (d, usuario) => {
     exigirPin(d.pin);
     const mes = validarMes(d.mes);
@@ -480,6 +509,15 @@ function estado(mes) {
   const tarjetas = filas.filter((f) => usoTarjeta[f.cuenta] && f.fecha >= desdeTarjetas)
     .map((f) => ({ id: f.id, fecha: f.fecha, concepto: f.concepto, cuenta: f.cuenta, debe: num(f.debe), haber: num(f.haber), cuotas: f.cuotas, tipo: f.tipo }));
   const presupuesto = leer('presupuesto').map((f) => ({ mes: f.mes, cuenta: f.cuenta, monto: num(f.monto) }));
+  // Moneda extranjera: saldo en la moneda de cada cuenta (Debe suma, Haber resta) y lo que costó en pesos.
+  const monedas = {};
+  filas.forEach((f) => {
+    if (!f.moneda || !num(f.montoOrig)) return;
+    const x = (monedas[f.cuenta] = monedas[f.cuenta] || { moneda: f.moneda, saldo: 0, pesos: 0 });
+    const signo = num(f.debe) ? 1 : -1;
+    x.saldo = redondear(x.saldo + signo * num(f.montoOrig));
+    x.pesos = redondear(x.pesos + num(f.debe) - num(f.haber));
+  });
 
   return {
     mes,
@@ -490,6 +528,9 @@ function estado(mes) {
     tarjetas,
     desdeTarjetas,
     presupuesto,
+    monedas,
+    cotizaciones: cotizacionesAlDia(false),
+    config: configFamilia(),
     conceptos: Object.keys(conceptos).map((k) => conceptos[k])
       .sort((a, b) => (a.creado < b.creado ? 1 : -1)).slice(0, 400),
     cierres: leer('cierres').filter((c) => c.cerrado === 'si').map((c) => c.mes),
@@ -498,7 +539,7 @@ function estado(mes) {
     ultimaFecha: ultimo,
     hayPin: !!PropertiesService.getScriptProperties().getProperty('ADMIN_PIN'),
     // La app usa este número para saber qué funciones tiene el script publicado.
-    version: 4,
+    version: 5,
   };
 }
 
@@ -523,6 +564,7 @@ function guardarCuenta(d, usuario) {
     c.cierre = dia(d.cierre);
     c.vencimiento = dia(d.vencimiento);
     c.fijo = c.tipo === 'gasto' && d.fijo === 'si' ? 'si' : '';
+    c.moneda = validarMoneda(d.moneda, c.tipo);
     c.actualizado = ahoraIso();
     c.usuario = usuario;
     insertar('cuentas', c);
@@ -538,6 +580,12 @@ function guardarCuenta(d, usuario) {
   if (d.vencimiento !== undefined) c.vencimiento = dia(d.vencimiento);
   if (d.orden !== undefined) c.orden = num(d.orden);
   if (d.fijo !== undefined) c.fijo = c.tipo === 'gasto' && d.fijo === 'si' ? 'si' : '';
+  if (d.moneda !== undefined && validarMoneda(d.moneda, c.tipo) !== String(c.moneda || '')) {
+    if (leer('asientos').some((f) => f.cuenta === c.codigo)) {
+      throw new Error('No se puede cambiar la moneda de una cuenta que ya tiene movimientos');
+    }
+    c.moneda = validarMoneda(d.moneda, c.tipo);
+  }
   c.actualizado = ahoraIso();
   c.usuario = usuario;
   escribir('cuentas', c);
@@ -632,6 +680,13 @@ function validarAsiento(d) {
   (d.lineas || []).forEach((l) => {
     const linea = { cuenta: String(l.cuenta || ''), debe: redondear(num(l.debe)), haber: redondear(num(l.haber)) };
     if (!linea.cuenta) throw new Error('Falta una cuenta');
+    if (l.moneda) {
+      if (MONEDAS.indexOf(String(l.moneda)) < 0) throw new Error('Moneda desconocida: ' + l.moneda);
+      linea.moneda = String(l.moneda);
+      linea.montoOrig = redondear(num(l.montoOrig));
+      linea.cotizacion = Math.round(num(l.cotizacion) * 10000) / 10000;
+      if (linea.montoOrig <= 0 || linea.cotizacion <= 0) throw new Error('Falta el monto en ' + linea.moneda + ' o la cotización');
+    }
     if (linea.debe < 0 || linea.haber < 0) throw new Error('Los montos van en positivo');
     if (linea.debe && linea.haber) throw new Error('Cada línea va al Debe o al Haber, no a los dos');
     if (!linea.debe && !linea.haber) return;
@@ -686,6 +741,62 @@ function validarUso(uso, tipo) {
   if (tipo === 'activo' && (u === 'medio' || u === 'prestamo')) return u;
   if (tipo === 'pasivo' && (u === 'tarjeta' || u === 'prestamo')) return u;
   return '';
+}
+
+// ───────────────────────── Cotizaciones ─────────────────────────
+
+/**
+ * Correr una vez desde el editor después de pegar el script v5: pide permiso para conectarse a internet
+ * (DolarAPI) y muestra la cotización en el registro. Sin ese permiso, la app no puede traer cotizaciones.
+ */
+function probarCotizaciones() {
+  CacheService.getScriptCache().remove('COTIZ');
+  const c = cotizacionesAlDia(true);
+  Logger.log('Dólar MEP: ' + JSON.stringify(c.USD.bolsa) + ' · Oficial: ' + JSON.stringify(c.USD.oficial) + ' · Euro: ' + JSON.stringify(c.EUR.oficial));
+}
+
+function validarMoneda(m, tipo) {
+  const v = String(m || '').toUpperCase();
+  if (!v) return '';
+  if (MONEDAS.indexOf(v) < 0) throw new Error('Moneda desconocida: ' + m);
+  if (tipo !== 'activo' && tipo !== 'pasivo') throw new Error('Solo las cuentas de activo o pasivo pueden estar en otra moneda');
+  return v;
+}
+
+function configFamilia() {
+  const props = PropertiesService.getScriptProperties();
+  let manual = {};
+  try { manual = JSON.parse(props.getProperty('COTIZ_MANUAL') || '{}'); } catch (e) { manual = {}; }
+  return { cotizacion: props.getProperty('COTIZ_TIPO') || 'bolsa', manual };
+}
+
+/**
+ * Cotizaciones: { fecha, actualizado, fuente, USD: { bolsa: { compra, venta }, oficial, blue, … }, EUR: { oficial } }.
+ * Con `buscar`, las pide a DolarAPI (si la caché de 30 minutos venció) y guarda la última buena en una propiedad.
+ * Sin `buscar` (en `estado`, para no demorarlo) devuelve la última guardada. Si la fuente falla, también.
+ */
+function cotizacionesAlDia(buscar) {
+  const props = PropertiesService.getScriptProperties();
+  const guardada = () => { try { return JSON.parse(props.getProperty('COTIZ') || 'null'); } catch (e) { return null; } };
+  if (!buscar) return guardada();
+  const cache = CacheService.getScriptCache();
+  const enCache = cache.get('COTIZ');
+  if (enCache) return JSON.parse(enCache);
+  try {
+    const dolares = JSON.parse(UrlFetchApp.fetch(URL_DOLARES, { muteHttpExceptions: false }).getContentText());
+    const euro = JSON.parse(UrlFetchApp.fetch(URL_EURO, { muteHttpExceptions: false }).getContentText());
+    const c = { fecha: hoy(), actualizado: ahoraIso(), fuente: 'DolarAPI', USD: {}, EUR: {} };
+    (dolares || []).forEach((x) => { if (x && x.casa) c.USD[x.casa] = { compra: num(x.compra), venta: num(x.venta), fecha: x.fechaActualizacion || '' }; });
+    if (euro && euro.casa) c.EUR[euro.casa] = { compra: num(euro.compra), venta: num(euro.venta), fecha: euro.fechaActualizacion || '' };
+    if (!c.USD.oficial && !c.USD.bolsa) throw new Error('Respuesta sin cotizaciones');
+    props.setProperty('COTIZ', JSON.stringify(c));
+    cache.put('COTIZ', JSON.stringify(c), 1800);
+    return c;
+  } catch (e) {
+    const g = guardada();
+    if (g) { g.error = 'No se pudo actualizar: se usa la última guardada'; return g; }
+    throw new Error('No se pudo obtener la cotización (' + e.message + '). Cargala a mano en Ajustes.');
+  }
 }
 
 function mesMenos(mes, n) {

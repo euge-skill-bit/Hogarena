@@ -2,9 +2,9 @@
 // App web sin compilación: habla con un Apps Script pegado a una planilla de Google Sheets.
 'use strict';
 
-const VERSION = '0.2.3';
+const VERSION = '2.0.0';
 // Versión mínima del script que esta app necesita (la manda `estado`).
-const VERSION_SCRIPT = 4;
+const VERSION_SCRIPT = 5;
 const LS_CONFIG = 'hog.config';
 const LS_CACHE = 'hog.cache';
 const LS_COLA = 'hog.cola';
@@ -298,6 +298,7 @@ function aplicarLocal(op) {
       const lineas = d.lineas.map((l, i) => ({
         id: d.id, numero, linea: i + 1, fecha: d.fecha, concepto: d.concepto, cuenta: l.cuenta, debe: l.debe || 0, haber: l.haber || 0,
         tipo: d.tipo, cuotas: d.cuotas || '', notas: d.notas || '', usuario: config.nombre || '', conciliado: '', origen: d.origen || 'manual',
+        moneda: l.moneda || '', montoOrig: l.montoOrig || '', cotizacion: l.cotizacion || '',
         pendiente: true,
       }));
       lineas.forEach((l) => sumarResumen(l, 1));
@@ -820,6 +821,7 @@ function renderForm() {
   $('#btn-cancelar-edicion').hidden = !app.editando;
   $('#btn-guardar-otro').hidden = !!app.editando;
   if (!$('#m-fecha').value) $('#m-fecha').value = fechaPorDefecto();
+  actualizarMonedaForm();
   if (cerrado && !$('#form-mov').dataset.avisoCerrado) {
     $('#m-asiento').textContent = `${nombreMes(app.mes)} está cerrado: lo que cargues tiene que ir con fecha de un mes abierto.`;
   } else actualizarPrevia();
@@ -843,6 +845,101 @@ function datosForm() {
     sentido: $('#m-sentido').value,
     prestamo: $('#m-prestamo').value,
   };
+}
+
+// ───────────────────────── Moneda extranjera ─────────────────────────
+
+const monedaDe = (codigo) => ((cuenta(codigo) || {}).moneda || '');
+const SIMBOLO = { USD: 'US$', EUR: '€' };
+
+/** Cotización del día con la configuración de la familia (null si todavía no hay). */
+function cotizacionHoy(moneda, lado) {
+  const e = app.estado || {};
+  return C.cotizacionDe(e.cotizaciones, e.config, moneda, lado);
+}
+
+/** Pide las cotizaciones al script una vez por día (las trae de DolarAPI, con caché). */
+async function actualizarCotizaciones(forzar) {
+  const e = app.estado;
+  if (!e || !e.config) return;
+  if (!forzar && (app.cotizPedida || (e.cotizaciones && e.cotizaciones.fecha === hoyIso()))) return;
+  app.cotizPedida = true;
+  try {
+    const j = await api('cotizaciones', {});
+    e.cotizaciones = j.cotizaciones;
+    if (j.cotizaciones && j.cotizaciones.error) toast(j.cotizaciones.error, true);
+    actualizarMonedaForm();
+    if (app.vista === 'ajustes') renderCotizacion();
+    if (app.vista === 'balance') renderBalance();
+  } catch (err) { if (forzar) toast(err.message, true); }
+}
+
+/** Moneda extranjera del movimiento que se está cargando ('' si todo es en pesos) y de qué lado está. */
+function monedaDelForm() {
+  try {
+    // Con monto 1 para saber de qué lado queda la cuenta aunque todavía no haya monto.
+    const ls = C.armarLineas(Object.assign(datosForm(), { monto: 1 }));
+    const l = ls.find((x) => x.cuenta && monedaDe(x.cuenta));
+    return l ? { moneda: monedaDe(l.cuenta), lado: C.centavos(l.debe) ? 'venta' : 'compra' } : null;
+  } catch (e) { return null; }
+}
+
+/** Muestra u oculta "Monto en US$" y "Cotización" y completa la cotización del día si está vacía. */
+function actualizarMonedaForm() {
+  const mf = monedaDelForm();
+  $('.c-montoorig').hidden = !mf;
+  $('.c-cotiz').hidden = !mf;
+  $('#lbl-monto').textContent = mf ? 'Monto en pesos' : 'Monto';
+  if (!mf) { $('#m-monto').readOnly = false; return; }
+  $('#lbl-montoorig').textContent = `Monto en ${SIMBOLO[mf.moneda]}`;
+  $('#m-monto').readOnly = true;
+  const c = cotizacionHoy(mf.moneda, mf.lado);
+  $('#m-cotiz-fuente').textContent = c ? `(${{ bolsa: 'MEP', oficial: 'oficial', blue: 'blue', manual: 'manual' }[c.tipo]} ${mf.lado})` : '';
+  // La cotización del día se completa sola (y se actualiza si cambia el lado), salvo que la hayan escrito a mano.
+  const ci = $('#m-cotiz');
+  if (c && (!ci.value || ci.dataset.auto)) { ci.value = formato.format(c.valor); ci.dataset.auto = '1'; }
+  if (!c) actualizarCotizaciones();
+  recalcularPesos();
+}
+
+/** Monto en pesos = monto en moneda × cotización. */
+function recalcularPesos() {
+  if ($('.c-montoorig').hidden) return;
+  const orig = leerMonto($('#m-montoorig').value);
+  const cot = leerMonto($('#m-cotiz').value);
+  $('#m-monto').value = orig && cot ? formato.format(C.aPesos(orig, cot)) : '';
+  actualizarPrevia();
+}
+
+/** Renderiza Ajustes › Cotización. */
+function renderCotizacion() {
+  const e = app.estado;
+  const sec = $('#aj-cotizacion');
+  sec.hidden = !e || !e.config;
+  if (sec.hidden) return;
+  const cfg = e.config;
+  if (document.activeElement !== $('#cfg-cotizacion')) $('#cfg-cotizacion').value = cfg.cotizacion || 'bolsa';
+  $('#cfg-manual').hidden = $('#cfg-cotizacion').value !== 'manual';
+  if (!$('#cfg-manual-usd').value && cfg.manual && cfg.manual.USD) $('#cfg-manual-usd').value = formato.format(cfg.manual.USD);
+  if (!$('#cfg-manual-eur').value && cfg.manual && cfg.manual.EUR) $('#cfg-manual-eur').value = formato.format(cfg.manual.EUR);
+  const c = e.cotizaciones;
+  const fila = (n, x) => (x ? `<li><span>${n}</span><span class="num">compra ${plata(x.compra)} · venta ${plata(x.venta)}</span></li>` : '');
+  $('#cotiz-hoy').innerHTML = c
+    ? `<p>Cotizaciones del ${fechaCorta(c.fecha)} (${esc(c.fuente || '')})${c.error ? ` · <b>${esc(c.error)}</b>` : ''}:</p><ul class="lista-simple">
+      ${fila('Dólar MEP', c.USD && c.USD.bolsa)}${fila('Dólar oficial', c.USD && c.USD.oficial)}${fila('Dólar blue', c.USD && c.USD.blue)}${fila('Euro oficial', c.EUR && c.EUR.oficial)}</ul>`
+    : '<p>Todavía no se trajo ninguna cotización. Tocá "Actualizar cotización".</p>';
+}
+
+async function guardarCotizacion() {
+  const datos = { cotizacion: $('#cfg-cotizacion').value };
+  if (datos.cotizacion === 'manual') datos.manual = { USD: leerMonto($('#cfg-manual-usd').value), EUR: leerMonto($('#cfg-manual-eur').value) };
+  if (datos.cotizacion === 'manual' && !datos.manual.USD && !datos.manual.EUR) { toast('Cargá al menos la cotización del dólar', true); return; }
+  try {
+    const j = await api('configGuardar', datos);
+    app.estado.config = j.config;
+    toast('Cotización guardada ✓');
+    renderCotizacion();
+  } catch (err) { toast(err.message, true); }
 }
 
 function actualizarPrevia() {
@@ -876,9 +973,10 @@ function completarConcepto() {
  */
 function limpiarForm(mantenerFecha) {
   const fecha = $('#m-fecha').value;
-  ['#m-concepto', '#m-monto', '#m-impuestos', '#m-cuotas', '#m-notas', '#m-vencimiento',
+  ['#m-concepto', '#m-monto', '#m-impuestos', '#m-cuotas', '#m-notas', '#m-vencimiento', '#m-montoorig', '#m-cotiz',
     '#m-categoria', '#m-medio', '#m-destino', '#m-prestamo'].forEach((id) => { $(id).value = ''; });
   $('#m-fecha').value = mantenerFecha && fecha ? fecha : fechaPorDefecto();
+  delete $('#m-cotiz').dataset.auto;
   app.origen = 'manual';
   app.ticketCuit = null;
   app.editando = null;
@@ -893,7 +991,7 @@ async function guardarMovimiento(otro) {
   if (mesCerrado(fecha.slice(0, 7))) return errorForm('#m-fecha', `${nombreMes(fecha.slice(0, 7))} está cerrado. Usá una fecha de un mes abierto.`);
   if (!concepto) return errorForm('#m-concepto', 'Falta el concepto');
   if (!(m.monto > 0)) return errorForm('#m-monto', 'El monto tiene que ser mayor que cero');
-  const lineas = C.armarLineas(m);
+  let lineas = C.armarLineas(m);
   const falta = lineas.find((l) => !l.cuenta);
   if (falta) {
     const id = { gasto: '#m-categoria', ingreso: '#m-categoria', pago_tarjeta: '#m-destino', transferencia: '#m-destino', prestamo: '#m-prestamo' }[app.tipo];
@@ -901,6 +999,9 @@ async function guardarMovimiento(otro) {
   }
   if (app.tipo === 'transferencia' && m.medio === m.destino) return errorForm('#m-destino', 'La cuenta de origen y la de destino son la misma');
   if (!C.balanceado(lineas)) return errorForm('#m-monto', 'El asiento no balancea');
+  try {
+    lineas = C.anotarMoneda(lineas, monedaDe, leerMonto($('#m-montoorig').value), leerMonto($('#m-cotiz').value));
+  } catch (e) { return errorForm(leerMonto($('#m-montoorig').value) ? '#m-cotiz' : '#m-montoorig', e.message); }
   const antes = app.editando;
   const vencimiento = !$('.c-vencimiento').hidden ? $('#m-vencimiento').value : '';
   const datos = {
@@ -947,8 +1048,15 @@ function asientoADatos(a) {
   return {
     id: a.id, fecha: a.fecha, concepto: a.concepto, tipo: a.tipo, cuotas: a.cuotas || '', notas: a.notas || '', origen: a.origen || 'manual',
     vencimiento: a.vencimiento || '',
-    lineas: a.lineas.map((l) => ({ cuenta: l.cuenta, debe: l.debe || 0, haber: l.haber || 0 })),
+    lineas: a.lineas.map(lineaADatos),
   };
+}
+
+/** Línea para volver a mandar al script (con la moneda, si la tiene). */
+function lineaADatos(l) {
+  const r = { cuenta: l.cuenta, debe: l.debe || 0, haber: l.haber || 0 };
+  if (l.moneda && Number(l.montoOrig)) Object.assign(r, { moneda: l.moneda, montoOrig: Number(l.montoOrig), cotizacion: Number(l.cotizacion) });
+  return r;
 }
 
 function ofrecerDeshacer(msg, hacer) {
@@ -974,7 +1082,7 @@ function editar(id) {
   const m = C.leerLineas(a.tipo, a.lineas, esPrestamo);
   app.tipo = a.tipo;
   app.editando = { id: a.id, numero: a.numero, fecha: a.fecha, concepto: a.concepto, tipo: a.tipo, cuotas: a.cuotas, notas: a.notas,
-    origen: a.origen, vencimiento: a.lineas[0].vencimiento || '', lineas: a.lineas.map((l) => ({ cuenta: l.cuenta, debe: l.debe, haber: l.haber })) };
+    origen: a.origen, vencimiento: a.lineas[0].vencimiento || '', lineas: a.lineas.map(lineaADatos) };
   $('#m-sentido').value = m.sentido || 'dado';
   renderForm();
   $('#m-fecha').value = a.fecha;
@@ -990,6 +1098,9 @@ function editar(id) {
   $('#m-cuotas').value = a.cuotas || '';
   $('#m-notas').value = a.notas || '';
   $('#m-vencimiento').value = a.lineas[0].vencimiento || '';
+  const lm = a.lineas.find((l) => l.moneda && Number(l.montoOrig));
+  $('#m-montoorig').value = lm ? formato.format(Number(lm.montoOrig)) : '';
+  $('#m-cotiz').value = lm ? formato.format(Number(lm.cotizacion)) : '';
   renderForm();
   abrirFormCelular();
   $('#form-mov').scrollIntoView({ block: 'nearest' });
@@ -1293,7 +1404,7 @@ function renderSaldos() {
   const grupo = (titulo, lista, signo = 1) => {
     if (!lista.length) return '';
     const total = C.pesos(lista.reduce((s, c) => s + C.centavos(C.saldoHasta(r, c.codigo, app.mes)), 0));
-    return `<div class="grupo-saldos">${titulo}</div>` + lista.map((c) => `<div class="fila-saldo sub"><span>${esc(c.nombre)}</span><span class="num">${plata(signo * C.saldoHasta(r, c.codigo, app.mes))}</span></div>`).join('')
+    return `<div class="grupo-saldos">${titulo}</div>` + lista.map((c) => `<div class="fila-saldo sub"><span>${esc(c.nombre)}${saldoMonedaTexto(c)}</span><span class="num">${plata(signo * C.saldoHasta(r, c.codigo, app.mes))}</span></div>`).join('')
       + `<div class="fila-saldo fuerte"><span>Total</span><span class="num">${plata(signo * total)}</span></div>`;
   };
   $('#saldos-cuentas').innerHTML = (grupo('Disponible', medios()) + grupo('Deuda de tarjetas', tarjetas())
@@ -1399,6 +1510,16 @@ async function guardarPresupuesto(e) {
     toast('Presupuesto guardado ✓');
     await cargar();
   } catch (err) { toast(err.message, true); }
+}
+
+/** En las cuentas en otra moneda: "US$ 1.000,00 · hoy ≈ $ 1.165.500,00 (MEP)". */
+function saldoMonedaTexto(c) {
+  if (!c.moneda) return '';
+  const m = (app.estado.monedas || {})[c.codigo];
+  const saldo = m ? m.saldo : 0;
+  const cot = cotizacionHoy(c.moneda, 'compra');
+  const hoy = cot && saldo ? ` · hoy ≈ ${plata(C.aPesos(saldo, cot.valor))}` : '';
+  return `<br><small class="nota">${SIMBOLO[c.moneda]} ${formato.format(saldo)}${hoy}</small>`;
 }
 
 function renderPatrimonio() {
@@ -1751,6 +1872,7 @@ function renderAjustes() {
     return;
   }
   renderClasificadores();
+  renderCotizacion();
   $('#lista-atajos').innerHTML = (e.atajos || []).map((a) => `<div class="fila-lista"><span>${esc(a.nombre)} <span class="nota">${esc(TIPOS_MOV[a.tipo] || '')} · ${esc(nombreCuenta(a.categoria))}</span></span>
     <button class="icono" data-borrar-atajo="${esc(a.id)}" aria-label="Borrar atajo">🗑</button></div>`).join('') || '<p class="nota">No hay atajos.</p>';
   const meses = C.mesesHasta(hoyIso().slice(0, 7), 12).reverse();
@@ -1822,9 +1944,9 @@ function chipUsos(c, usos) {
 function filaClas(c, nivelFila, opciones) {
   const { grupo, nuevaTipo, sub, usos, pliegue } = opciones;
   const on = activaSola(c);
-  const extra = c.uso === 'tarjeta' ? ` ${diasTarjeta(c)}`
+  const extra = (c.moneda ? ` <span class="etiqueta">${SIMBOLO[c.moneda] || c.moneda}</span>` : '') + (c.uso === 'tarjeta' ? ` ${diasTarjeta(c)}`
     : c.uso === 'prestamo' ? ' <span class="etiqueta">préstamo</span>'
-      : c.fijo === 'si' ? ' <span class="etiqueta">fijo</span>' : '';
+      : c.fijo === 'si' ? ' <span class="etiqueta">fijo</span>' : '');
   const agregar = !on ? '' : sub ? `<button class="icono" data-sub-cuenta="${c.codigo}" title="Agregar categoría" aria-label="Agregar categoría en ${esc(c.nombre)}">＋</button>`
     : nuevaTipo ? `<button class="icono" data-nueva="${nuevaTipo}" data-padre="${c.codigo}" title="Agregar dentro" aria-label="Agregar dentro de ${esc(c.nombre)}">＋</button>` : '';
   const mover = modoOrden() === 'manual'
@@ -2054,6 +2176,9 @@ async function dialogoCuenta(tipo, codigo) {
   $('#cuenta-activa').parentElement.hidden = true;
   const esGasto = editando ? C.tipoDe(editando.codigo) === 'gasto' : tipo === 'rubro-gasto' || (tipo === 'sub' && C.tipoDe(codigo) === 'gasto');
   $('#cuenta-campo-fijo').hidden = !esGasto;
+  const admiteMoneda = editando ? ['activo', 'pasivo'].includes(C.tipoDe(editando.codigo)) && !!editando.uso : ['medio', 'prestamo'].includes(tipo);
+  $('#cuenta-campo-moneda').hidden = !admiteMoneda;
+  $('#cuenta-moneda').value = editando ? editando.moneda || '' : '';
   $('#cuenta-fijo').checked = !!(editando && editando.fijo === 'si');
   let padres = [];
   if (tipo === 'medio') padres = ['1'].concat(hijos('1').filter((c) => !c.uso).map((c) => c.codigo));
@@ -2082,6 +2207,7 @@ async function dialogoCuenta(tipo, codigo) {
   }
   const datos = { nombre, cierre: $('#cuenta-cierre').value, vencimiento: $('#cuenta-venc').value };
   if (esGasto) datos.fijo = $('#cuenta-fijo').checked ? 'si' : '';
+  if (admiteMoneda) datos.moneda = $('#cuenta-moneda').value;
   if (editando) datos.codigo = editando.codigo;
   else {
     datos.padre = tipo === 'rubro-gasto' ? '5' : tipo === 'rubro-ingreso' ? '4' : tipo === 'sub' ? codigo : $('#cuenta-padre').value;
@@ -2423,7 +2549,7 @@ function conectarEventos() {
   $('#m-sentido').addEventListener('change', renderForm);
   $('#m-categoria').addEventListener('change', renderForm);
   $('#form-mov').addEventListener('input', actualizarPrevia);
-  $('#form-mov').addEventListener('change', actualizarPrevia);
+  $('#form-mov').addEventListener('change', (e) => { if (e.target.tagName === 'SELECT') actualizarMonedaForm(); actualizarPrevia(); });
   // Al salir de cualquier campo de importe, se muestra con dos decimales (1500 → 1.500,00).
   document.addEventListener('focusout', (e) => {
     const el = e.target;
@@ -2452,6 +2578,13 @@ function conectarEventos() {
   $('#fab-voz').addEventListener('click', abrirVoz);
   $('#btn-dictar').addEventListener('click', abrirVoz);
   $('#btn-ticket').addEventListener('click', cargarTicket);
+  $('#m-montoorig').addEventListener('input', recalcularPesos);
+  $('#m-cotiz').addEventListener('input', (e) => { delete e.target.dataset.auto; recalcularPesos(); });
+  $('#m-montoorig').addEventListener('focusout', recalcularPesos);
+  $('#m-cotiz').addEventListener('focusout', recalcularPesos);
+  $('#cfg-cotizacion').addEventListener('change', () => { $('#cfg-manual').hidden = $('#cfg-cotizacion').value !== 'manual'; });
+  $('#btn-cotiz-guardar').addEventListener('click', guardarCotizacion);
+  $('#btn-cotiz-actualizar').addEventListener('click', () => actualizarCotizaciones(true));
   $('#fab-ticket').addEventListener('click', cargarTicket);
   $('#voz-mic').addEventListener('click', escuchar);
   $('#voz-usar').addEventListener('click', usarVoz);

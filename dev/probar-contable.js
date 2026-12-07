@@ -242,6 +242,36 @@ prueba('gastos fijos contra variables (la marca del rubro alcanza a sus categor�
   assert.deepStrictEqual(f.detalle.map((d) => d.codigo), ['5.1.2', '5.2.1']);
 });
 
+prueba('moneda extranjera: líneas en pesos con monto original y cotización', () => {
+  const monedaDe = (c) => (c === '1.1.5' ? 'USD' : c === '1.1.6' ? 'EUR' : '');
+  assert.strictEqual(C.aPesos(100, 1171.2), 117120);
+  assert.strictEqual(C.aPesos(33.33, 1165.55), 38847.78);
+  // Compra de dólares: del banco (pesos) a la caja en dólares.
+  const ls = C.armarLineas({ tipo: 'transferencia', monto: C.aPesos(100, 1171.2), destino: '1.1.5', medio: '1.1.2' });
+  const a = C.anotarMoneda(ls, monedaDe, 100, 1171.2);
+  assert(C.balanceado(a));
+  assert.deepStrictEqual(a[0], { cuenta: '1.1.5', debe: 117120, haber: 0, moneda: 'USD', montoOrig: 100, cotizacion: 1171.2 });
+  assert.strictEqual(a[1].moneda, undefined);
+  // Sin cuentas en otra moneda no cambia nada.
+  const p = C.armarLineas({ tipo: 'gasto', monto: 10, categoria: '5.1.1', medio: '1.1.2' });
+  assert.deepStrictEqual(C.anotarMoneda(p, monedaDe), p);
+  assert.throws(() => C.anotarMoneda(ls, monedaDe, 0, 1171.2), /Falta el monto/);
+  const mezcla = C.armarLineas({ tipo: 'transferencia', monto: 1000, destino: '1.1.5', medio: '1.1.6' });
+  assert.throws(() => C.anotarMoneda(mezcla, monedaDe, 1, 1), /dos monedas/);
+});
+
+prueba('cotización según el tipo elegido (MEP, oficial, manual)', () => {
+  const cot = { fecha: '2026-12-07', USD: { bolsa: { compra: 1165.5, venta: 1171.2 }, oficial: { compra: 1040, venta: 1090 } }, EUR: { oficial: { compra: 1150, venta: 1220 } } };
+  assert.strictEqual(C.cotizacionDe(cot, { cotizacion: 'bolsa' }, 'USD', 'venta').valor, 1171.2);
+  assert.strictEqual(C.cotizacionDe(cot, { cotizacion: 'bolsa' }, 'USD', 'compra').valor, 1165.5);
+  assert.strictEqual(C.cotizacionDe(cot, {}, 'USD').valor, 1165.5);
+  const eur = C.cotizacionDe(cot, { cotizacion: 'bolsa' }, 'EUR', 'venta');
+  assert.strictEqual(eur.valor, 1220); assert.strictEqual(eur.tipo, 'oficial');
+  assert.strictEqual(C.cotizacionDe(cot, { cotizacion: 'manual', manual: { USD: 1200 } }, 'USD').valor, 1200);
+  assert.strictEqual(C.cotizacionDe(cot, { cotizacion: 'manual', manual: {} }, 'USD'), null);
+  assert.strictEqual(C.cotizacionDe(null, { cotizacion: 'bolsa' }, 'USD'), null);
+});
+
 prueba('ticket: QR fiscal de ARCA', () => {
   const T = require('../web/ticket.js');
   const qr = (o, base = 'https://www.afip.gob.ar/fe/qr/?p=') => base + Buffer.from(JSON.stringify(o)).toString('base64');

@@ -82,7 +82,9 @@
         <div class="form-campos">
           <label class="c-fecha">Fecha<input id="m-fecha" type="date" required></label>
           <label class="c-concepto">Concepto<input id="m-concepto" list="lista-conceptos" required maxlength="100" placeholder="Ej.: Supermercado"></label>
-          <label class="c-monto">Monto<input id="m-monto" inputmode="decimal" required placeholder="$ 0,00"></label>
+          <label class="c-montoorig" hidden><span id="lbl-montoorig">Monto en US$</span><input id="m-montoorig" inputmode="decimal" placeholder="0,00"></label>
+          <label class="c-cotiz" hidden><span>Cotización <small id="m-cotiz-fuente"></small></span><input id="m-cotiz" inputmode="decimal" placeholder="$ 0,00"></label>
+          <label class="c-monto"><span id="lbl-monto">Monto</span><input id="m-monto" inputmode="decimal" required placeholder="$ 0,00"></label>
           <label class="c-categoria" data-para="gasto ingreso"><span id="lbl-categoria">Categoría</span><select id="m-categoria"></select></label>
           <label class="c-medio"><span id="lbl-medio">Medio de pago</span><select id="m-medio"></select></label>
           <label class="c-destino" data-para="pago_tarjeta transferencia"><span id="lbl-destino">Tarjeta</span><select id="m-destino"></select></label>
@@ -247,6 +249,20 @@
       </section>
       <div class="ajustes">
         <div class="col">
+          <details class="tarjeta" id="aj-cotizacion">
+            <summary>Cotización <small>para las cuentas en dólares y euros</small></summary>
+            <div class="form-simple">
+              <label>Cotización para valuar<select id="cfg-cotizacion">
+                <option value="bolsa">Dólar MEP (bolsa)</option>
+                <option value="oficial">Dólar oficial (Banco Nación)</option>
+                <option value="blue">Dólar blue</option>
+                <option value="manual">La cargo a mano</option>
+              </select></label>
+              <div id="cfg-manual" class="dos" hidden><label>US$ 1 =<input id="cfg-manual-usd" inputmode="decimal" placeholder="$ 0,00"></label><label>€ 1 =<input id="cfg-manual-eur" inputmode="decimal" placeholder="$ 0,00"></label></div>
+              <div id="cotiz-hoy" class="nota"></div>
+              <div class="botones"><button type="button" id="btn-cotiz-guardar" class="primario">Guardar</button><button type="button" id="btn-cotiz-actualizar" class="secundario">Actualizar cotización</button></div>
+            </div>
+          </details>
           <details class="tarjeta" id="aj-conexion">
             <summary>Conexión <small>dirección del script y clave familiar</small></summary>
             <form id="form-conexion" class="form-simple">
@@ -317,6 +333,11 @@
               <li>Los tickets y facturas tienen un código QR de ARCA. Tocá "Ticket" (en el celular, el botón del QR, arriba del +) y apuntá la cámara al QR. Si no tenés cámara o no lo lee, usá "Desde una foto".</li>
               <li>Hogareña completa la fecha y el monto del ticket y anota el comprobante y el CUIT del comercio en las notas. El QR no trae el nombre del comercio: la primera vez escribí el concepto y elegí categoría y medio; las siguientes veces, con el mismo comercio, los completa solo (se recuerda en cada dispositivo).</li>
               <li>Nunca guarda solo: revisá los datos y tocá Agregar. Si el ticket está en otra moneda, el monto se pasa a pesos con la cotización del ticket. Si es una nota de crédito, te avisa para que la cargues como devolución.</li></ul></details>
+            <details><summary>Dólares y euros</summary><ul>
+              <li>Para tener plata en dólares o euros, creá la cuenta (por ejemplo "Caja US$") y elegí la moneda en Ajustes (＋ Medio de pago › Moneda). La moneda se elige al crearla; si ya tiene movimientos no se puede cambiar.</li>
+              <li>Al cargar un movimiento con esa cuenta aparecen "Monto en US$" y "Cotización": el monto en pesos se calcula solo. La cotización se completa con la del día (la que elegiste en Ajustes › Cotización: MEP por defecto, oficial, blue o a mano) y se puede corregir con la que te dieron de verdad.</li>
+              <li>Para comprar dólares usá Transferencia: de la cuenta en pesos a la cuenta en dólares. Para gastar dólares, un Gasto con esa cuenta como medio.</li>
+              <li>La contabilidad se lleva en pesos. En Balance › Saldos de cuentas, las cuentas en otra moneda muestran cuántos dólares o euros tienen y cuánto valen hoy.</li></ul></details>
             <details><summary>Dictar por voz</summary><ul>
               <li>Tocá Dictar o el micrófono y decí, por ejemplo: "panadería 2.100 pesos con Mercado Pago ayer".</li>
               <li>Hogareña resalta lo que entendió: monto, categoría, medio de pago y fecha. Revisalo, corregí lo que haga falta y confirmá.</li>
@@ -430,6 +451,7 @@
       <label>Nombre<input id="cuenta-nombre" maxlength="60" required></label>
       <label id="cuenta-campo-padre">Dentro de<select id="cuenta-padre"></select></label>
       <div class="dos" id="cuenta-campos-tarjeta"><label>Día de cierre<input id="cuenta-cierre" inputmode="numeric" maxlength="2"></label><label>Día de vencimiento<input id="cuenta-venc" inputmode="numeric" maxlength="2"></label></div>
+      <label id="cuenta-campo-moneda">Moneda<select id="cuenta-moneda"><option value="">Pesos</option><option value="USD">Dólares (US$)</option><option value="EUR">Euros (€)</option></select></label>
       <label class="fila-check" id="cuenta-campo-fijo"><input type="checkbox" id="cuenta-fijo"> Gasto fijo (alquiler, expensas, cuotas, servicios…). Si lo marcás en un rubro, vale para todas sus categorías.</label>
       <label class="fila-check"><input type="checkbox" id="cuenta-activa" checked> Activa (se puede elegir al cargar)</label>
       <div class="botones fin"><button type="button" data-cerrar class="secundario">Cancelar</button><button value="ok" class="primario">Guardar</button></div>
