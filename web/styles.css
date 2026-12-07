@@ -347,6 +347,7 @@ details.tarjeta[open] > summary { margin-bottom: 10px; }
 #btn-dictar svg, #fab-voz svg { fill: none; stroke: currentColor; }
 #btn-ticket + #btn-dictar { margin-left: 8px; }
 
+
 /* ───── Inflación ───── */
 #ind-inflacion-sec { margin-bottom: 14px; }
 .infl-grilla { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px; }

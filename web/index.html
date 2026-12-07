@@ -111,7 +111,7 @@
           <label class="c-impuestos" data-para="pago_tarjeta">Impuestos del resumen<input id="m-impuestos" inputmode="decimal" placeholder="$ 0,00"></label>
           <label class="c-cimpuestos" data-para="pago_tarjeta">Cuenta de impuestos<select id="m-cimpuestos"></select></label>
           <label class="c-vencimiento" data-para="gasto" hidden>Vencimiento<input id="m-vencimiento" type="date"></label>
-          <label class="c-cuotas" data-para="gasto">Cuotas<input id="m-cuotas" inputmode="numeric" maxlength="3" placeholder="1"></label>
+          <label class="c-cuotas" data-para="gasto">Cuotas<input id="m-cuotas" maxlength="7" placeholder="1"></label>
           <label class="c-notas">Notas<input id="m-notas" maxlength="200"></label>
         </div>
         <p id="m-asiento" class="asiento-previo"></p>
@@ -363,6 +363,7 @@
               <li>En la PC completá la fila de carga: Tab pasa de campo y Enter agrega. En el celular tocá "+".</li>
               <li>Después de agregar, los campos quedan vacíos para cargar el siguiente; se mantienen el tipo y la fecha, así cargás varios del mismo día seguidos.</li>
               <li>Al escribir el concepto, Hogareña completa la categoría y el medio de pago de la última vez.</li>
+              <li>Devoluciones: en Gasto o Ingreso podés poner el monto en negativo, tal como figura en el resumen (por ejemplo −25.209,30). Hogareña invierte el asiento: la devolución de un gasto baja ese gasto y vuelve la plata (o baja la deuda de la tarjeta). En la lista se ve con + y la palabra "devolución".</li>
               <li>Para cambiar de mes, tocá el nombre del mes arriba: se abre un calendario con el año y los 12 meses (los que tienen movimientos llevan un punto y los cerrados un candado). "Ir a este mes" vuelve al actual. También podés usar las flechas ‹ › o, en la PC, Alt + ← y Alt + →.</li>
               <li>Si te equivocaste, tocá Deshacer en el aviso, o editá el movimiento con doble clic (en el celular, tocándolo).</li>
               <li>Los atajos cargan de un toque las combinaciones de siempre. Se crean con "Guardar como atajo".</li></ul></details>
@@ -399,7 +400,7 @@
             <details><summary>Tarjetas de crédito</summary><ul>
               <li>La compra se carga completa el día que se hace, aunque sea en cuotas: el gasto cuenta ese mes y la tarjeta queda debiendo.</li>
               <li>Al pagar el resumen usá "Pago de tarjeta": baja la deuda y sale la plata de la cuenta. Los impuestos y cargos del resumen van en el mismo movimiento.</li>
-              <li>Si la compra es en cuotas, poné la cantidad en "Cuotas" (por ejemplo 3). El gasto igual cuenta completo el día de la compra; las cuotas solo sirven para saber cuánto vas a pagar en cada resumen.</li>
+              <li>Si la compra es en cuotas, poné la cantidad en "Cuotas" (por ejemplo 3). Las devoluciones en la tarjeta (monto negativo) se descuentan del resumen de su fecha. El gasto igual cuenta completo el día de la compra; las cuotas solo sirven para saber cuánto vas a pagar en cada resumen.</li>
               <li>En Indicadores › Tarjetas a pagar ves cada resumen: cuándo cierra, cuándo vence, cuánto falta pagar y el detalle con las cuotas. Cada compra entra en el resumen del mes si es hasta el día de cierre; si es después, en el siguiente. Los pagos cancelan primero el resumen más viejo.</li>
               <li>Como el cierre y el vencimiento cambian un poco cada mes, cargá las fechas reales de cada resumen: en Tarjetas a pagar tocá "📅 Cargar fechas de los resúmenes" (o en Ajustes, el menú ⋯ de la tarjeta). Se ven como dd/mm/aa. Los meses sin fecha cargada usan el día fijo de la tarjeta (✎ Modificar) y se marcan "estimado". En Avisos te avisa unos días antes del vencimiento y cuando un resumen quedó sin pagar.</li>
               <li>Lo que debe cada tarjeta se ve en Balance › Saldos de cuentas.</li></ul></details>

@@ -359,6 +359,40 @@ prueba('inflación: índices, pesos constantes y variación real', () => {
   assert(real < 0); assert.strictEqual(Math.round(real * 1000) / 1000, -0.048);
 });
 
+prueba('devoluciones: monto negativo en gasto e ingreso, asiento invertido sin líneas negativas', () => {
+  const dg = C.armarLineas({ tipo: 'gasto', monto: -25209.3, categoria: '5.1.4', medio: '2.1.1' });
+  assert.deepStrictEqual(dg, [{ cuenta: '2.1.1', debe: 25209.3, haber: 0 }, { cuenta: '5.1.4', debe: 0, haber: 25209.3 }]);
+  assert(C.balanceado(dg));
+  const lg = C.leerLineas('gasto', dg);
+  assert.strictEqual(lg.monto, -25209.3); assert.strictEqual(lg.categoria, '5.1.4'); assert.strictEqual(lg.medio, '2.1.1'); assert(lg.devolucion);
+  const di = C.armarLineas({ tipo: 'ingreso', monto: -1000, categoria: '4.1.1', medio: '1.1' });
+  assert.deepStrictEqual(di, [{ cuenta: '4.1.1', debe: 1000, haber: 0 }, { cuenta: '1.1', debe: 0, haber: 1000 }]);
+  const li = C.leerLineas('ingreso', di);
+  assert.strictEqual(li.monto, -1000); assert.strictEqual(li.categoria, '4.1.1'); assert.strictEqual(li.medio, '1.1');
+  // Un gasto normal sigue leyéndose igual.
+  assert.strictEqual(C.leerLineas('gasto', C.armarLineas({ tipo: 'gasto', monto: 50, categoria: '5.1.1', medio: '1.1' })).monto, 50);
+  assert.throws(() => C.armarLineas({ tipo: 'transferencia', monto: -5, destino: '1.2', medio: '1.1' }), /positivo/);
+  // El gasto del rubro baja con la devolución.
+  const r = resumenDe([
+    { fecha: '2026-12-02', lineas: C.armarLineas({ tipo: 'gasto', monto: 30000, categoria: '5.1.4', medio: '2.1.1' }) },
+    { fecha: '2026-12-10', lineas: dg },
+  ]);
+  assert.strictEqual(C.saldoDelMes(r, '5.1', '2026-12'), C.pesos(C.centavos(30000) - C.centavos(25209.3)));
+});
+
+prueba('tarjeta: la devolución se descuenta del resumen de su fecha', () => {
+  const r = C.resumenesTarjeta({ cierre: 25, vencimiento: 5, hoy: '2026-12-26', desde: '2026-11-01', saldoAnterior: 0, lineas: [
+    { fecha: '2026-11-10', concepto: 'Remedios', haber: 75000, cuotas: '3', tipo: 'gasto' },
+    { fecha: '2026-12-10', concepto: 'Remedios (devolución)', debe: 25000, tipo: 'gasto' },
+    { fecha: '2026-12-11', concepto: 'Pago', debe: 1000, tipo: 'pago_tarjeta' },
+  ] });
+  assert.deepStrictEqual(r.resumenes.map((x) => [x.mes, x.total]), [['2026-11', 25000], ['2026-12', 0], ['2027-01', 25000]]);
+  assert.deepStrictEqual(r.resumenes[1].items.map((i) => [i.cuota, i.monto]), [['2/3', 25000], ['', -25000]]);
+  // El pago del resumen sigue cancelando el resumen más viejo.
+  assert.strictEqual(r.resumenes[0].pendiente, 24000);
+  assert.strictEqual(r.deuda, 75000 - 25000 - 1000);
+});
+
 prueba('ticket: QR fiscal de ARCA', () => {
   const T = require('../web/ticket.js');
   const qr = (o, base = 'https://www.afip.gob.ar/fe/qr/?p=') => base + Buffer.from(JSON.stringify(o)).toString('base64');

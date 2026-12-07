@@ -80,7 +80,7 @@ Rubro = primer nivel (`5.1 Gtos Hogar`), categoría = segundo nivel (`5.1.1 Supe
 
 - **Partida doble siempre**: cada asiento tiene Σ debe = Σ haber, con al menos dos líneas. El script **rechaza** un asiento desbalanceado (no lo "arregla"). Montos con 2 decimales; comparar en centavos enteros para evitar errores de redondeo.
 - **Convención clásica**: gasto y aumento de activo al Debe; ingreso, aumento de pasivo y patrimonio al Haber. La persona **nunca elige Debe o Haber**: elige el tipo y `contable.js` arma el asiento:
-  - Gasto: categoría de gasto (D) / medio de pago (H).
+  - Gasto: categoría de gasto (D) / medio de pago (H). **Devolución** (desde 2.2.1): en Gasto e Ingreso el monto puede venir negativo; `armarLineas` invierte el asiento con montos positivos (gasto: medio D / categoría H; ingreso: categoría D / medio H) y `leerLineas` lo lee con monto negativo y `devolucion: true`. Nunca hay líneas negativas (el script las rechaza).
   - Ingreso: cuenta que recibe (D) / categoría de ingreso (H).
   - Pago de tarjeta: tarjeta (D) [+ impuestos del resumen 5.6 (D)] / cuenta que paga (H).
   - Transferencia: cuenta destino (D) / cuenta origen (H).
@@ -140,4 +140,4 @@ node dev/servidor.js     # sirve la app y simula la planilla con el mismo Code.g
 
 ## Estado
 
-Versión 0.2 completa: tarjetas a pagar (0.2.0), presupuesto (0.2.1), año anterior y fijos/variables (0.2.2) y tickets con QR (0.2.3) (app 2.2.0, `CACHE` hogarena-v27, script v8). Repo `euge-skill-bit/Hogarena`. Repo público con Pages activo. Planilla creada e implementada. Se trabaja en la carpeta local de la usuaria y se sube a GitHub desde ahí. La usuaria pegó e implementó el script v4 (según avisó el 7/12/2026; trae `usos`, `tarjetas`/`desdeTarjetas`, la hoja Presupuesto con `presupuestoGuardar` y la columna `fijo` de Cuentas). Pendiente: probar con la planilla real (y el lector de QR con un ticket real). La versión 2 (inversiones, moneda extranjera, inflación) no se empieza sin decidir antes las fuentes de cotización e inflación.
+Versión 0.2 completa: tarjetas a pagar (0.2.0), presupuesto (0.2.1), año anterior y fijos/variables (0.2.2) y tickets con QR (0.2.3) (app 2.2.1, `CACHE` hogarena-v28, script v8). Repo `euge-skill-bit/Hogarena`. Repo público con Pages activo. Planilla creada e implementada. Se trabaja en la carpeta local de la usuaria y se sube a GitHub desde ahí. La usuaria pegó e implementó el script v4 (según avisó el 7/12/2026; trae `usos`, `tarjetas`/`desdeTarjetas`, la hoja Presupuesto con `presupuestoGuardar` y la columna `fijo` de Cuentas). Pendiente: probar con la planilla real (y el lector de QR con un ticket real). La versión 2 (inversiones, moneda extranjera, inflación) no se empieza sin decidir antes las fuentes de cotización e inflación.

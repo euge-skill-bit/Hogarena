@@ -2,7 +2,7 @@
 // App web sin compilación: habla con un Apps Script pegado a una planilla de Google Sheets.
 'use strict';
 
-const VERSION = '2.2.0';
+const VERSION = '2.2.1';
 // Versión mínima del script que esta app necesita (la manda `estado`).
 const VERSION_SCRIPT = 8;
 const LS_CONFIG = 'hog.config';
@@ -571,7 +571,7 @@ const esPrestamo = (codigo) => { const c = cuenta(codigo); return !!c && c.uso =
 function describirAsiento(a) {
   const m = C.leerLineas(a.tipo, a.lineas, esPrestamo);
   const total = C.pesos(a.lineas.reduce((s, l) => s + C.centavos(l.debe), 0));
-  const r = { a, m, rubro: '', categoria: '', medio: '', monto: total, signo: 'neutro', cuentas: a.lineas.map((l) => l.cuenta) };
+  const r = { a, m, rubro: '', categoria: '', medio: '', monto: total, signo: 'neutro', cuentas: a.lineas.map((l) => l.cuenta), devolucion: !!m.devolucion };
   const rubroYCat = (cod) => {
     if (!cod) return;
     const rub = C.rubroDe(cod);
@@ -580,8 +580,9 @@ function describirAsiento(a) {
     r.categoria = cod !== rub ? nombreCuenta(cod) : '';
     r.categoriaCod = cod;
   };
-  if (a.tipo === 'gasto') { rubroYCat(m.categoria); r.medio = nombreCuenta(m.medio); r.signo = 'gasto'; }
-  else if (a.tipo === 'ingreso') { rubroYCat(m.categoria); r.medio = nombreCuenta(m.medio); r.signo = 'ingreso'; }
+  // Una devolución de gasto suma (+) y una devolución de ingreso resta (−); se marca con la palabra "devolución".
+  if (a.tipo === 'gasto') { rubroYCat(m.categoria); r.medio = nombreCuenta(m.medio); r.signo = m.devolucion ? 'ingreso' : 'gasto'; }
+  else if (a.tipo === 'ingreso') { rubroYCat(m.categoria); r.medio = nombreCuenta(m.medio); r.signo = m.devolucion ? 'gasto' : 'ingreso'; }
   else if (a.tipo === 'pago_tarjeta') {
     r.rubro = 'Pago de tarjeta'; r.categoria = nombreCuenta(m.destino); r.medio = nombreCuenta(m.medio); r.monto = total;
   } else if (a.tipo === 'transferencia') {
@@ -710,8 +711,9 @@ function quitarFiltro(k) {
 }
 
 function signoMonto(d) {
-  if (d.signo === 'gasto') return `<span class="m-gasto">− ${plata(d.monto).slice(2)}</span>`;
-  if (d.signo === 'ingreso') return `<span class="m-ingreso">+ ${plata(d.monto).slice(2)}</span>`;
+  const dev = d.devolucion ? ' <span class="etiqueta">devolución</span>' : '';
+  if (d.signo === 'gasto') return `<span class="m-gasto">− ${plata(d.monto).slice(2)}</span>${dev}`;
+  if (d.signo === 'ingreso') return `<span class="m-ingreso">+ ${plata(d.monto).slice(2)}</span>${dev}`;
   return `<span class="m-neutro">⇄ ${plata(d.monto).slice(2)}</span>`;
 }
 
@@ -738,9 +740,10 @@ function renderPlanilla(lista) {
   }).join('');
   let gastos = 0;
   let ingresos = 0;
+  // Las devoluciones restan: una devolución de gasto baja los gastos y una de ingreso baja los ingresos.
   lista.forEach((d) => {
-    if (d.a.tipo === 'gasto') gastos += C.centavos(d.monto);
-    if (d.a.tipo === 'ingreso') ingresos += C.centavos(d.monto);
+    if (d.a.tipo === 'gasto') gastos += (d.devolucion ? -1 : 1) * C.centavos(d.monto);
+    if (d.a.tipo === 'ingreso') ingresos += (d.devolucion ? -1 : 1) * C.centavos(d.monto);
   });
   $('#total-txt').textContent = `${lista.length} ${lista.length === 1 ? 'movimiento' : 'movimientos'}`
     + (gastos ? ` · gastos ${plata(C.pesos(gastos))}` : '') + (ingresos ? ` · ingresos ${plata(C.pesos(ingresos))}` : '');
@@ -994,7 +997,7 @@ function actualizarPrevia() {
   try {
     const ls = C.armarLineas(m);
     if (!m.monto || ls.some((l) => !l.cuenta)) { el.textContent = 'Asiento: completá monto y cuentas para verlo.'; return; }
-    el.textContent = 'Asiento: ' + ls.map((l) => (C.centavos(l.debe) ? 'D ' : 'H ') + nombreCuenta(l.cuenta) + ' ' + plata(l.debe || l.haber)).join(' · ');
+    el.textContent = ((m.tipo === 'gasto' || m.tipo === 'ingreso') && m.monto < 0 ? 'Devolución · ' : '') + 'Asiento: ' + ls.map((l) => (C.centavos(l.debe) ? 'D ' : 'H ') + nombreCuenta(l.cuenta) + ' ' + plata(l.debe || l.haber)).join(' · ');
   } catch (e) { el.textContent = ''; }
 }
 
@@ -1036,7 +1039,9 @@ async function guardarMovimiento(otro) {
   if (!fecha) return errorForm('#m-fecha', 'Falta la fecha');
   if (mesCerrado(fecha.slice(0, 7))) return errorForm('#m-fecha', `${nombreMes(fecha.slice(0, 7))} está cerrado. Usá una fecha de un mes abierto.`);
   if (!concepto) return errorForm('#m-concepto', 'Falta el concepto');
-  if (!(m.monto > 0)) return errorForm('#m-monto', 'El monto tiene que ser mayor que cero');
+  // En Gasto e Ingreso un monto negativo es una devolución (el asiento se invierte); en los demás tipos va en positivo.
+  const admiteNegativo = app.tipo === 'gasto' || app.tipo === 'ingreso';
+  if (!m.monto || (m.monto < 0 && !admiteNegativo)) return errorForm('#m-monto', admiteNegativo ? 'Falta el monto' : 'El monto tiene que ser mayor que cero');
   let lineas = C.armarLineas(m);
   const falta = lineas.find((l) => !l.cuenta);
   if (falta) {

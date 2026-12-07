@@ -34,8 +34,17 @@
    * m = { tipo, monto, categoria, medio, destino, impuestos, cuentaImpuestos, sentido, prestamo }
    */
   function armarLineas(m) {
-    const monto = pesos(centavos(m.monto));
     const L = (cuenta, debe, haber) => ({ cuenta: String(cuenta || ''), debe: debe || 0, haber: haber || 0 });
+    // Devoluciones: en Gasto e Ingreso el monto puede venir negativo (como figura en el resumen). El asiento se
+    // invierte y siempre con montos positivos: nunca hay líneas negativas.
+    if ((m.tipo === 'gasto' || m.tipo === 'ingreso') && centavos(m.monto) < 0) {
+      const dev = pesos(-centavos(m.monto));
+      return m.tipo === 'gasto'
+        ? [L(m.medio, dev), L(m.categoria, 0, dev)] // vuelve plata (o baja la deuda de la tarjeta) y baja el gasto
+        : [L(m.categoria, dev), L(m.medio, 0, dev)]; // se devuelve un ingreso: baja el ingreso y sale plata
+    }
+    const monto = pesos(centavos(m.monto));
+    if (monto < 0) throw new Error('En este tipo de movimiento el monto va en positivo');
     switch (m.tipo) {
       case 'gasto':
         return [L(m.categoria, monto), L(m.medio, 0, monto)];
@@ -65,6 +74,13 @@
     const h = lineas.filter((l) => centavos(l.haber));
     const total = pesos(d.reduce((s, l) => s + centavos(l.debe), 0));
     const m = { tipo, monto: total };
+    // Devolución: el gasto quedó al Haber (o el ingreso al Debe). Se lee con monto negativo, como se cargó.
+    if (tipo === 'gasto' && d[0] && tipoDe(d[0].cuenta) !== 'gasto' && h[0] && tipoDe(h[0].cuenta) === 'gasto') {
+      return Object.assign(m, { monto: -total, categoria: h[0].cuenta, medio: d[0].cuenta, devolucion: true });
+    }
+    if (tipo === 'ingreso' && d[0] && tipoDe(d[0].cuenta) === 'ingreso') {
+      return Object.assign(m, { monto: -total, categoria: d[0].cuenta, medio: h[0] && h[0].cuenta, devolucion: true });
+    }
     if (tipo === 'gasto') Object.assign(m, { categoria: d[0] && d[0].cuenta, medio: h[0] && h[0].cuenta });
     else if (tipo === 'ingreso') Object.assign(m, { medio: d[0] && d[0].cuenta, categoria: h[0] && h[0].cuenta });
     else if (tipo === 'transferencia') Object.assign(m, { destino: d[0] && d[0].cuenta, medio: h[0] && h[0].cuenta });
@@ -290,13 +306,20 @@
     return m;
   }
 
-  /** Cantidad de cuotas escrita en el movimiento: "3", "1 de 3" o vacío (1). */
-  function cantidadCuotas(txt) {
+  /**
+   * Cuotas escritas en el movimiento: "6", "1 de 6" o "3/6" → la compra se reparte en 6 resúmenes.
+   * (Pendiente de definir con la usuaria si "3/6" tiene que significar otra cosa.)
+   * Devuelve { n: en cuántos resúmenes se reparte, etiqueta: '' }.
+   */
+  function cuotasDe(txt) {
     const s = String(txt || '').trim();
     const m = s.match(/(\d+)\s*(?:de|\/)\s*(\d+)/i) || s.match(/(\d+)/);
     const n = m ? Number(m[2] || m[1]) : 1;
-    return Math.min(Math.max(1, n || 1), 60);
+    return { n: Math.min(Math.max(1, n || 1), 60), etiqueta: '' };
   }
+
+  /** En cuántos resúmenes se reparte el movimiento (ver cuotasDe). */
+  const cantidadCuotas = (txt) => cuotasDe(txt).n;
 
   /**
    * Resúmenes de una tarjeta.
@@ -325,21 +348,31 @@
       r.items.push({ fecha: t.desde, concepto: 'Saldo anterior', cuota: '', monto: pesos(anterior) });
     } else if (anterior < 0) pagos += -anterior;
     (t.lineas || []).slice().sort((a, b) => (a.fecha < b.fecha ? -1 : a.fecha > b.fecha ? 1 : 0)).forEach((l) => {
-      pagos += centavos(l.debe);
+      const credito = centavos(l.debe);
+      // Una devolución o reintegro (no un pago del resumen) se descuenta del resumen de su fecha.
+      if (credito && l.tipo && l.tipo !== 'pago_tarjeta') {
+        const r = resumenDe(mesResumenDe(l.fecha, t));
+        r.total -= credito;
+        r.items.push({ id: l.id, fecha: l.fecha, concepto: l.concepto, cuota: cuotasDe(l.cuotas).etiqueta, monto: pesos(-credito), devolucion: true });
+        return;
+      }
+      pagos += credito;
       const cargo = centavos(l.haber);
       if (!cargo) return;
-      const n = cantidadCuotas(l.cuotas);
+      const { n, etiqueta } = cuotasDe(l.cuotas);
       const base = Math.floor(cargo / n);
       let mes = mesResumenDe(l.fecha, t);
       for (let i = 0; i < n; i++) {
         const parte = i === 0 ? cargo - base * (n - 1) : base;
         const r = resumenDe(mes);
         r.total += parte;
-        r.items.push({ id: l.id, fecha: l.fecha, concepto: l.concepto, cuota: n > 1 ? `${i + 1}/${n}` : '', monto: pesos(parte) });
+        r.items.push({ id: l.id, fecha: l.fecha, concepto: l.concepto, cuota: n > 1 ? `${i + 1}/${n}` : etiqueta, monto: pesos(parte) });
         mes = mesSiguiente(mes);
       }
     });
     const lista = Object.keys(porMes).sort().map((k) => porMes[k]);
+    // Si las devoluciones dejaron un resumen en negativo, ese saldo a favor se usa como un pago.
+    lista.forEach((r) => { if (r.total < 0) { pagos += -r.total; r.total = 0; } });
     lista.forEach((r) => {
       const pagado = Math.min(pagos, r.total);
       pagos -= pagado;
@@ -607,7 +640,7 @@
     armarLineas, leerLineas, balanceado, lineasApertura, lineasArqueo,
     movimientoMes, saldoHasta, saldoDelMes, mesAnterior, mesSiguiente, mesesHasta,
     resultado, resultadoHasta, patrimonio, balance, mayor, agrupar,
-    fechaDia, mesResumen, vencimientoResumen, cantidadCuotas, resumenesTarjeta, fechasResumen, mesResumenDe,
+    fechaDia, mesResumen, vencimientoResumen, cantidadCuotas, cuotasDe, resumenesTarjeta, fechasResumen, mesResumenDe,
     presupuestoVsReal, presupuestoDelMes,
     mesAnioAnterior, variacion, comparacionAnual, fijosVariables,
     aPesos, anotarMoneda, cotizacionDe, lineasRevaluacion, rendimientoInversion, lineasValuacion,
