@@ -13,8 +13,9 @@ const HOJAS = {
   // `uso`: medio (plata disponible), tarjeta, prestamo o vacío.
   cuentas: {
     nombre: 'Cuentas',
-    cols: ['codigo', 'nombre', 'tipo', 'padre', 'uso', 'activa', 'cierre', 'vencimiento', 'orden', 'actualizado', 'usuario'],
-    texto: ['codigo', 'nombre', 'tipo', 'padre', 'uso', 'activa'],
+    // `fijo`: 'si' en las categorías de gasto fijo (alquiler, expensas…); se agregó al final en el script v4.
+    cols: ['codigo', 'nombre', 'tipo', 'padre', 'uso', 'activa', 'cierre', 'vencimiento', 'orden', 'actualizado', 'usuario', 'fijo'],
+    texto: ['codigo', 'nombre', 'tipo', 'padre', 'uso', 'activa', 'fijo'],
   },
   // Una fila por línea de asiento. Todas las líneas de un asiento comparten `id` y `numero`.
   asientos: {
@@ -33,6 +34,12 @@ const HOJAS = {
     nombre: 'Atajos',
     cols: ['id', 'nombre', 'tipo', 'categoria', 'medio', 'concepto', 'orden'],
     texto: ['id', 'nombre', 'tipo', 'categoria', 'medio', 'concepto'],
+  },
+  // Presupuesto mensual por cuenta (rubro o categoría de gasto o ingreso). Una fila por mes y cuenta.
+  presupuesto: {
+    nombre: 'Presupuesto',
+    cols: ['mes', 'cuenta', 'monto', 'usuario', 'actualizado'],
+    texto: ['mes', 'cuenta'],
   },
   historial: {
     nombre: 'Historial',
@@ -372,6 +379,32 @@ const ACCIONES = {
     return {};
   },
 
+  /**
+   * Presupuesto de un mes: { mes, montos: { cuenta: monto } }. Monto 0 o vacío borra esa fila.
+   * Solo toca las cuentas que vienen en `montos`.
+   */
+  presupuestoGuardar: (d, usuario) => {
+    const mes = validarMes(d.mes);
+    const montos = d.montos || {};
+    const cuentas = mapaCuentas();
+    const filas = leer('presupuesto').filter((f) => f.mes === mes);
+    const borrar = [];
+    const nuevas = [];
+    Object.keys(montos).forEach((cod) => {
+      const c = cuentas[cod];
+      if (!c || (c.tipo !== 'gasto' && c.tipo !== 'ingreso')) throw new Error('La cuenta ' + cod + ' no admite presupuesto');
+      const monto = redondear(num(montos[cod]));
+      if (monto < 0) throw new Error('El presupuesto no puede ser negativo');
+      const ya = filas.find((f) => f.cuenta === cod);
+      if (ya && !monto) borrar.push(ya);
+      else if (ya) { ya.monto = monto; ya.usuario = usuario; ya.actualizado = ahoraIso(); escribir('presupuesto', ya); }
+      else if (monto) nuevas.push({ mes, cuenta: cod, monto, usuario, actualizado: ahoraIso() });
+    });
+    insertarVarias('presupuesto', nuevas);
+    if (borrar.length) borrarFilas('presupuesto', borrar);
+    return {};
+  },
+
   mesCerrar: (d, usuario) => {
     exigirPin(d.pin);
     const mes = validarMes(d.mes);
@@ -439,6 +472,14 @@ function estado(mes) {
   const asientos = filas.filter((f) => f.fecha.slice(0, 7) === mes).map(limpiar)
     .map((f) => Object.assign(f, { numero: num(f.numero), linea: num(f.linea), debe: num(f.debe), haber: num(f.haber) }));
   const ultimo = filas.reduce((m, f) => (f.fecha > m ? f.fecha : m), '');
+  // Tarjetas: las líneas de los últimos 18 meses, para armar los resúmenes y las cuotas en la app.
+  // Lo anterior llega resumido como saldo (la app lo calcula con `resumen`).
+  const usoTarjeta = {};
+  cuentas.forEach((c) => { if (c.uso === 'tarjeta') usoTarjeta[c.codigo] = true; });
+  const desdeTarjetas = mesMenos(hoy().slice(0, 7), 17) + '-01';
+  const tarjetas = filas.filter((f) => usoTarjeta[f.cuenta] && f.fecha >= desdeTarjetas)
+    .map((f) => ({ id: f.id, fecha: f.fecha, concepto: f.concepto, cuenta: f.cuenta, debe: num(f.debe), haber: num(f.haber), cuotas: f.cuotas, tipo: f.tipo }));
+  const presupuesto = leer('presupuesto').map((f) => ({ mes: f.mes, cuenta: f.cuenta, monto: num(f.monto) }));
 
   return {
     mes,
@@ -446,6 +487,9 @@ function estado(mes) {
     asientos,
     resumen,
     usos,
+    tarjetas,
+    desdeTarjetas,
+    presupuesto,
     conceptos: Object.keys(conceptos).map((k) => conceptos[k])
       .sort((a, b) => (a.creado < b.creado ? 1 : -1)).slice(0, 400),
     cierres: leer('cierres').filter((c) => c.cerrado === 'si').map((c) => c.mes),
@@ -454,7 +498,7 @@ function estado(mes) {
     ultimaFecha: ultimo,
     hayPin: !!PropertiesService.getScriptProperties().getProperty('ADMIN_PIN'),
     // La app usa este número para saber qué funciones tiene el script publicado.
-    version: 3,
+    version: 4,
   };
 }
 
@@ -478,6 +522,7 @@ function guardarCuenta(d, usuario) {
     c.activa = d.activa === 'no' ? 'no' : 'si';
     c.cierre = dia(d.cierre);
     c.vencimiento = dia(d.vencimiento);
+    c.fijo = c.tipo === 'gasto' && d.fijo === 'si' ? 'si' : '';
     c.actualizado = ahoraIso();
     c.usuario = usuario;
     insertar('cuentas', c);
@@ -492,6 +537,7 @@ function guardarCuenta(d, usuario) {
   if (d.cierre !== undefined) c.cierre = dia(d.cierre);
   if (d.vencimiento !== undefined) c.vencimiento = dia(d.vencimiento);
   if (d.orden !== undefined) c.orden = num(d.orden);
+  if (d.fijo !== undefined) c.fijo = c.tipo === 'gasto' && d.fijo === 'si' ? 'si' : '';
   c.actualizado = ahoraIso();
   c.usuario = usuario;
   escribir('cuentas', c);
@@ -640,6 +686,13 @@ function validarUso(uso, tipo) {
   if (tipo === 'activo' && (u === 'medio' || u === 'prestamo')) return u;
   if (tipo === 'pasivo' && (u === 'tarjeta' || u === 'prestamo')) return u;
   return '';
+}
+
+function mesMenos(mes, n) {
+  let [a, m] = mes.split('-').map(Number);
+  m -= n;
+  while (m < 1) { m += 12; a--; }
+  return a + '-' + String(m).padStart(2, '0');
 }
 
 function validarMes(m) {

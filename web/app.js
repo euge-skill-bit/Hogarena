@@ -2,9 +2,9 @@
 // App web sin compilación: habla con un Apps Script pegado a una planilla de Google Sheets.
 'use strict';
 
-const VERSION = '0.1.16';
+const VERSION = '0.2.0';
 // Versión mínima del script que esta app necesita (la manda `estado`).
-const VERSION_SCRIPT = 3;
+const VERSION_SCRIPT = 4;
 const LS_CONFIG = 'hog.config';
 const LS_CACHE = 'hog.cache';
 const LS_COLA = 'hog.cola';
@@ -1373,9 +1373,10 @@ function renderIndicadores() {
   $('#ind-tiles').innerHTML = tile('Ingresos del mes', plata(ing))
     + tile('Gastos del mes', plata(gas), varGasto === null ? '' : `${varGasto > 0 ? '▲' : '▼'} ${Math.abs(varGasto)}% vs. mes anterior`)
     + tile('Disponible', plata(disponible), 'efectivo, bancos y billeteras')
-    + tile('Deuda en tarjetas', plata(deuda), 'a pagar en los próximos resúmenes')
+    + tile('Deuda en tarjetas', plata(deuda), proximoVencimientoTexto() || 'a pagar en los próximos resúmenes')
     + tile('Gasto promedio', conGasto.length ? plata(promGasto) : '—', conGasto.length ? `meses anteriores (${conGasto.length} con datos)` : 'todavía no hay meses anteriores');
   renderGrafico();
+  renderTarjetasAPagar();
   // Gastos por rubro del mes.
   const porRubro = rubros('5').map((c) => ({ c, v: C.saldoDelMes(r, c.codigo, mes) })).filter((x) => x.v > 0).sort((a, b) => b.v - a.v);
   const max = porRubro.length ? porRubro[0].v : 1;
@@ -1434,6 +1435,65 @@ function renderGrafico() {
   svg.addEventListener('pointerleave', () => { globo.hidden = true; });
 }
 
+// ───────────────────────── Tarjetas a pagar ─────────────────────────
+
+/** Resúmenes de una tarjeta (cuotas, cierre y vencimiento) con lo que manda el script v4. */
+function resumenesDe(c) {
+  const e = app.estado;
+  const desde = e.desdeTarjetas || '';
+  const anterior = desde ? C.saldoHasta(e.resumen, c.codigo, C.mesAnterior(desde.slice(0, 7))) : 0;
+  return C.resumenesTarjeta({
+    cierre: c.cierre, vencimiento: c.vencimiento, hoy: hoyIso(), desde, saldoAnterior: anterior,
+    lineas: (e.tarjetas || []).filter((l) => l.cuenta === c.codigo),
+  });
+}
+
+const ESTADOS_RESUMEN = {
+  vencido: '⚠️ Vencido', 'a pagar': 'A pagar', abierto: 'Abierto (sigue sumando)', futuro: 'Cuotas futuras', pagado: 'Pagado',
+};
+
+/** "Próximo: $ X el 5/1" para el tile de deuda. */
+function proximoVencimientoTexto() {
+  if (!app.estado.tarjetas) return '';
+  const prox = [];
+  tarjetas().forEach((c) => resumenesDe(c).resumenes.forEach((x) => {
+    if (x.pendiente > 0 && x.vence && (x.estado === 'a pagar' || x.estado === 'vencido' || x.estado === 'abierto')) prox.push(x);
+  }));
+  if (!prox.length) return '';
+  const f = prox.map((x) => x.vence).sort()[0];
+  const total = C.pesos(prox.filter((x) => x.vence === f).reduce((s, x) => s + C.centavos(x.pendiente), 0));
+  return `próximo vencimiento: ${plata(total)} el ${fechaCorta(f)}`;
+}
+
+/** Indicadores › Tarjetas a pagar: por tarjeta, los resúmenes con deuda, su vencimiento y el detalle (con cuotas). */
+function renderTarjetasAPagar() {
+  const cont = $('#ind-tarjetas');
+  const lista = tarjetas();
+  $('#ind-tarjetas-sec').hidden = !lista.length;
+  if (!lista.length) return;
+  if (!app.estado.tarjetas) {
+    cont.innerHTML = '<p class="nota">Para ver los resúmenes, las cuotas y los vencimientos hay que actualizar el script de la planilla (versión 4).</p>';
+    return;
+  }
+  cont.innerHTML = lista.map((c) => {
+    const { resumenes, aFavor, deuda } = resumenesDe(c);
+    const pendientes = resumenes.filter((x) => x.pendiente > 0).slice(0, 8);
+    const sinDias = !Number(c.cierre) || !Number(c.vencimiento);
+    const filas = pendientes.map((x) => `<details class="resumen-tarj estado-${x.estado.replace(' ', '-')}">
+      <summary><span class="r-mes">Resumen ${nombreMes(x.mes, true)}</span>
+        ${sinDias ? '<span class="r-fechas">compras del mes</span>' : `<span class="r-fechas">cierra ${fechaCorta(x.cierre)}${x.vence ? ` · vence ${fechaCorta(x.vence)}` : ''}</span>`}
+        <span class="etiqueta r-estado">${ESTADOS_RESUMEN[x.estado]}</span>
+        <span class="num r-monto">${plata(x.pendiente)}</span></summary>
+      <ul class="lista-simple">${x.items.map((i) => `<li><span>${fechaCorta(i.fecha)} · ${esc(i.concepto || '')}${i.cuota ? ` <span class="etiqueta">cuota ${i.cuota}</span>` : ''}</span><span class="num">${plata(i.monto)}</span></li>`).join('')}
+      ${x.pagado ? `<li><span>Ya pagado de este resumen</span><span class="num">−${plata(x.pagado).replace('$ ', '$ ')}</span></li>` : ''}</ul>
+    </details>`).join('');
+    return `<div class="tarj-bloque"><div class="tarj-cabeza"><b>${esc(c.nombre)}</b><span class="num">Debe ${plata(deuda)}</span></div>
+      ${sinDias ? '<p class="nota">Cargá el día de cierre y de vencimiento en Ajustes (✎ en la tarjeta) para ver bien a qué resumen va cada compra.</p>' : ''}
+      ${filas || '<p class="nota">No hay nada para pagar. 👌</p>'}
+      ${aFavor ? `<p class="nota">Saldo a favor: ${plata(aFavor)}</p>` : ''}</div>`;
+  }).join('');
+}
+
 function renderAvisos() {
   const r = app.estado.resumen;
   const mes = app.mes;
@@ -1445,9 +1505,21 @@ function renderAvisos() {
     const prom = prev.reduce((s, m) => s + C.saldoDelMes(r, c.codigo, m), 0) / 3;
     if (prom > 0 && v > prom * 1.3 && v - prom > 1000) avisos.push(['📈', `${c.nombre} subió ${Math.round((v / prom - 1) * 100)}% contra el promedio de los últimos 3 meses.`]);
   });
-  // Vencimientos de tarjetas en los próximos 7 días.
+  // Vencimientos de tarjetas: por resumen (script v4) o, si no, por el día de vencimiento.
   const hoy = new Date();
-  tarjetas().forEach((c) => {
+  const hoyF = hoyIso();
+  const diasHasta = (f) => Math.round((new Date(f + 'T00:00') - new Date(hoyF + 'T00:00')) / 86400000);
+  if (app.estado.tarjetas) {
+    tarjetas().forEach((c) => {
+      resumenesDe(c).resumenes.forEach((x) => {
+        if (x.estado === 'vencido') avisos.push(['⚠️', `${c.nombre}: el resumen que venció el ${fechaCorta(x.vence)} tiene ${plata(x.pendiente)} sin pagar.`]);
+        else if (x.estado === 'a pagar' && x.vence && diasHasta(x.vence) <= 7) {
+          const n = diasHasta(x.vence);
+          avisos.push(['💳', `${c.nombre} vence ${n === 0 ? 'hoy' : `en ${n} ${n === 1 ? 'día' : 'días'}`} (${fechaCorta(x.vence)}): ${plata(x.pendiente)}.`]);
+        }
+      });
+    });
+  } else tarjetas().forEach((c) => {
     const d = Number(c.vencimiento);
     if (!d) return;
     let falta = d - hoy.getDate();

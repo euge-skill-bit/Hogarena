@@ -302,6 +302,20 @@ details.tarjeta[open] > summary { margin-bottom: 10px; }
   .clas-fila:hover .acciones, .clas-fila:focus-within .acciones, .clas-fila .acciones:has([aria-expanded=true]) { opacity: 1; }
 }
 
+/* ───── Tarjetas a pagar ───── */
+.tarj-grilla { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 12px; }
+.tarj-bloque { border: 1px solid var(--borde); border-radius: 10px; padding: 8px 12px; }
+.tarj-cabeza { display: flex; justify-content: space-between; gap: 8px; align-items: center; min-height: 36px; }
+.resumen-tarj { border-top: 1px solid #EEF0F3; }
+.resumen-tarj > summary { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; min-height: 44px; cursor: pointer; padding: 4px 0; }
+.resumen-tarj .r-mes { font-weight: 600; }
+.resumen-tarj .r-fechas { color: var(--suave); font-size: 13px; }
+.resumen-tarj .r-monto { margin-left: auto; font-weight: 600; }
+.resumen-tarj .r-estado { margin-left: 0; }
+.resumen-tarj.estado-vencido .r-estado { background: #FDECEA; color: #B42318; font-weight: 600; }
+.resumen-tarj.estado-a-pagar .r-estado { background: #FFF4D6; color: #8A5A00; font-weight: 600; }
+.resumen-tarj .lista-simple { padding: 0 0 8px 12px; }
+
 /* ───── Instructivo ───── */
 .ayuda { display: grid; grid-template-columns: 240px 1fr; gap: 14px; align-items: start; }
 .ayuda-indice { display: flex; flex-direction: column; gap: 2px; position: sticky; top: 8px; padding: 10px; }

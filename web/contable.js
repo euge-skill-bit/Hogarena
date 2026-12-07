@@ -237,12 +237,101 @@
     return r.sort((a, b) => (a.fecha < b.fecha ? 1 : a.fecha > b.fecha ? -1 : (b.numero || 1e9) - (a.numero || 1e9)));
   }
 
+  // ───────────── Tarjetas: resúmenes, vencimientos y cuotas ─────────────
+  // La contabilidad no cambia: la compra va completa en la fecha de compra (el gasto cuenta ese mes).
+  // Esto solo calcula en qué resumen cae cada compra (o cada cuota) y cuándo vence, para saber qué hay que pagar.
+
+  const diasDelMes = (mes) => { const [a, m] = mes.split('-').map(Number); return new Date(a, m, 0).getDate(); };
+
+  /** Fecha AAAA-MM-DD del día `dia` de `mes`, recortado al último día (cierre 31 en febrero = 28 o 29). */
+  function fechaDia(mes, dia) {
+    const d = Math.min(Math.max(1, Number(dia) || diasDelMes(mes)), diasDelMes(mes));
+    return `${mes}-${String(d).padStart(2, '0')}`;
+  }
+
+  /** Mes del resumen en el que entra una compra: hasta el día de cierre, el de ese mes; después, el siguiente. */
+  function mesResumen(fecha, cierre) {
+    const mes = fecha.slice(0, 7);
+    if (!Number(cierre)) return mes;
+    return fecha <= fechaDia(mes, cierre) ? mes : mesSiguiente(mes);
+  }
+
+  /** Vencimiento del resumen que cierra en `mes`: si el día de vencimiento es mayor al de cierre, ese mes; si no, el siguiente. */
+  function vencimientoResumen(mes, cierre, vence) {
+    if (!Number(vence)) return '';
+    const cierraDia = Number(cierre) || diasDelMes(mes);
+    return fechaDia(Number(vence) > cierraDia ? mes : mesSiguiente(mes), vence);
+  }
+
+  /** Cantidad de cuotas escrita en el movimiento: "3", "1 de 3" o vacío (1). */
+  function cantidadCuotas(txt) {
+    const s = String(txt || '').trim();
+    const m = s.match(/(\d+)\s*(?:de|\/)\s*(\d+)/i) || s.match(/(\d+)/);
+    const n = m ? Number(m[2] || m[1]) : 1;
+    return Math.min(Math.max(1, n || 1), 60);
+  }
+
+  /**
+   * Resúmenes de una tarjeta.
+   * t = { cierre, vencimiento, lineas: [{ id, fecha, concepto, debe, haber, cuotas }], saldoAnterior, desde, hoy }
+   * - Cada línea al Haber es un cargo (compra); si tiene cuotas, se reparte en los resúmenes siguientes.
+   * - Cada línea al Debe es un pago (o una devolución) y cancela los resúmenes más viejos primero.
+   * - `saldoAnterior`: lo que se debía antes de `desde` (la app lo calcula con el resumen por mes).
+   * Devuelve { resumenes: [{ mes, cierre, vence, total, pagado, pendiente, estado, items }], aFavor, deuda }.
+   * La suma de lo pendiente es siempre igual a lo que se debe en la tarjeta (si no hay saldo a favor).
+   */
+  function resumenesTarjeta(t) {
+    const hoyF = t.hoy;
+    const porMes = {};
+    const resumenDe = (mes) => (porMes[mes] = porMes[mes] || {
+      mes, cierre: fechaDia(mes, t.cierre), vence: vencimientoResumen(mes, t.cierre, t.vencimiento), total: 0, items: [],
+    });
+    let pagos = 0;
+    const anterior = centavos(t.saldoAnterior);
+    if (anterior > 0 && t.desde) {
+      const r = resumenDe(mesResumen(t.desde, t.cierre));
+      r.total += anterior;
+      r.items.push({ fecha: t.desde, concepto: 'Saldo anterior', cuota: '', monto: pesos(anterior) });
+    } else if (anterior < 0) pagos += -anterior;
+    (t.lineas || []).slice().sort((a, b) => (a.fecha < b.fecha ? -1 : a.fecha > b.fecha ? 1 : 0)).forEach((l) => {
+      pagos += centavos(l.debe);
+      const cargo = centavos(l.haber);
+      if (!cargo) return;
+      const n = cantidadCuotas(l.cuotas);
+      const base = Math.floor(cargo / n);
+      let mes = mesResumen(l.fecha, t.cierre);
+      for (let i = 0; i < n; i++) {
+        const parte = i === 0 ? cargo - base * (n - 1) : base;
+        const r = resumenDe(mes);
+        r.total += parte;
+        r.items.push({ id: l.id, fecha: l.fecha, concepto: l.concepto, cuota: n > 1 ? `${i + 1}/${n}` : '', monto: pesos(parte) });
+        mes = mesSiguiente(mes);
+      }
+    });
+    const lista = Object.keys(porMes).sort().map((k) => porMes[k]);
+    lista.forEach((r) => {
+      const pagado = Math.min(pagos, r.total);
+      pagos -= pagado;
+      const pendiente = r.total - pagado;
+      r.estado = !pendiente ? 'pagado'
+        : r.vence && hoyF > r.vence ? 'vencido'
+          : hoyF > r.cierre ? 'a pagar'
+            : mesResumen(hoyF, t.cierre) === r.mes ? 'abierto' : 'futuro';
+      r.total = pesos(r.total);
+      r.pagado = pesos(pagado);
+      r.pendiente = pesos(pendiente);
+    });
+    const deuda = pesos(lista.reduce((s, r) => s + centavos(r.pendiente), 0));
+    return { resumenes: lista, aFavor: pesos(pagos), deuda };
+  }
+
   const api = {
     TIPOS, CUENTA_INICIAL, ARQUEO_SOBRANTE, ARQUEO_FALTANTE,
     centavos, pesos, tipoDe, rubroDe, padreDe, saldoNatural,
     armarLineas, leerLineas, balanceado, lineasApertura, lineasArqueo,
     movimientoMes, saldoHasta, saldoDelMes, mesAnterior, mesSiguiente, mesesHasta,
     resultado, resultadoHasta, patrimonio, balance, mayor, agrupar,
+    fechaDia, mesResumen, vencimientoResumen, cantidadCuotas, resumenesTarjeta,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else raiz.Contable = api;

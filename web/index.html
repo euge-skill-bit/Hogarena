@@ -205,6 +205,11 @@
         </div>
         <div id="ind-grafico" class="grafico"></div>
       </section>
+      <section class="tarjeta" id="ind-tarjetas-sec" hidden>
+        <div class="tarjeta-cabeza"><h2>Tarjetas a pagar</h2></div>
+        <p class="nota">Cada compra entra en el resumen según el día de cierre; las compras en cuotas se reparten en los resúmenes siguientes. Tocá un resumen para ver el detalle.</p>
+        <div id="ind-tarjetas" class="tarj-grilla"></div>
+      </section>
       <div class="ind-abajo">
         <section class="tarjeta"><h2 id="ind-cat-titulo">Gastos por categoría</h2><div id="ind-categorias"></div></section>
         <section class="tarjeta"><h2>Dónde más gastan</h2><div id="ind-top"></div></section>
@@ -307,6 +312,9 @@
             <details><summary>Tarjetas de crédito</summary><ul>
               <li>La compra se carga completa el día que se hace, aunque sea en cuotas: el gasto cuenta ese mes y la tarjeta queda debiendo.</li>
               <li>Al pagar el resumen usá "Pago de tarjeta": baja la deuda y sale la plata de la cuenta. Los impuestos y cargos del resumen van en el mismo movimiento.</li>
+              <li>Si la compra es en cuotas, poné la cantidad en "Cuotas" (por ejemplo 3). El gasto igual cuenta completo el día de la compra; las cuotas solo sirven para saber cuánto vas a pagar en cada resumen.</li>
+              <li>En Indicadores › Tarjetas a pagar ves cada resumen: cuándo cierra, cuándo vence, cuánto falta pagar y el detalle con las cuotas. Cada compra entra en el resumen del mes si es hasta el día de cierre; si es después, en el siguiente. Los pagos cancelan primero el resumen más viejo.</li>
+              <li>Para que esto funcione, cargá en Ajustes el día de cierre y de vencimiento de cada tarjeta (✎ Modificar). Si falta algún vencimiento, en Avisos te avisa unos días antes y cuando un resumen quedó sin pagar.</li>
               <li>Lo que debe cada tarjeta se ve en Balance › Saldos de cuentas.</li></ul></details>
             <details><summary>Libro diario y libro mayor</summary><ul>
               <li>Diario: todos los asientos del mes en orden, con su número, el Debe y el Haber.</li>

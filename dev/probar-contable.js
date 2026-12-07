@@ -130,4 +130,55 @@ prueba('meses anteriores y siguientes', () => {
   assert.deepStrictEqual(C.mesesHasta('2026-02', 3), ['2025-12', '2026-01', '2026-02']);
 });
 
+prueba('tarjeta: resumen según el día de cierre y vencimiento', () => {
+  assert.strictEqual(C.mesResumen('2026-12-25', 25), '2026-12');
+  assert.strictEqual(C.mesResumen('2026-12-26', 25), '2027-01');
+  assert.strictEqual(C.mesResumen('2026-12-26', ''), '2026-12');
+  assert.strictEqual(C.vencimientoResumen('2026-12', 25, 5), '2027-01-05');
+  assert.strictEqual(C.vencimientoResumen('2026-12', 3, 15), '2026-12-15');
+  assert.strictEqual(C.fechaDia('2027-02', 31), '2027-02-28');
+  assert.strictEqual(C.mesResumen('2027-02-28', 30), '2027-02');
+});
+
+prueba('cuotas: "3", "1 de 3" o vacío', () => {
+  assert.strictEqual(C.cantidadCuotas('3'), 3);
+  assert.strictEqual(C.cantidadCuotas('1 de 6'), 6);
+  assert.strictEqual(C.cantidadCuotas('2/12'), 12);
+  assert.strictEqual(C.cantidadCuotas(''), 1);
+  assert.strictEqual(C.cantidadCuotas('0'), 1);
+});
+
+prueba('tarjeta: cuotas repartidas en los resúmenes y pagos a lo más viejo', () => {
+  const t = {
+    cierre: 25, vencimiento: 5, hoy: '2027-01-03', desde: '2026-11-01', saldoAnterior: 0,
+    lineas: [
+      { id: 'a', fecha: '2026-12-10', concepto: 'Heladera', haber: 100000, cuotas: '3' },
+      { id: 'b', fecha: '2026-12-27', concepto: 'Super', haber: 5000 },
+      { id: 'c', fecha: '2027-01-04', concepto: 'Pago resumen', debe: 20000 },
+    ],
+  };
+  const r = C.resumenesTarjeta(t);
+  assert.deepStrictEqual(r.resumenes.map((x) => [x.mes, x.total]), [['2026-12', 33333.34], ['2027-01', 38333.33], ['2027-02', 33333.33]]);
+  assert.deepStrictEqual(r.resumenes[0].items.map((i) => i.cuota), ['1/3']);
+  assert.strictEqual(r.resumenes[0].vence, '2027-01-05');
+  assert.deepStrictEqual(r.resumenes.map((x) => x.pendiente), [13333.34, 38333.33, 33333.33]);
+  assert.deepStrictEqual(r.resumenes.map((x) => x.estado), ['a pagar', 'abierto', 'futuro']);
+  // Lo pendiente suma lo que se debe: cargos − pagos.
+  assert.strictEqual(r.deuda, 105000 - 20000);
+  assert.strictEqual(r.aFavor, 0);
+});
+
+prueba('tarjeta: saldo anterior, vencido y saldo a favor', () => {
+  const r = C.resumenesTarjeta({ cierre: 25, vencimiento: 5, hoy: '2027-01-10', desde: '2026-12-01', saldoAnterior: 7000,
+    lineas: [{ fecha: '2026-12-01', concepto: 'x', haber: 3000 }] });
+  assert.strictEqual(r.resumenes.length, 1);
+  assert.strictEqual(r.resumenes[0].total, 10000);
+  assert.strictEqual(r.resumenes[0].estado, 'vencido');
+  const f = C.resumenesTarjeta({ cierre: 25, vencimiento: 5, hoy: '2027-01-10', desde: '2026-12-01', saldoAnterior: 0,
+    lineas: [{ fecha: '2026-12-01', concepto: 'x', haber: 3000 }, { fecha: '2026-12-20', concepto: 'pago', debe: 5000 }] });
+  assert.strictEqual(f.resumenes[0].estado, 'pagado');
+  assert.strictEqual(f.aFavor, 2000);
+  assert.strictEqual(f.deuda, 0);
+});
+
 console.log(`\n${n} pruebas contables OK`);
