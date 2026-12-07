@@ -2,7 +2,7 @@
 // App web sin compilación: habla con un Apps Script pegado a una planilla de Google Sheets.
 'use strict';
 
-const VERSION = '0.1.15';
+const VERSION = '0.1.16';
 // Versión mínima del script que esta app necesita (la manda `estado`).
 const VERSION_SCRIPT = 3;
 const LS_CONFIG = 'hog.config';
@@ -868,12 +868,15 @@ function completarConcepto() {
   renderForm();
 }
 
+/**
+ * Deja el formulario listo para cargar otro: vacía todos los campos y las cuentas elegidas.
+ * Se conservan el tipo y (con `mantenerFecha`) la fecha, para cargar varios del mismo día seguidos.
+ */
 function limpiarForm(mantenerFecha) {
   const fecha = $('#m-fecha').value;
-  ['#m-concepto', '#m-monto', '#m-impuestos', '#m-cuotas', '#m-notas', '#m-vencimiento'].forEach((id) => { $(id).value = ''; });
+  ['#m-concepto', '#m-monto', '#m-impuestos', '#m-cuotas', '#m-notas', '#m-vencimiento',
+    '#m-categoria', '#m-medio', '#m-destino', '#m-prestamo'].forEach((id) => { $(id).value = ''; });
   $('#m-fecha').value = mantenerFecha && fecha ? fecha : fechaPorDefecto();
-  const ult = leerLS(LS_ULTIMOS, {})[app.tipo];
-  if (ult && ult.medio) $('#m-medio').value = ult.medio;
   app.origen = 'manual';
   app.editando = null;
   renderForm();
@@ -920,7 +923,8 @@ async function guardarMovimiento(otro) {
     toast(e.message, true);
     if (antes) editar(antes.id);
   }
-  if (otro) $('#m-concepto').focus();
+  // Si el formulario sigue a la vista (PC o "Guardar y otro"), el cursor vuelve al concepto.
+  if (otro || $('#m-concepto').offsetParent) $('#m-concepto').focus();
 }
 
 function errorForm(sel, msg) {

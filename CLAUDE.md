@@ -96,7 +96,7 @@ Rubro = primer nivel (`5.1 Gtos Hogar`), categoría = segundo nivel (`5.1.1 Supe
 
 ## Pantallas (ver el mockup)
 
-- **Movimientos**: en la PC una sola pantalla para cargar y consultar, como la planilla. Tipo elegido arriba (Gasto / Ingreso / Pago de tarjeta / Transferencia / Préstamo), primera fila de la tabla = carga (Tab, Enter), conceptos que recuerdan rubro, categoría y medio, atajos de un toque, Dictar. Filtros + botón Buscar + chips de filtros aplicados con ×. Vistas **Planilla / Diario / Mayor**. Montos con signo y color (− gasto, + ingreso, ⇄ entre cuentas; el color nunca va solo). "Guardado · Deshacer". En el celular: lista por día + botón "+" (formulario) + micrófono.
+- **Movimientos**: en la PC una sola pantalla para cargar y consultar, como la planilla. Tipo elegido arriba (Gasto / Ingreso / Pago de tarjeta / Transferencia / Préstamo), primera fila de la tabla = carga (Tab, Enter), conceptos que recuerdan rubro, categoría y medio, atajos de un toque, Dictar. Filtros + botón Buscar + chips de filtros aplicados con ×. Vistas **Planilla / Diario / Mayor**. Montos con signo y color (− gasto, + ingreso, ⇄ entre cuentas; el color nunca va solo). "Guardado · Deshacer". Después de guardar (alta, edición o dictado) el formulario queda vacío (`limpiarForm`): se conservan solo el tipo y la fecha, y el cursor vuelve al concepto. En el celular: lista por día + botón "+" (formulario) + micrófono.
 - **Balance**: rubros × meses, columna y encabezado fijos, mes actual resaltado. Tocar un rubro o monto abre Movimientos filtrado por ese rubro y mes, con "Volver al Balance". Saldos de cuentas, estado patrimonial, arqueo, "Cerrar mes".
 - **Indicadores**: número principal (saldo del mes), tasa de ahorro, gasto por día, variación mensual, tarjetas a pagar, proyección, ingresos vs gastos 12 meses, gasto por categoría, avisos.
 - **Ajustes**: secciones plegables (plan de cuentas, medios de pago, personas y permisos, carga, cierres, datos y respaldo, conexión).
@@ -138,4 +138,4 @@ node dev/servidor.js     # sirve la app y simula la planilla con el mismo Code.g
 
 ## Estado
 
-Versión 0.1 publicada (app 0.1.15, `CACHE` hogarena-v16, script v3). Repo `euge-skill-bit/Hogarena`. Repo público con Pages activo. Planilla creada e implementada. Se trabaja en la carpeta local de la usuaria y se sube a GitHub desde ahí. Pendiente: que pegue el script v3 (Nueva versión de la implementación; trae `usos` para el chip de movimientos) y probar con la planilla real.
+Versión 0.1 publicada (app 0.1.16, `CACHE` hogarena-v17, script v3). Repo `euge-skill-bit/Hogarena`. Repo público con Pages activo. Planilla creada e implementada. Se trabaja en la carpeta local de la usuaria y se sube a GitHub desde ahí. Pendiente: que pegue el script v3 (Nueva versión de la implementación; trae `usos` para el chip de movimientos) y probar con la planilla real.
