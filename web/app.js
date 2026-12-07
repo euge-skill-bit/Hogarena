@@ -2,7 +2,7 @@
 // App web sin compilación: habla con un Apps Script pegado a una planilla de Google Sheets.
 'use strict';
 
-const VERSION = '0.1.14';
+const VERSION = '0.1.15';
 // Versión mínima del script que esta app necesita (la manda `estado`).
 const VERSION_SCRIPT = 3;
 const LS_CONFIG = 'hog.config';
@@ -457,6 +457,12 @@ async function pedirPin(titulo, texto) {
 // ───────────────────────── Navegación ─────────────────────────
 
 function irA(vista) {
+  // Al entrar a Ajustes todo arranca plegado: el plan de cuentas y las secciones
+  // (Conexión queda abierta si todavía no hay conexión funcionando).
+  if (vista === 'ajustes' && app.vista !== 'ajustes') {
+    contraerPlan();
+    $$('#v-ajustes details.tarjeta').forEach((d) => { d.open = d.id === 'aj-conexion' && !app.estado; });
+  }
   app.vista = vista;
   $$('.vista').forEach((v) => v.classList.toggle('activa', v.id === 'v-' + vista));
   $$('[data-vista]').forEach((b) => b.classList.toggle('activa', b.dataset.vista === vista));
@@ -1486,9 +1492,18 @@ function renderAjustes() {
 const BASE = ['1', '2', '3', '4', '5', '3.1', '4.9', '5.9'];
 
 const LS_VER_BAJAS = 'hog.verBajas';
-const LS_CLAS_CERRADAS = 'hog.clasCerradas';
-/** Grupos (cuentas con hijas, como 1.1 o 5.2) plegados en este dispositivo. */
-const LS_GRUPOS_CERRADOS = 'hog.gruposCerrados';
+// Cada vez que se entra a Ajustes el plan arranca todo contraído (no se recuerda entre visitas).
+// `planCerradas`: cuentas de primer nivel plegadas; `gruposAbiertos`: grupos (1.1, 5.2…) desplegados.
+let planCerradas = ['1', '2', '3', '4', '5'];
+let gruposAbiertos = [];
+function contraerPlan() {
+  planCerradas = ['1', '2', '3', '4', '5'];
+  gruposAbiertos = [];
+}
+function expandirPlan() {
+  planCerradas = [];
+  gruposAbiertos = cuentas().filter((c) => !esHoja(c.codigo)).map((c) => c.codigo);
+}
 let buscarCuenta = '';
 
 /** Qué se agrega con el ＋ de un grupo de Activo o Pasivo (medio, tarjeta o préstamo). */
@@ -1571,8 +1586,7 @@ function renderClasificadores() {
   $$('#orden-cuentas button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.orden === modoOrden())));
   const verBajas = leerLS(LS_VER_BAJAS, false);
   $('#ver-bajas').checked = verBajas;
-  const cerradas = leerLS(LS_CLAS_CERRADAS, ['3']);
-  const gruposCerrados = leerLS(LS_GRUPOS_CERRADOS, []);
+  const cerradas = planCerradas;
   const usos = usosPorCuenta();
   const filtro = sinAcentos(buscarCuenta.trim());
   const coincide = (c) => !filtro || sinAcentos(c.codigo + ' ' + c.nombre).includes(filtro);
@@ -1597,7 +1611,7 @@ function renderClasificadores() {
       const todasHijas = todas || !!(filtro && coincide(c));
       const hijas = tieneHijas ? hijos(c.codigo).filter((h) => visible(h, todasHijas)).length : 0;
       // Con búsqueda todo se ve desplegado; si no, se respeta lo que se plegó.
-      const pliegue = hijas ? { cerrado: !filtro && gruposCerrados.includes(c.codigo), hijas } : null;
+      const pliegue = hijas ? { cerrado: !filtro && !gruposAbiertos.includes(c.codigo), hijas } : null;
       if (!oculta) {
         if (soloLectura || BASE.includes(c.codigo)) filas.push(filaFija(c, n, usos));
         else if (raiz === '4' || raiz === '5') filas.push(filaClas(c, n, { grupo: n === 0, sub: n === 0, usos, pliegue }));
@@ -2186,8 +2200,7 @@ function conectarEventos() {
     const pl = e.target.closest('[data-plegar]');
     if (pl) {
       const cod = pl.dataset.plegar;
-      const lista = leerLS(LS_GRUPOS_CERRADOS, []);
-      guardarLS(LS_GRUPOS_CERRADOS, lista.includes(cod) ? lista.filter((x) => x !== cod) : lista.concat(cod));
+      gruposAbiertos = gruposAbiertos.includes(cod) ? gruposAbiertos.filter((x) => x !== cod) : gruposAbiertos.concat(cod);
       renderClasificadores();
       const b = $(`[data-plegar="${cod}"]`);
       if (b) b.focus();
@@ -2196,8 +2209,7 @@ function conectarEventos() {
     const todo = e.target.closest('[data-plan-todo]');
     if (todo) {
       const abrir = todo.dataset.planTodo === 'expandir';
-      guardarLS(LS_CLAS_CERRADAS, abrir ? [] : ['1', '2', '3', '4', '5']);
-      guardarLS(LS_GRUPOS_CERRADOS, abrir ? [] : cuentas().filter((c) => !esHoja(c.codigo) && nivel(c.codigo) > 1).map((c) => c.codigo));
+      if (abrir) expandirPlan(); else contraerPlan();
       renderClasificadores();
       return;
     }
@@ -2218,9 +2230,8 @@ function conectarEventos() {
   $('#clasificadores').addEventListener('toggle', (e) => {
     const d = e.target.closest('details[data-raiz]');
     if (!d || buscarCuenta.trim()) return;
-    const cerradas = leerLS(LS_CLAS_CERRADAS, ['3']).filter((r) => r !== d.dataset.raiz);
-    if (!d.open) cerradas.push(d.dataset.raiz);
-    guardarLS(LS_CLAS_CERRADAS, cerradas);
+    planCerradas = planCerradas.filter((r) => r !== d.dataset.raiz);
+    if (!d.open) planCerradas.push(d.dataset.raiz);
   }, true);
   document.addEventListener('click', (e) => { if (!e.target.closest('#menu-cuenta, [data-menu-cuenta]')) cerrarMenuCuenta(); });
   document.addEventListener('keydown', (e) => {
