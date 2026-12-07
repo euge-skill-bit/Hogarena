@@ -2,7 +2,7 @@
 // App web sin compilación: habla con un Apps Script pegado a una planilla de Google Sheets.
 'use strict';
 
-const VERSION = '2.3.1';
+const VERSION = '2.3.2';
 // Versión mínima del script que esta app necesita (la manda `estado`).
 const VERSION_SCRIPT = 10;
 const LS_CONFIG = 'hog.config';
@@ -2892,9 +2892,91 @@ async function guardarConexion(e) {
   if (url && !/^https?:\/\//.test(url)) { toast('La dirección tiene que empezar con https://', true); return; }
   config = Object.assign({}, config, { url, clave, nombre });
   guardarLS(LS_CONFIG, config);
+  aplicarSesion();
   toast('Guardado. Conectando…');
   await cargar();
   if (app.estado) { toast('Conectado ✓'); irA('movimientos'); }
+}
+
+// ───────────────────────── Sesión: nombre y administración ─────────────────────────
+// Como en Provista: no hay contraseñas por persona (la seguridad es la clave familiar del script);
+// cada dispositivo guarda el nombre de quien lo usa y, con el PIN, entra como administración.
+
+/** Muestra arriba a la derecha el nombre (con la inicial) y si está como administración. */
+function aplicarSesion() {
+  const nombre = (config.nombre || '').trim();
+  $('#btn-sesion').hidden = !nombre;
+  $('#sesion-nombre').textContent = nombre;
+  $('#sesion-inicial').textContent = nombre ? nombre[0].toUpperCase() : '';
+  $('#sesion-admin').hidden = !app.pin;
+  $('#btn-sesion').setAttribute('aria-label', `Sesión de ${nombre}${app.pin ? ', administración' : ''}`);
+}
+
+function abrirSesion() {
+  const sinNombre = !(config.nombre || '').trim();
+  $('#sesion-titulo').textContent = sinNombre ? '¡Hola! ¿Quién usa este dispositivo?' : 'Tu sesión';
+  $('#sesion-input').value = config.nombre || '';
+  $('#sesion-x').hidden = sinNombre;
+  $('#form-sesion button[type=submit]').textContent = sinNombre ? 'Entrar' : 'Guardar nombre';
+  const conectado = !!(config.url && config.clave);
+  $('#form-sesion-admin').hidden = sinNombre || !conectado;
+  $('#sesion-salir-bloque').hidden = sinNombre;
+  $('#sesion-admin-entrar').hidden = !!app.pin;
+  $('#sesion-admin-activo').hidden = !app.pin;
+  $('#sesion-pin').value = '';
+  const dlg = $('#dlg-sesion');
+  if (!dlg.open) dlg.showModal();
+  setTimeout(() => $('#sesion-input').focus(), 50);
+}
+
+function guardarSesion(e) {
+  e.preventDefault();
+  const nombre = $('#sesion-input').value.trim();
+  if (!nombre) { $('#sesion-input').focus(); return; }
+  const eraNuevo = !(config.nombre || '').trim();
+  config = Object.assign({}, config, { nombre });
+  guardarLS(LS_CONFIG, config);
+  $('#dlg-sesion').close();
+  aplicarSesion();
+  if (app.vista === 'ajustes') renderAjustes();
+  toast(eraNuevo ? `¡Hola, ${nombre}!` : 'Nombre guardado ✓');
+}
+
+async function entrarAdminSesion(e) {
+  e.preventDefault();
+  const pin = $('#sesion-pin').value.trim();
+  if (pin.length < 4) { toast('El PIN tiene al menos 4 caracteres', true); $('#sesion-pin').focus(); return; }
+  try {
+    const j = await api('adminEntrar', { pin });
+    app.pin = pin;
+    sessionStorage.setItem(SS_PIN, pin);
+    if (app.estado) app.estado.hayPin = true;
+    $('#dlg-sesion').close();
+    aplicarSesion();
+    render();
+    toast(j.primeraVez ? 'PIN definido ✓ Guardalo bien.' : 'Entraste como administración ✓');
+  } catch (err) { toast(err.message, true); }
+}
+
+function salirAdmin() {
+  app.pin = '';
+  sessionStorage.removeItem(SS_PIN);
+  aplicarSesion();
+  render();
+  toast('Saliste de administración');
+}
+
+/** Salir: este dispositivo deja de estar a nombre de esta persona (la conexión queda; se pide el nombre de nuevo). */
+async function salirSesion() {
+  const ok = await pedir({ titulo: 'Salir', texto: `Este dispositivo deja de estar a nombre de ${config.nombre}. Lo cargado no se toca; la próxima persona pone su nombre. La conexión con la planilla queda igual.`, boton: 'Salir' });
+  if (!ok) return;
+  app.pin = '';
+  sessionStorage.removeItem(SS_PIN);
+  config = Object.assign({}, config, { nombre: '' });
+  guardarLS(LS_CONFIG, config);
+  aplicarSesion();
+  render();
+  abrirSesion();
 }
 
 async function entrarAdmin(e) {
@@ -2911,6 +2993,7 @@ async function entrarAdmin(e) {
     toast(j.primeraVez ? 'PIN definido ✓ Guardalo bien.' : j.cambiado ? 'PIN cambiado ✓' : 'Entraste como administración ✓');
     if (app.estado) app.estado.hayPin = true;
     renderAjustes();
+    aplicarSesion();
   } catch (err) { toast(err.message, true); }
 }
 
@@ -3319,7 +3402,14 @@ function conectarEventos() {
   // Ajustes
   $('#form-conexion').addEventListener('submit', guardarConexion);
   $('#form-pin').addEventListener('submit', entrarAdmin);
-  $('#btn-salir-admin').addEventListener('click', () => { app.pin = ''; sessionStorage.removeItem(SS_PIN); renderAjustes(); });
+  $('#btn-salir-admin').addEventListener('click', salirAdmin);
+  $('#btn-sesion').addEventListener('click', abrirSesion);
+  $('#form-sesion').addEventListener('submit', guardarSesion);
+  $('#form-sesion-admin').addEventListener('submit', entrarAdminSesion);
+  $('#btn-sesion-salir-admin').addEventListener('click', () => { salirAdmin(); $('#dlg-sesion').close(); });
+  $('#btn-sesion-salir').addEventListener('click', salirSesion);
+  // Sin nombre no se puede seguir: el diálogo no se cierra con Esc.
+  $('#dlg-sesion').addEventListener('cancel', (e) => { if (!(config.nombre || '').trim()) e.preventDefault(); });
   $('#btn-invitar').addEventListener('click', copiarInvitacion);
   $('#aj-cuentas').addEventListener('click', (e) => {
     const or = e.target.closest('[data-orden]');
@@ -3427,8 +3517,9 @@ function iniciar() {
   desdeCache(app.mes);
   render();
   actualizarRed();
+  aplicarSesion();
   if (!config.url || !config.clave) irA('ajustes');
-  else if (!config.nombre) { irA('ajustes'); toast('Poné tu nombre en Ajustes › Conexión'); cargar(true); }
+  else if (!config.nombre) { abrirSesion(); cargar(true); }
   else cargar(true);
   if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
     navigator.serviceWorker.register('sw.js').catch(() => {});
