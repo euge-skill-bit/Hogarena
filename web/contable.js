@@ -325,6 +325,44 @@
     return { resumenes: lista, aFavor: pesos(pagos), deuda };
   }
 
+  // ───────────── Presupuesto contra real ─────────────
+
+  /**
+   * Presupuesto contra real de un mes, por rubro (segundo nivel) y sus categorías.
+   * cuentas: plan de cuentas; resumen: el del script; montos: { cuenta: monto } del mes; raiz: '5' (gastos) o '4' (ingresos).
+   * El presupuesto de un rubro es el suyo si lo tiene; si no, la suma de lo presupuestado en sus categorías.
+   * Devuelve { filas: [{ codigo, nombre, presupuesto, real, diferencia, uso, hijas: [...] }], total: {...} }.
+   * `diferencia` = presupuesto − real (positiva: queda margen en gastos). `uso` = real / presupuesto (0 si no hay presupuesto).
+   */
+  function presupuestoVsReal(cuentas, resumen, montos, mes, raiz) {
+    const r = raiz || '5';
+    const ordenar = (lista) => lista.slice().sort((a, b) => (a.orden || 0) - (b.orden || 0) || a.codigo.localeCompare(b.codigo, 'es', { numeric: true }));
+    const fila = (c, presupuesto) => {
+      const real = saldoDelMes(resumen, c.codigo, mes);
+      return { codigo: c.codigo, nombre: c.nombre, presupuesto: pesos(presupuesto), real,
+        diferencia: pesos(presupuesto - centavos(real)), uso: presupuesto ? centavos(real) / presupuesto : 0 };
+    };
+    const filas = ordenar(cuentas.filter((c) => c.padre === r && c.codigo !== r + '.9')).map((rub) => {
+      const hijas = ordenar(cuentas.filter((c) => c.padre === rub.codigo))
+        .map((c) => fila(c, centavos(montos[c.codigo])))
+        .filter((h) => h.presupuesto || h.real);
+      const propio = centavos(montos[rub.codigo]);
+      const sumaHijas = hijas.reduce((s, h) => s + centavos(h.presupuesto), 0);
+      return Object.assign(fila(rub, propio || sumaHijas), { hijas, propio: !!propio });
+    }).filter((f) => f.presupuesto || f.real);
+    const p = filas.reduce((s, f) => s + centavos(f.presupuesto), 0);
+    const real = filas.reduce((s, f) => s + centavos(f.real), 0);
+    // El total de "real" incluye solo rubros (sin las diferencias de arqueo, que no se presupuestan).
+    return { filas, total: { presupuesto: pesos(p), real: pesos(real), diferencia: pesos(p - real), uso: p ? real / p : 0 } };
+  }
+
+  /** Montos de presupuesto de un mes: { cuenta: monto }, a partir de la lista que manda el script. */
+  function presupuestoDelMes(lista, mes) {
+    const m = {};
+    (lista || []).forEach((x) => { if (x.mes === mes && centavos(x.monto)) m[x.cuenta] = pesos(centavos(x.monto)); });
+    return m;
+  }
+
   const api = {
     TIPOS, CUENTA_INICIAL, ARQUEO_SOBRANTE, ARQUEO_FALTANTE,
     centavos, pesos, tipoDe, rubroDe, padreDe, saldoNatural,
@@ -332,6 +370,7 @@
     movimientoMes, saldoHasta, saldoDelMes, mesAnterior, mesSiguiente, mesesHasta,
     resultado, resultadoHasta, patrimonio, balance, mayor, agrupar,
     fechaDia, mesResumen, vencimientoResumen, cantidadCuotas, resumenesTarjeta,
+    presupuestoVsReal, presupuestoDelMes,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else raiz.Contable = api;

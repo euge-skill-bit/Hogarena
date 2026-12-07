@@ -54,7 +54,7 @@ Repo previsto: `euge-skill-bit/Hogarena` (sin ñ en el nombre), publicado en `ht
 - **Cuentas**: plan de cuentas. `codigo, nombre, tipo, padre, uso, activa, cierre, vencimiento, orden, actualizado, usuario`. `uso` ∈ medio (plata disponible), tarjeta, prestamo o vacío. `tipo` ∈ activo, pasivo, patrimonio, ingreso, gasto. `cierre`/`vencimiento` son días del mes, solo para tarjetas.
 - **Asientos**: **una fila por línea de asiento**. `id, numero, linea, fecha, concepto, cuenta, debe, haber, tipo, cuotas, notas, usuario, conciliado, origen, creado, actualizado, vencimiento`. `vencimiento` = fecha de vencimiento de la factura (Imp-Serv), para las compensaciones. `tipo` ∈ gasto, ingreso, pago_tarjeta, transferencia, prestamo, apertura, ajuste, arqueo. `origen` ∈ manual, voz, ticket, atajo, sistema.
 - **Cierres**: `mes (AAAA-MM), cerrado, usuario, fecha`.
-- **Presupuesto** (0.2): `mes, cuenta, monto`.
+- **Presupuesto** (desde 0.2.1, script v4): `mes, cuenta, monto, usuario, actualizado`. Una fila por mes y cuenta (rubro o categoría de gasto o ingreso). Acción `presupuestoGuardar` `{ mes, montos: { cuenta: monto } }` (0 borra). `estado.presupuesto` trae todas las filas. `C.presupuestoVsReal`: el rubro usa su propio monto o, si no tiene, la suma de sus categorías. Se ve en Balance › Presupuesto (con diálogo de carga y "Copiar del mes anterior"), en un tile de Indicadores y en Avisos (rubros pasados).
 - **Atajos**: `id, nombre, tipo, categoria, medio, concepto, orden` (`categoria` es la tarjeta o cuenta destino en pagos y transferencias).
 - **Historial**: `fecha, accion, usuario, detalle` (lo que se borra o ajusta, para rastrear).
 - Columnas de texto (`texto: [...]`) se fuerzan como texto: códigos de cuenta (`5.1.1` no tiene que convertirse en fecha ni número), `fecha`, `mes`, ids.
@@ -138,4 +138,4 @@ node dev/servidor.js     # sirve la app y simula la planilla con el mismo Code.g
 
 ## Estado
 
-Versión 0.2 en curso (app 0.2.0, `CACHE` hogarena-v18, script v4). Repo `euge-skill-bit/Hogarena`. Repo público con Pages activo. Planilla creada e implementada. Se trabaja en la carpeta local de la usuaria y se sube a GitHub desde ahí. Pendiente: que pegue el script v4 (Nueva versión de la implementación; trae `usos`, `tarjetas`/`desdeTarjetas`, la hoja Presupuesto con `presupuestoGuardar` y la columna `fijo` de Cuentas) y probar con la planilla real.
+Versión 0.2 en curso (app 0.2.1, `CACHE` hogarena-v19, script v4). Repo `euge-skill-bit/Hogarena`. Repo público con Pages activo. Planilla creada e implementada. Se trabaja en la carpeta local de la usuaria y se sube a GitHub desde ahí. La usuaria pegó e implementó el script v4 (según avisó el 7/12/2026; trae `usos`, `tarjetas`/`desdeTarjetas`, la hoja Presupuesto con `presupuestoGuardar` y la columna `fijo` de Cuentas). Pendiente: probar con la planilla real.

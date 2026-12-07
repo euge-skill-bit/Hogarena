@@ -181,4 +181,27 @@ prueba('tarjeta: saldo anterior, vencido y saldo a favor', () => {
   assert.strictEqual(f.deuda, 0);
 });
 
+prueba('presupuesto contra real: rubro propio o suma de categorías', () => {
+  const cs = [
+    { codigo: '5', padre: '' }, { codigo: '5.1', padre: '5', nombre: 'Gtos Hogar', orden: 0 }, { codigo: '5.1.1', padre: '5.1', nombre: 'Super' },
+    { codigo: '5.1.2', padre: '5.1', nombre: 'Almacén' }, { codigo: '5.2', padre: '5', nombre: 'Imp-Serv', orden: 1 }, { codigo: '5.2.1', padre: '5.2', nombre: 'Luz' },
+    { codigo: '5.3', padre: '5', nombre: 'Viajes', orden: 2 }, { codigo: '5.9', padre: '5', nombre: 'Arqueo' },
+  ];
+  const lista = [{ mes: '2026-12', cuenta: '5.1.1', monto: 60000 }, { mes: '2026-12', cuenta: '5.1.2', monto: 10000 },
+    { mes: '2026-12', cuenta: '5.2', monto: 20000 }, { mes: '2026-11', cuenta: '5.2', monto: 99999 }];
+  const montos = C.presupuestoDelMes(lista, '2026-12');
+  assert.deepStrictEqual(montos, { '5.1.1': 60000, '5.1.2': 10000, '5.2': 20000 });
+  const p = C.presupuestoVsReal(cs, resumen, montos, '2026-12', '5');
+  const hogar = p.filas.find((f) => f.codigo === '5.1');
+  assert.strictEqual(hogar.presupuesto, 70000);
+  assert.strictEqual(hogar.real, 48199);
+  assert.strictEqual(hogar.diferencia, 70000 - 48199);
+  assert.strictEqual(hogar.hijas.find((h) => h.codigo === '5.1.1').diferencia, 60000 - 48199);
+  const imp = p.filas.find((f) => f.codigo === '5.2');
+  assert.strictEqual(imp.presupuesto, 20000); assert.strictEqual(imp.real, 0);
+  assert(!p.filas.some((f) => f.codigo === '5.3' || f.codigo === '5.9'));
+  assert.strictEqual(p.total.presupuesto, 90000);
+  assert.strictEqual(p.total.real, 48199);
+});
+
 console.log(`\n${n} pruebas contables OK`);

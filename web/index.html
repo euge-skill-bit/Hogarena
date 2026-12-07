@@ -171,6 +171,13 @@
           <div class="tabla-caja tabla-fija"><table class="tabla" id="tabla-balance"></table></div>
           <p class="nota">Tocá un rubro o un monto para ver esos movimientos. Las compras con tarjeta cuentan como gasto el mes de la compra.</p>
         </section>
+        <section class="tarjeta" id="presupuesto-sec">
+          <div class="tarjeta-cabeza">
+            <h2>Presupuesto <small id="presupuesto-mes"></small></h2>
+            <button type="button" id="btn-presupuesto" class="secundario">Cargar presupuesto</button>
+          </div>
+          <div id="presupuesto"></div>
+        </section>
         <aside class="balance-lateral">
           <section class="tarjeta">
             <h2>Saldos de cuentas</h2>
@@ -328,6 +335,10 @@
             <details><summary>Arqueo y ajuste</summary><ul>
               <li>En Balance › Hacer arqueo cargá el saldo real de cada cuenta (lo que dice el banco, Mercado Pago o lo que hay en la billetera).</li>
               <li>Si no coincide, primero buscá qué falta con la conciliación. Si no aparece, tocá Ajustar: se crea un asiento contra "Diferencias de arqueo" y el saldo queda igual a la realidad. Nunca se tocan movimientos viejos.</li></ul></details>
+            <details><summary>Presupuesto</summary><ul>
+              <li>En Balance › Presupuesto tocá "Cargar presupuesto" y poné cuánto piensan gastar en cada rubro o categoría (y, si quieren, cuánto piensan cobrar). Se carga por mes; "Copiar del mes anterior" repite lo del mes pasado.</li>
+              <li>La tabla compara lo presupuestado con lo real: cuánto queda o cuánto se pasaron, con una barra y el porcentaje usado. Los rubros pasados se marcan con ▲ y en Avisos.</li>
+              <li>En Indicadores, el cuadro "Presupuesto de gastos" dice cuánto usaron y cuánto queda del mes.</li></ul></details>
             <details><summary>Cierre de mes</summary><ul>
               <li>Cuando el mes está completo y conciliado, se cierra con el PIN desde Balance o Ajustes. Un mes cerrado no se puede editar ni borrar.</li>
               <li>Para corregir algo de un mes cerrado se carga un movimiento de ajuste en el mes abierto. Reabrir un mes también necesita el PIN y queda registrado.</li></ul></details>
@@ -376,6 +387,16 @@
       <div class="tabla-caja"><table class="tabla"><thead><tr><th>Vencimiento</th><th>IMPUESTOS / SERVICIOS</th><th class="num">Valor factura</th></tr></thead><tbody id="lista-comp"></tbody></table></div>
       <p id="comp-aviso" class="aviso aviso-amarillo" hidden></p>
       <div class="botones fin"><button type="button" data-cerrar class="secundario">Cancelar</button><button type="button" id="comp-descargar" class="primario">Descargar .xlsx</button></div>
+    </form>
+  </dialog>
+
+  <dialog id="dlg-presupuesto" class="dialogo ancho">
+    <form method="dialog" class="dlg-cuerpo" id="form-presupuesto">
+      <div class="dlg-cabeza"><h2>Presupuesto de <span id="pres-mes"></span></h2><button type="button" class="icono" data-cerrar aria-label="Cerrar">×</button></div>
+      <p class="nota">Poné cuánto piensan gastar (o cobrar) este mes. Podés presupuestar el rubro entero o cada categoría; si cargás las dos cosas, vale lo del rubro. Dejá vacío lo que no quieras presupuestar.</p>
+      <div class="botones"><button type="button" id="pres-copiar" class="secundario">Copiar del mes anterior</button><span class="nota" id="pres-copiar-nota"></span></div>
+      <div class="tabla-caja pres-tabla"><table class="tabla"><thead><tr><th>Cuenta</th><th class="num">Mes anterior</th><th class="num">Gastado el mes anterior</th><th class="num">Presupuesto</th></tr></thead><tbody id="lista-presupuesto"></tbody></table></div>
+      <div class="botones fin"><button type="button" data-cerrar class="secundario">Cancelar</button><button type="submit" class="primario" value="ok">Guardar presupuesto</button></div>
     </form>
   </dialog>
 

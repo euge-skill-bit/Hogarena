@@ -2,7 +2,7 @@
 // App web sin compilación: habla con un Apps Script pegado a una planilla de Google Sheets.
 'use strict';
 
-const VERSION = '0.2.0';
+const VERSION = '0.2.1';
 // Versión mínima del script que esta app necesita (la manda `estado`).
 const VERSION_SCRIPT = 4;
 const LS_CONFIG = 'hog.config';
@@ -1242,6 +1242,7 @@ function renderBalance() {
     </tbody>`;
   renderSaldos();
   renderPatrimonio();
+  renderPresupuesto();
   const cerrado = mesCerrado(app.mes);
   $('#btn-cerrar-mes').textContent = cerrado ? 'Reabrir mes' : 'Cerrar mes';
 }
@@ -1256,6 +1257,107 @@ function renderSaldos() {
   };
   $('#saldos-cuentas').innerHTML = (grupo('Disponible', medios()) + grupo('Deuda de tarjetas', tarjetas())
     + grupo('Préstamos', prestamos())) || '<p class="nota">Todavía no hay medios de pago. Agregalos en Ajustes › Plan de cuentas.</p>';
+}
+
+// ───────────────────────── Presupuesto ─────────────────────────
+
+/** Barra de uso con texto: "72 % usado", "▲ se pasó $ X". En ingresos, cobrar de más no es malo. */
+function usoPresupuesto(f, ingreso) {
+  if (!f.presupuesto) return '<span class="nota">sin presupuesto</span>';
+  const pct = Math.round(f.uso * 100);
+  const pasado = !ingreso && f.diferencia < 0;
+  const clase = pasado ? ' pasado' : !ingreso && pct >= 85 ? ' alto' : '';
+  const texto = ingreso
+    ? (f.diferencia > 0 ? `falta cobrar ${plata(f.diferencia)}` : `✓ cobrado (${pct} %)`)
+    : pasado ? `▲ se pasó ${plata(-f.diferencia)}` : `${pct} % usado · quedan ${plata(f.diferencia)}`;
+  // En el celular las columnas de montos se ocultan: el real y el presupuesto van acá.
+  return `<div class="pres-uso${clase}"><div class="riel"><i style="width:${Math.min(100, Math.max(2, pct))}%"></i></div><small>${texto}</small>`
+    + `<small class="pres-montos">${plata(f.real)} de ${plata(f.presupuesto)}</small></div>`;
+}
+
+/** Balance › Presupuesto: presupuesto contra real del mes que se mira, por rubro y categoría. */
+function renderPresupuesto() {
+  const e = app.estado;
+  $('#presupuesto-mes').textContent = nombreMes(app.mes);
+  const cont = $('#presupuesto');
+  $('#btn-presupuesto').hidden = !e.presupuesto;
+  if (!e.presupuesto) {
+    cont.innerHTML = '<p class="nota">Para cargar un presupuesto hay que actualizar el script de la planilla (versión 4).</p>';
+    return;
+  }
+  const montos = C.presupuestoDelMes(e.presupuesto, app.mes);
+  if (!Object.keys(montos).length) {
+    cont.innerHTML = `<p class="nota">Todavía no hay presupuesto para ${nombreMes(app.mes)}. Tocá "Cargar presupuesto" para poner cuánto piensan gastar en cada rubro.</p>`;
+    $('#btn-presupuesto').textContent = 'Cargar presupuesto';
+    return;
+  }
+  $('#btn-presupuesto').textContent = 'Editar presupuesto';
+  const tabla = (raiz, titulo) => {
+    const p = C.presupuestoVsReal(cuentas(), e.resumen, montos, app.mes, raiz);
+    if (!p.total.presupuesto) return '';
+    const ingreso = raiz === '4';
+    const fila = (f, clase) => `<tr class="pres-fila ${clase}"><td>${esc(f.nombre)}</td><td class="num">${f.presupuesto ? plata(f.presupuesto) : '–'}</td>
+      <td class="num">${plata(f.real)}</td><td>${usoPresupuesto(f, ingreso)}</td></tr>`;
+    return `<tr class="seccion"><td colspan="4">${titulo}</td></tr>`
+      + p.filas.map((f) => fila(f, 'rubro') + (f.propio ? '' : f.hijas.map((h) => fila(h, 'cat')).join(''))).join('')
+      + fila(Object.assign({ nombre: 'Total' }, p.total), 'total');
+  };
+  cont.innerHTML = `<div class="tabla-caja"><table class="tabla"><thead><tr><th>Rubro</th><th class="num">Presupuesto</th><th class="num">Real</th><th>Uso</th></tr></thead>
+    <tbody>${tabla('5', 'Gastos')}${tabla('4', 'Ingresos')}</tbody></table></div>`;
+}
+
+/** Tile de Indicadores: cuánto del presupuesto de gastos se usó en el mes. */
+function tilePresupuesto(tile) {
+  const e = app.estado;
+  if (!e.presupuesto) return '';
+  const p = C.presupuestoVsReal(cuentas(), e.resumen, C.presupuestoDelMes(e.presupuesto, app.mes), app.mes, '5').total;
+  if (!p.presupuesto) return tile('Presupuesto de gastos', '—', 'cargalo en Balance › Presupuesto');
+  const pct = Math.round(p.uso * 100);
+  return tile('Presupuesto de gastos', `${pct} % usado`, p.diferencia < 0 ? `▲ se pasaron ${plata(-p.diferencia)}` : `quedan ${plata(p.diferencia)} de ${plata(p.presupuesto)}`);
+}
+
+function abrirPresupuesto() {
+  const e = app.estado;
+  const mes = app.mes;
+  const ant = C.mesAnterior(mes);
+  const actual = C.presupuestoDelMes(e.presupuesto, mes);
+  const anterior = C.presupuestoDelMes(e.presupuesto, ant);
+  $('#pres-mes').textContent = nombreMes(mes);
+  $('#pres-copiar-nota').textContent = Object.keys(anterior).length ? '' : `No hay presupuesto de ${nombreMes(ant)}.`;
+  $('#pres-copiar').disabled = !Object.keys(anterior).length;
+  const fila = (c, clase) => `<tr class="${clase}"><td>${esc(c.nombre)}</td>
+    <td class="num">${anterior[c.codigo] ? plata(anterior[c.codigo]) : '–'}</td>
+    <td class="num">${plata(C.saldoDelMes(e.resumen, c.codigo, ant))}</td>
+    <td><input inputmode="decimal" data-pres="${c.codigo}" value="${actual[c.codigo] ? formato.format(actual[c.codigo]) : ''}" placeholder="$ 0,00" aria-label="Presupuesto de ${esc(c.nombre)}"></td></tr>`;
+  const seccion = (raiz, titulo) => {
+    const rs = rubros(raiz).filter((c) => c.codigo !== raiz + '.9' && activa(c));
+    if (!rs.length) return '';
+    return `<tr class="seccion"><td colspan="4">${titulo}</td></tr>`
+      + rs.map((r) => fila(r, 'rubro') + hijos(r.codigo).filter(activa).map((c) => fila(c, 'cat')).join('')).join('');
+  };
+  $('#lista-presupuesto').innerHTML = seccion('5', 'Gastos') + seccion('4', 'Ingresos');
+  $('#dlg-presupuesto').showModal();
+}
+
+function copiarPresupuestoAnterior() {
+  const anterior = C.presupuestoDelMes(app.estado.presupuesto, C.mesAnterior(app.mes));
+  $$('#lista-presupuesto [data-pres]').forEach((inp) => {
+    const v = anterior[inp.dataset.pres];
+    inp.value = v ? formato.format(v) : '';
+  });
+  toast('Copiado del mes anterior: revisalo y guardá');
+}
+
+async function guardarPresupuesto(e) {
+  e.preventDefault();
+  const montos = {};
+  $$('#lista-presupuesto [data-pres]').forEach((inp) => { montos[inp.dataset.pres] = leerMonto(inp.value); });
+  try {
+    await api('presupuestoGuardar', { mes: app.mes, montos });
+    $('#dlg-presupuesto').close();
+    toast('Presupuesto guardado ✓');
+    await cargar();
+  } catch (err) { toast(err.message, true); }
 }
 
 function renderPatrimonio() {
@@ -1374,6 +1476,7 @@ function renderIndicadores() {
     + tile('Gastos del mes', plata(gas), varGasto === null ? '' : `${varGasto > 0 ? '▲' : '▼'} ${Math.abs(varGasto)}% vs. mes anterior`)
     + tile('Disponible', plata(disponible), 'efectivo, bancos y billeteras')
     + tile('Deuda en tarjetas', plata(deuda), proximoVencimientoTexto() || 'a pagar en los próximos resúmenes')
+    + tilePresupuesto(tile)
     + tile('Gasto promedio', conGasto.length ? plata(promGasto) : '—', conGasto.length ? `meses anteriores (${conGasto.length} con datos)` : 'todavía no hay meses anteriores');
   renderGrafico();
   renderTarjetasAPagar();
@@ -1526,6 +1629,11 @@ function renderAvisos() {
     if (falta < 0) falta += new Date(hoy.getFullYear(), hoy.getMonth() + 1, 0).getDate();
     if (falta <= 7) avisos.push(['💳', `${c.nombre} vence ${falta === 0 ? 'hoy' : `en ${falta} ${falta === 1 ? 'día' : 'días'}`} (día ${d}). Deuda: ${plata(C.saldoHasta(r, c.codigo, '9999-12'))}.`]);
   });
+  if (app.estado.presupuesto) {
+    C.presupuestoVsReal(cuentas(), r, C.presupuestoDelMes(app.estado.presupuesto, mes), mes, '5').filas
+      .filter((f) => f.presupuesto && f.diferencia < 0)
+      .forEach((f) => avisos.push(['▲', `${f.nombre} se pasó del presupuesto de ${nombreMes(mes)} en ${plata(-f.diferencia)}.`]));
+  }
   const sinConc = (app.estado.asientos || []).filter((l) => l.conciliado !== 'si' && (cuenta(l.cuenta) || {}).uso && ['medio', 'tarjeta'].includes(cuenta(l.cuenta).uso)).length;
   if (sinConc) avisos.push(['☑', `${sinConc} movimientos de bancos y tarjetas sin conciliar en ${nombreMes(mes)}. Revisalos en Movimientos › Mayor.`]);
   const ant = C.mesAnterior(hoyIso().slice(0, 7));
@@ -2256,6 +2364,9 @@ function conectarEventos() {
   });
   $('#btn-cerrar-mes').addEventListener('click', () => cerrarOReabrirMes());
   $('#btn-arqueo').addEventListener('click', abrirArqueo);
+  $('#btn-presupuesto').addEventListener('click', abrirPresupuesto);
+  $('#pres-copiar').addEventListener('click', copiarPresupuestoAnterior);
+  $('#form-presupuesto').addEventListener('submit', guardarPresupuesto);
   $('#lista-arqueo').addEventListener('input', (e) => { const tr = e.target.closest('tr'); if (tr) actualizarArqueo(tr); });
   $('#lista-arqueo').addEventListener('click', (e) => { if (e.target.closest('.arq-ajustar')) ajustarArqueo(e.target.closest('tr')); });
 
