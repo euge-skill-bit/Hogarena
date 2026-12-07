@@ -458,6 +458,29 @@
     return { lineas, detalle };
   }
 
+  // ───────────── Inversiones ─────────────
+  // Plazos fijos, fondos y acciones son cuentas de activo (uso = inversion). Lo que se pone o se saca va por
+  // Transferencia; los intereses cobrados, por Ingreso a la inversión; los cambios de valor de mercado, con un
+  // ajuste contra "Resultados de inversiones" (ganancia en 4, pérdida en 5).
+
+  /**
+   * Rendimiento de una inversión: { saldo (valor en libros, en pesos), aportes, retiros } →
+   * { aportado (aportes − retiros), resultado (saldo − aportado), porcentaje (resultado / aportado, o null) }.
+   */
+  function rendimientoInversion(x) {
+    const aportado = centavos(x.aportes) - centavos(x.retiros);
+    const resultado = centavos(x.saldo) - aportado;
+    return { aportado: pesos(aportado), resultado: pesos(resultado), porcentaje: aportado > 0 ? resultado / aportado : null };
+  }
+
+  /** Ajuste para llevar una inversión de su valor en libros al valor actual: contra ganancia (4.x) o pérdida (5.x). */
+  function lineasValuacion(cuenta, libros, valor, ganancia, perdida) {
+    const dif = centavos(valor) - centavos(libros);
+    if (!dif) return [];
+    if (dif > 0) return [{ cuenta, debe: pesos(dif), haber: 0 }, { cuenta: ganancia, debe: 0, haber: pesos(dif) }];
+    return [{ cuenta: perdida, debe: pesos(-dif), haber: 0 }, { cuenta, debe: 0, haber: pesos(-dif) }];
+  }
+
   // ───────────── Comparaciones ─────────────
 
   /** El mismo mes del año anterior: '2026-12' → '2025-12'. */
@@ -538,7 +561,7 @@
     fechaDia, mesResumen, vencimientoResumen, cantidadCuotas, resumenesTarjeta, fechasResumen, mesResumenDe,
     presupuestoVsReal, presupuestoDelMes,
     mesAnioAnterior, variacion, comparacionAnual, fijosVariables,
-    aPesos, anotarMoneda, cotizacionDe, lineasRevaluacion,
+    aPesos, anotarMoneda, cotizacionDe, lineasRevaluacion, rendimientoInversion, lineasValuacion,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else raiz.Contable = api;

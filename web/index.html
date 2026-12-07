@@ -235,6 +235,11 @@
         <p class="nota">Cada compra entra en el resumen según el día de cierre; las compras en cuotas se reparten en los resúmenes siguientes. Tocá un resumen para ver el detalle.</p>
         <div id="ind-tarjetas" class="tarj-grilla"></div>
       </section>
+      <section class="tarjeta" id="ind-inversiones-sec" hidden>
+        <div class="tarjeta-cabeza"><h2>Inversiones</h2></div>
+        <p class="nota">Aportado = lo que pusieron menos lo que sacaron. Rendimiento = valor − aportado (intereses cobrados y cambios de valor). Para fondos y acciones, tocá "Actualizar valor" con lo que valen hoy.</p>
+        <div id="ind-inversiones"></div>
+      </section>
       <div class="ind-medio">
         <section class="tarjeta"><h2 id="ind-anual-titulo">Contra el año anterior</h2><div id="ind-anual"></div></section>
         <section class="tarjeta"><h2>Gastos fijos y variables</h2><div id="ind-fijos"></div></section>
@@ -348,6 +353,12 @@
               <li>Los tickets y facturas tienen un código QR de ARCA. Tocá "Ticket" (en el celular, el botón del QR, arriba del +) y apuntá la cámara al QR. Si no tenés cámara o no lo lee, usá "Desde una foto".</li>
               <li>Hogareña completa la fecha y el monto del ticket y anota el comprobante y el CUIT del comercio en las notas. El QR no trae el nombre del comercio: la primera vez escribí el concepto y elegí categoría y medio; las siguientes veces, con el mismo comercio, los completa solo (se recuerda en cada dispositivo).</li>
               <li>Nunca guarda solo: revisá los datos y tocá Agregar. Si el ticket está en otra moneda, el monto se pasa a pesos con la cotización del ticket. Si es una nota de crédito, te avisa para que la cargues como devolución.</li></ul></details>
+            <details><summary>Inversiones</summary><ul>
+              <li>Creá cada inversión en Ajustes › 1 Activo › "＋ Inversión" (por ejemplo "Plazo fijo Banco", "FCI Money market", "Acciones"). Puede ser en pesos o en dólares.</li>
+              <li>Para poner plata: Transferencia desde el banco a la inversión. Para sacarla (rescate o vencimiento): Transferencia de la inversión al banco.</li>
+              <li>Intereses o dividendos cobrados: Ingreso con la inversión como "cuenta que recibe" (o el banco, si te los depositan ahí), en una categoría como "Rendimientos".</li>
+              <li>Fondos y acciones cambian de valor: en Indicadores › Inversiones tocá "Actualizar valor" y poné lo que valen hoy. La diferencia se carga como ganancia o pérdida del mes en "Resultados de inversiones".</li>
+              <li>Ahí mismo ves cuánto aportaste, cuánto vale y el rendimiento en pesos y en porcentaje. Las inversiones no suman al "Disponible": tienen su propio grupo en Balance › Saldos de cuentas.</li></ul></details>
             <details><summary>Dólares y euros</summary><ul>
               <li>Para tener plata en dólares o euros, creá la cuenta (por ejemplo "Caja US$") y elegí la moneda en Ajustes (＋ Medio de pago › Moneda). La moneda se elige al crearla; si ya tiene movimientos no se puede cambiar.</li>
               <li>Al cargar un movimiento con esa cuenta aparecen "Monto en US$" y "Cotización": el monto en pesos se calcula solo. La cotización se completa con la del día (la que elegiste en Ajustes › Cotización: oficial del Banco Nación por defecto, MEP, blue o a mano) y se puede corregir con la que te dieron de verdad.</li>

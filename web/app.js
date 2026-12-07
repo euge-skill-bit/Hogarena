@@ -2,9 +2,9 @@
 // App web sin compilación: habla con un Apps Script pegado a una planilla de Google Sheets.
 'use strict';
 
-const VERSION = '2.0.3';
+const VERSION = '2.1.0';
 // Versión mínima del script que esta app necesita (la manda `estado`).
-const VERSION_SCRIPT = 6;
+const VERSION_SCRIPT = 7;
 const LS_CONFIG = 'hog.config';
 const LS_CACHE = 'hog.cache';
 const LS_COLA = 'hog.cola';
@@ -156,6 +156,7 @@ function hojas(raiz, incluirInactivas) {
 const medios = () => ordenar(cuentas().filter((c) => c.uso === 'medio' && activa(c) && esHoja(c.codigo)));
 const tarjetas = () => ordenar(cuentas().filter((c) => c.uso === 'tarjeta' && activa(c) && esHoja(c.codigo)));
 const prestamos = () => ordenar(cuentas().filter((c) => c.uso === 'prestamo' && activa(c) && esHoja(c.codigo)));
+const inversiones = () => ordenar(cuentas().filter((c) => c.uso === 'inversion' && activa(c) && esHoja(c.codigo)));
 const categoriasGasto = () => hojas('5').filter((c) => c.codigo !== C.ARQUEO_FALTANTE);
 const categoriasIngreso = () => hojas('4').filter((c) => c.codigo !== C.ARQUEO_SOBRANTE);
 const rubros = (raiz) => hijos(raiz).filter((c) => c.codigo !== raiz + '.9');
@@ -841,10 +842,10 @@ function renderForm() {
   if (t === 'gasto' || t === 'ingreso') {
     $('#m-categoria').innerHTML = opcionesAgrupadas(t === 'gasto' ? categoriasGasto() : categoriasIngreso(), cat, 'Elegí…');
   }
-  const listaMedio = t === 'gasto' ? medios().concat(tarjetas()) : medios();
+  const listaMedio = t === 'gasto' ? medios().concat(tarjetas()) : t === 'transferencia' || t === 'ingreso' ? medios().concat(inversiones()) : medios();
   $('#m-medio').innerHTML = opcionesAgrupadas(listaMedio, med, 'Elegí…');
   if (t === 'pago_tarjeta') $('#m-destino').innerHTML = opcionesAgrupadas(tarjetas(), des, 'Elegí…');
-  if (t === 'transferencia') $('#m-destino').innerHTML = opcionesAgrupadas(medios(), des, 'Elegí…');
+  if (t === 'transferencia') $('#m-destino').innerHTML = opcionesAgrupadas(medios().concat(inversiones()), des, 'Elegí…');
   if (t === 'prestamo') {
     const s = val('#m-sentido');
     const raiz = s === 'dado' || s === 'cobro' ? '1' : '2';
@@ -1453,7 +1454,7 @@ function renderSaldos() {
     return `<div class="grupo-saldos">${titulo}</div>` + lista.map((c) => `<div class="fila-saldo sub"><span>${esc(c.nombre)}${saldoMonedaTexto(c)}</span><span class="num">${plata(signo * C.saldoHasta(r, c.codigo, app.mes))}</span></div>`).join('')
       + `<div class="fila-saldo fuerte"><span>Total</span><span class="num">${plata(signo * total)}</span></div>`;
   };
-  $('#saldos-cuentas').innerHTML = (grupo('Disponible', medios()) + grupo('Deuda de tarjetas', tarjetas())
+  $('#saldos-cuentas').innerHTML = (grupo('Disponible', medios()) + grupo('Inversiones', inversiones()) + grupo('Deuda de tarjetas', tarjetas())
     + grupo('Préstamos', prestamos())) || '<p class="nota">Todavía no hay medios de pago. Agregalos en Ajustes › Plan de cuentas.</p>';
 }
 
@@ -1759,6 +1760,7 @@ function renderIndicadores() {
   renderTarjetasAPagar();
   renderAnual();
   renderFijos();
+  renderInversiones();
   // Gastos por rubro del mes.
   const porRubro = rubros('5').map((c) => ({ c, v: C.saldoDelMes(r, c.codigo, mes) })).filter((x) => x.v > 0).sort((a, b) => b.v - a.v);
   const max = porRubro.length ? porRubro[0].v : 1;
@@ -1857,6 +1859,76 @@ function renderFijos() {
   $('#ind-fijos').innerHTML = `<div class="fijos-barra" role="img" aria-label="Fijos ${pf} %, variables ${100 - pf} %"><i class="fijos-f" style="width:${pf}%"></i><i class="fijos-v" style="width:${100 - pf}%"></i></div>
     <div class="fijos-leyenda"><span><i class="punto fijos-f"></i>Fijos <b>${plata(f.fijos)}</b> (${pf} %)</span><span><i class="punto fijos-v"></i>Variables <b>${plata(f.variables)}</b> (${100 - pf} %)</span></div>
     ${f.detalle.length ? `<ol class="lista-simple">${f.detalle.map((d) => `<li><span>${esc(d.nombre)} <span class="etiqueta">fijo</span></span><span class="num">${plata(d.monto)}</span></li>`).join('')}</ol>` : '<p class="nota">Este mes no hubo gastos fijos.</p>'}`;
+}
+
+// ───────────────────────── Inversiones ─────────────────────────
+
+const NOMBRE_INV_GANANCIA = 'Resultados de inversiones (ganancia)';
+const NOMBRE_INV_PERDIDA = 'Resultados de inversiones (pérdida)';
+
+/** Indicadores › Inversiones: aportado, valor actual y rendimiento de cada una. */
+function renderInversiones() {
+  const lista = inversiones();
+  $('#ind-inversiones-sec').hidden = !lista.length;
+  if (!lista.length) return;
+  const e = app.estado;
+  if (!e.inversiones) {
+    $('#ind-inversiones').innerHTML = '<p class="nota">Para ver el rendimiento hay que actualizar el script de la planilla (versión 7).</p>';
+    return;
+  }
+  let tA = 0;
+  let tV = 0;
+  const filas = lista.map((c) => {
+    const saldo = C.saldoHasta(e.resumen, c.codigo, '9999-12');
+    const x = e.inversiones[c.codigo] || { aportes: 0, retiros: 0 };
+    const r = C.rendimientoInversion({ saldo, aportes: x.aportes, retiros: x.retiros });
+    tA += C.centavos(r.aportado);
+    tV += C.centavos(saldo);
+    const pct = r.porcentaje === null ? '' : ` (${r.porcentaje >= 0 ? '+' : '−'}${Math.abs(Math.round(r.porcentaje * 1000) / 10).toString().replace('.', ',')} %)`;
+    return `<tr><td>${esc(c.nombre)}${saldoMonedaTexto(c)}</td><td class="num">${plata(r.aportado)}</td><td class="num">${plata(saldo)}</td>
+      <td class="num ${r.resultado < 0 ? 'var-malo' : r.resultado > 0 ? 'var-bueno' : ''}">${r.resultado > 0 ? '+' : ''}${plata(r.resultado)}${pct}</td>
+      <td><button type="button" class="secundario" data-valuar="${c.codigo}">Actualizar valor</button></td></tr>`;
+  }).join('');
+  const tr = C.rendimientoInversion({ saldo: C.pesos(tV), aportes: C.pesos(tA), retiros: 0 });
+  $('#ind-inversiones').innerHTML = `<div class="tabla-caja"><table class="tabla"><thead><tr><th>Inversión</th><th class="num">Aportado</th><th class="num">Valor</th><th class="num">Rendimiento</th><th><span class="oculto">Acción</span></th></tr></thead>
+    <tbody>${filas}<tr class="total"><td><b>Total</b></td><td class="num"><b>${plata(tr.aportado)}</b></td><td class="num"><b>${plata(C.pesos(tV))}</b></td>
+    <td class="num"><b>${tr.resultado > 0 ? '+' : ''}${plata(tr.resultado)}</b></td><td></td></tr></tbody></table></div>`;
+}
+
+/** Cuenta de resultado para las inversiones ('4' ganancia, '5' pérdida); la crea si no existe. */
+async function cuentaResultadoInversion(raiz) {
+  const nombre = raiz === '4' ? NOMBRE_INV_GANANCIA : NOMBRE_INV_PERDIDA;
+  const ya = cuentas().find((c) => c.padre === raiz && c.nombre === nombre);
+  if (ya) return ya.codigo;
+  const j = await api('cuentaGuardar', { padre: raiz, nombre });
+  return j.codigo;
+}
+
+/** Carga el valor actual de una inversión (fondos, acciones) y ajusta la diferencia contra resultados. */
+async function valuarInversion(codigo) {
+  const c = cuenta(codigo);
+  if (!c) return;
+  const libros = C.saldoHasta(app.estado.resumen, codigo, '9999-12');
+  const fecha = hoyIso().slice(0, 7) === app.mes ? hoyIso() : ultimoDia(app.mes);
+  if (mesCerrado(fecha.slice(0, 7))) { toast(`${nombreMes(fecha.slice(0, 7))} está cerrado: actualizá el valor en un mes abierto.`, true); return; }
+  const texto = await pedir({ titulo: `Valor de ${c.nombre}`, campo: 'texto', etiqueta: `¿Cuánto vale hoy, en pesos? (en libros: ${plata(libros)})`,
+    valor: formato.format(libros), boton: 'Actualizar',
+    texto: 'Se carga un ajuste por la diferencia: si vale más es ganancia del mes y si vale menos, pérdida (en "Resultados de inversiones"). Para lo que pusiste o sacaste usá Transferencia; para intereses cobrados, Ingreso a la inversión.' });
+  if (!texto) return;
+  const valor = leerMonto(texto);
+  if (!(valor >= 0)) { toast('Monto inválido', true); return; }
+  try {
+    const dif = C.pesos(C.centavos(valor) - C.centavos(libros));
+    if (!dif) { toast('El valor es el mismo que en libros: no hay nada para ajustar'); return; }
+    const gan = dif > 0 ? await cuentaResultadoInversion('4') : '';
+    const per = dif < 0 ? await cuentaResultadoInversion('5') : '';
+    if (!cuenta(gan || per)) await cargar();
+    const lineas = C.lineasValuacion(codigo, libros, valor, gan, per);
+    await api('asientoGuardar', { id: nuevoId(), fecha, concepto: `Valuación de ${c.nombre}`, tipo: 'ajuste', origen: 'sistema',
+      notas: `Valor ${plata(valor)} (antes ${plata(libros)})`, lineas });
+    toast(`Valor actualizado: ${dif > 0 ? 'ganancia' : 'pérdida'} de ${plata(Math.abs(dif))} ✓`);
+    await cargar();
+  } catch (err) { toast(err.message, true); }
 }
 
 // ───────────────────────── Tarjetas a pagar ─────────────────────────
@@ -2128,6 +2200,7 @@ function filaClas(c, nivelFila, opciones) {
   const on = activaSola(c);
   const extra = (c.moneda ? ` <span class="etiqueta">${SIMBOLO[c.moneda] || c.moneda}</span>` : '') + (c.uso === 'tarjeta' ? ` ${diasTarjeta(c)}`
     : c.uso === 'prestamo' ? ' <span class="etiqueta">préstamo</span>'
+      : c.uso === 'inversion' ? ' <span class="etiqueta">inversión</span>'
       : c.fijo === 'si' ? ' <span class="etiqueta">fijo</span>' : '');
   const agregar = !on ? '' : sub ? `<button class="icono" data-sub-cuenta="${c.codigo}" title="Agregar categoría" aria-label="Agregar categoría en ${esc(c.nombre)}">＋</button>`
     : nuevaTipo ? `<button class="icono" data-nueva="${nuevaTipo}" data-padre="${c.codigo}" title="Agregar dentro" aria-label="Agregar dentro de ${esc(c.nombre)}">＋</button>` : '';
@@ -2217,7 +2290,7 @@ function renderClasificadores() {
       ${filas.join('') || '<p class="nota">Todavía no hay ninguna.</p>'}</details>`;
   };
   const boton = (tipo, texto) => `<button class="secundario agregar" data-nueva="${tipo}">${texto}</button>`;
-  const html = caja('1', 'Lo que tienen: medios de pago (efectivo, bancos, billeteras) y préstamos que les deben.', boton('medio', '＋ Medio de pago') + boton('prestamo', '＋ Préstamo'))
+  const html = caja('1', 'Lo que tienen: medios de pago (efectivo, bancos, billeteras), inversiones y préstamos que les deben.', boton('medio', '＋ Medio de pago') + boton('inversion', '＋ Inversión') + boton('prestamo', '＋ Préstamo'))
     + caja('2', 'Lo que deben: tarjetas de crédito y préstamos recibidos.', boton('tarjeta', '＋ Tarjeta') + boton('prestamo', '＋ Préstamo'))
     + caja('3', 'Lo arma la app: no se modifica.', '', true)
     + caja('4', 'Rubros y categorías de ingreso.', boton('rubro-ingreso', '＋ Rubro de ingreso'))
@@ -2354,8 +2427,8 @@ const pareceTarjeta = (nombre) => /\b(t\.?\s*cred\w*|tarj\w*|visa|master\w*|amex
 
 async function dialogoCuenta(tipo, codigo) {
   const editando = tipo === 'editar' ? cuenta(codigo) : null;
-  const uso = editando ? editando.uso : { medio: 'medio', tarjeta: 'tarjeta', prestamo: 'prestamo' }[tipo] || '';
-  const titulos = { 'rubro-gasto': 'Nuevo rubro de gasto', 'rubro-ingreso': 'Nuevo rubro de ingreso', medio: 'Nuevo medio de pago', tarjeta: 'Nueva tarjeta', prestamo: 'Nuevo préstamo', sub: 'Nueva categoría', editar: 'Modificar' };
+  const uso = editando ? editando.uso : { medio: 'medio', tarjeta: 'tarjeta', prestamo: 'prestamo', inversion: 'inversion' }[tipo] || '';
+  const titulos = { 'rubro-gasto': 'Nuevo rubro de gasto', 'rubro-ingreso': 'Nuevo rubro de ingreso', medio: 'Nuevo medio de pago', tarjeta: 'Nueva tarjeta', prestamo: 'Nuevo préstamo', inversion: 'Nueva inversión', sub: 'Nueva categoría', editar: 'Modificar' };
   $('#cuenta-titulo').textContent = titulos[tipo];
   $('#cuenta-nombre').value = editando ? editando.nombre : '';
   $('#cuenta-cierre').value = editando ? editando.cierre || '' : '';
@@ -2365,16 +2438,17 @@ async function dialogoCuenta(tipo, codigo) {
   $('#cuenta-activa').parentElement.hidden = true;
   const esGasto = editando ? C.tipoDe(editando.codigo) === 'gasto' : tipo === 'rubro-gasto' || (tipo === 'sub' && C.tipoDe(codigo) === 'gasto');
   $('#cuenta-campo-fijo').hidden = !esGasto;
-  const admiteMoneda = editando ? ['activo', 'pasivo'].includes(C.tipoDe(editando.codigo)) && !!editando.uso : ['medio', 'prestamo'].includes(tipo);
+  const admiteMoneda = editando ? ['activo', 'pasivo'].includes(C.tipoDe(editando.codigo)) && !!editando.uso : ['medio', 'prestamo', 'inversion'].includes(tipo);
   $('#cuenta-campo-moneda').hidden = !admiteMoneda;
   $('#cuenta-moneda').value = editando ? editando.moneda || '' : '';
   $('#cuenta-fijo').checked = !!(editando && editando.fijo === 'si');
   let padres = [];
-  if (tipo === 'medio') padres = ['1'].concat(hijos('1').filter((c) => !c.uso).map((c) => c.codigo));
+  if (tipo === 'medio' || tipo === 'inversion') padres = ['1'].concat(hijos('1').filter((c) => !c.uso).map((c) => c.codigo));
   if (tipo === 'tarjeta') padres = ['2'].concat(hijos('2').filter((c) => !c.uso).map((c) => c.codigo));
   if (tipo === 'prestamo') padres = ['1', '2'].concat(hijos('1').concat(hijos('2')).filter((c) => !c.uso).map((c) => c.codigo));
   const sugerido = codigo && padres.includes(codigo) ? codigo : tipo === 'medio' ? (hijos('1').find((c) => /dispon/i.test(c.nombre)) || {}).codigo
-    : tipo === 'tarjeta' ? (hijos('2').find((c) => /tarjeta/i.test(c.nombre)) || {}).codigo : '';
+    : tipo === 'tarjeta' ? (hijos('2').find((c) => /tarjeta/i.test(c.nombre)) || {}).codigo
+      : tipo === 'inversion' ? (hijos('1').find((c) => /invers/i.test(c.nombre)) || {}).codigo : '';
   const etiquetaPadre = (p) => p === '1' ? 'Activo (nos deben / tenemos)' : p === '2' ? 'Pasivo (debemos)' : nombreCuenta(p);
   $('#cuenta-campo-padre').hidden = !padres.length;
   $('#cuenta-padre').innerHTML = padres.map((p) => `<option value="${p}"${p === sugerido ? ' selected' : ''}>${esc(etiquetaPadre(p))}</option>`).join('');
@@ -2818,6 +2892,7 @@ function conectarEventos() {
   $('#btn-cerrar-mes').addEventListener('click', () => cerrarOReabrirMes());
   $('#btn-arqueo').addEventListener('click', abrirArqueo);
   $('#btn-revaluar').addEventListener('click', abrirRevaluar);
+  $('#ind-inversiones').addEventListener('click', (e) => { const b = e.target.closest('[data-valuar]'); if (b) valuarInversion(b.dataset.valuar); });
   $('#form-revaluar').addEventListener('submit', confirmarRevaluar);
   $('#form-revaluar').addEventListener('input', previaRevaluar);
   $('#btn-presupuesto').addEventListener('click', abrirPresupuesto);

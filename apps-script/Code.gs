@@ -589,6 +589,17 @@ function estado(mes) {
   const tarjetas = filas.filter((f) => usoTarjeta[f.cuenta] && f.fecha >= desdeTarjetas)
     .map((f) => ({ id: f.id, fecha: f.fecha, concepto: f.concepto, cuenta: f.cuenta, debe: num(f.debe), haber: num(f.haber), cuotas: f.cuotas, tipo: f.tipo }));
   const presupuesto = leer('presupuesto').map((f) => ({ mes: f.mes, cuenta: f.cuenta, monto: num(f.monto) }));
+  // Inversiones: lo que se puso (transferencias y apertura al Debe) y lo que se sacó (transferencias al Haber),
+  // para calcular el rendimiento en la app (valor actual − aportado).
+  const usoInversion = {};
+  cuentas.forEach((c) => { if (c.uso === 'inversion') usoInversion[c.codigo] = true; });
+  const inversiones = {};
+  filas.forEach((f) => {
+    if (!usoInversion[f.cuenta]) return;
+    const x = (inversiones[f.cuenta] = inversiones[f.cuenta] || { aportes: 0, retiros: 0 });
+    if ((f.tipo === 'transferencia' || f.tipo === 'apertura') && num(f.debe)) x.aportes = redondear(x.aportes + num(f.debe));
+    if (f.tipo === 'transferencia' && num(f.haber)) x.retiros = redondear(x.retiros + num(f.haber));
+  });
   // Moneda extranjera: saldo en la moneda de cada cuenta (Debe suma, Haber resta) y lo que costó en pesos.
   const monedas = {};
   filas.forEach((f) => {
@@ -609,6 +620,7 @@ function estado(mes) {
     desdeTarjetas,
     presupuesto,
     monedas,
+    inversiones,
     resumenes: leer('resumenes').map((r) => ({ tarjeta: r.tarjeta, mes: r.mes, cierre: r.cierre, vencimiento: r.vencimiento })),
     cotizaciones: cotizacionesAlDia(false),
     config: configFamilia(),
@@ -620,7 +632,7 @@ function estado(mes) {
     ultimaFecha: ultimo,
     hayPin: !!PropertiesService.getScriptProperties().getProperty('ADMIN_PIN'),
     // La app usa este número para saber qué funciones tiene el script publicado.
-    version: 6,
+    version: 7,
   };
 }
 
@@ -819,7 +831,8 @@ function padreDe(codigo) {
 
 function validarUso(uso, tipo) {
   const u = String(uso || '');
-  if (tipo === 'activo' && (u === 'medio' || u === 'prestamo')) return u;
+  // `inversion` (script v7): plazos fijos, fondos y acciones.
+  if (tipo === 'activo' && (u === 'medio' || u === 'prestamo' || u === 'inversion')) return u;
   if (tipo === 'pasivo' && (u === 'tarjeta' || u === 'prestamo')) return u;
   return '';
 }

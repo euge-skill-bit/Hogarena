@@ -319,6 +319,30 @@ prueba('tarjeta: fechas reales de cada resumen (cierres que cambian de mes a mes
   assert.strictEqual(r.resumenes[1].venceEstimado, true);
 });
 
+prueba('inversiones: aportes, intereses, valuación y rendimiento', () => {
+  const as = [
+    { fecha: '2026-11-01', lineas: C.lineasApertura([{ cuenta: '1.1', monto: 1000000 }]) },
+    // Plazo fijo de 500.000 y FCI de 200.000 (transferencias desde el banco).
+    { fecha: '2026-11-02', lineas: C.armarLineas({ tipo: 'transferencia', monto: 500000, destino: '1.3.1', medio: '1.1' }) },
+    { fecha: '2026-11-02', lineas: C.armarLineas({ tipo: 'transferencia', monto: 200000, destino: '1.3.2', medio: '1.1' }) },
+    // Intereses del plazo fijo (ingreso a la inversión) y rescate parcial del FCI.
+    { fecha: '2026-12-02', lineas: C.armarLineas({ tipo: 'ingreso', monto: 15000, categoria: '4.4.1', medio: '1.3.1' }) },
+    { fecha: '2026-12-03', lineas: C.armarLineas({ tipo: 'transferencia', monto: 50000, destino: '1.1', medio: '1.3.2' }) },
+  ];
+  const r = resumenDe(as);
+  // El FCI vale 160.000 a fin de mes (tenía 150.000 en libros): ganancia de 10.000.
+  const val = C.lineasValuacion('1.3.2', C.saldoHasta(r, '1.3.2', '2026-12'), 160000, '4.4.2', '5.8');
+  assert.deepStrictEqual(val, [{ cuenta: '1.3.2', debe: 10000, haber: 0 }, { cuenta: '4.4.2', debe: 0, haber: 10000 }]);
+  assert.deepStrictEqual(C.lineasValuacion('1.3.2', 160000, 155000, '4.4.2', '5.8'), [{ cuenta: '5.8', debe: 5000, haber: 0 }, { cuenta: '1.3.2', debe: 0, haber: 5000 }]);
+  const r2 = resumenDe(as.concat([{ fecha: '2026-12-31', lineas: val }]));
+  assert(C.patrimonio(r2, '2026-12').cuadra);
+  const pf = C.rendimientoInversion({ saldo: C.saldoHasta(r2, '1.3.1', '2026-12'), aportes: 500000, retiros: 0 });
+  assert.deepStrictEqual(pf, { aportado: 500000, resultado: 15000, porcentaje: 0.03 });
+  const fci = C.rendimientoInversion({ saldo: C.saldoHasta(r2, '1.3.2', '2026-12'), aportes: 200000, retiros: 50000 });
+  assert.strictEqual(fci.resultado, 10000); assert.strictEqual(fci.aportado, 150000);
+  assert.strictEqual(C.rendimientoInversion({ saldo: 0, aportes: 0, retiros: 0 }).porcentaje, null);
+});
+
 prueba('ticket: QR fiscal de ARCA', () => {
   const T = require('../web/ticket.js');
   const qr = (o, base = 'https://www.afip.gob.ar/fe/qr/?p=') => base + Buffer.from(JSON.stringify(o)).toString('base64');
