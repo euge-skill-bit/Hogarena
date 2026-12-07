@@ -2,7 +2,7 @@
 // App web sin compilación: habla con un Apps Script pegado a una planilla de Google Sheets.
 'use strict';
 
-const VERSION = '2.2.4';
+const VERSION = '2.2.5';
 // Versión mínima del script que esta app necesita (la manda `estado`).
 const VERSION_SCRIPT = 8;
 const LS_CONFIG = 'hog.config';
@@ -859,7 +859,16 @@ function renderForm() {
     $('#m-prestamo').innerHTML = opcionesAgrupadas(lista, pre, lista.length ? 'Elegí…' : 'Todavía no hay: creálo abajo')
       + '<option value="__nuevo">＋ Nuevo préstamo…</option>';
   }
-  if (t === 'pago_tarjeta') {
+  // En Préstamo, los intereses solo van al pagar una cuota (el resto del préstamo no los usa).
+  const conIntereses = t === 'prestamo' && $('#m-sentido').value === 'devolucion';
+  if (t === 'prestamo') { $('.c-impuestos').hidden = !conIntereses; $('.c-cimpuestos').hidden = !conIntereses; }
+  $('#lbl-impuestos').textContent = t === 'prestamo' ? 'Intereses de la cuota' : 'Impuestos del resumen';
+  $('#lbl-cimpuestos').textContent = t === 'prestamo' ? 'Cuenta de intereses' : 'Cuenta de impuestos';
+  $('#ayuda-cuotas').textContent = t === 'prestamo'
+    ? ($('#m-sentido').value === 'devolucion' ? 'Qué cuota pagás, ej. 3/12' : 'Cantidad de cuotas del préstamo, ej. 12')
+    : 'Cantidad, ej. 6. Monto: el total de la compra';
+  $('#m-cuotas').placeholder = t === 'prestamo' && $('#m-sentido').value === 'devolucion' ? 'ej. 3/12' : t === 'prestamo' ? 'ej. 12' : 'ej. 6';
+  if (t === 'pago_tarjeta' || conIntereses) {
     const sugerida = cimp || (categoriasGasto().find((c) => /interes|comision|impuesto|sello/.test(sinAcentos(c.nombre))) || {}).codigo;
     $('#m-cimpuestos').innerHTML = opcionesAgrupadas(categoriasGasto(), sugerida, 'Elegí…');
   }
@@ -942,7 +951,8 @@ function actualizarMonedaForm() {
   const mf = monedaDelForm();
   $('.c-montoorig').hidden = !mf;
   $('.c-cotiz').hidden = !mf;
-  $('#lbl-monto').textContent = mf ? 'Monto en pesos' : 'Monto';
+  const capital = app.tipo === 'prestamo' && $('#m-sentido').value === 'devolucion';
+  $('#lbl-monto').textContent = mf ? (capital ? 'Capital en pesos' : 'Monto en pesos') : capital ? 'Capital' : 'Monto';
   if (!mf) { $('#m-monto').readOnly = false; return; }
   $('#lbl-montoorig').textContent = `Monto en ${SIMBOLO[mf.moneda]}`;
   $('#m-monto').readOnly = true;
@@ -1061,7 +1071,7 @@ async function guardarMovimiento(otro) {
   const vencimiento = !$('.c-vencimiento').hidden ? $('#m-vencimiento').value : '';
   const datos = {
     id: antes ? antes.id : nuevoId(), fecha, concepto, tipo: app.tipo, lineas,
-    cuotas: app.tipo === 'gasto' ? $('#m-cuotas').value.trim() : '', notas: $('#m-notas').value.trim(),
+    cuotas: app.tipo === 'gasto' || app.tipo === 'prestamo' ? $('#m-cuotas').value.trim() : '', notas: $('#m-notas').value.trim(),
     origen: antes ? antes.origen || 'manual' : app.origen, vencimiento,
   };
   const ult = leerLS(LS_ULTIMOS, {});
@@ -1781,6 +1791,7 @@ function renderIndicadores() {
     + tile('Gastos del mes', plata(gas), varGasto === null ? '' : `${varGasto > 0 ? '▲' : '▼'} ${Math.abs(varGasto)}% vs. mes anterior`)
     + tile('Disponible', plata(disponible), 'efectivo, bancos y billeteras')
     + tile('Deuda en tarjetas', plata(deuda), proximoVencimientoTexto() || 'a pagar en los próximos resúmenes')
+    + tilePrestamos(tile, r, mes)
     + tilePresupuesto(tile)
     + tile('Gasto promedio', conGasto.length ? plata(promGasto) : '—', conGasto.length ? `meses anteriores (${conGasto.length} con datos)` : 'todavía no hay meses anteriores');
   renderGrafico();
@@ -2188,6 +2199,21 @@ function proximoVencimientoTexto() {
 }
 
 /** Indicadores › Tarjetas a pagar: por tarjeta, los resúmenes con deuda, su vencimiento y el detalle (con cuotas). */
+/**
+ * Indicadores › Deuda de préstamos: el capital que falta pagar (saldo de los préstamos pedidos). Baja con cada cuota
+ * por el capital; los intereses y comisiones de la cuota van a gasto, así no inflan la deuda. Igual con lo que nos deben.
+ */
+function tilePrestamos(tile, r, mes) {
+  const lado = (raiz) => prestamos().filter((c) => c.codigo.startsWith(raiz + '.'))
+    .map((c) => ({ c, saldo: C.saldoHasta(r, c.codigo, mes) })).filter((x) => C.centavos(x.saldo) > 0);
+  const debemos = lado('2');
+  const nosDeben = lado('1');
+  const total = (xs) => C.pesos(xs.reduce((s, x) => s + C.centavos(x.saldo), 0));
+  const detalle = (xs) => xs.slice(0, 3).map((x) => `${esc(x.c.nombre)}: ${plata(x.saldo)}`).join(' · ') + (xs.length > 3 ? ` · y ${xs.length - 3} más` : '');
+  return (debemos.length ? tile('Deuda de préstamos', plata(total(debemos)), `capital que falta pagar · ${detalle(debemos)}`) : '')
+    + (nosDeben.length ? tile('Préstamos que nos deben', plata(total(nosDeben)), detalle(nosDeben)) : '');
+}
+
 function renderTarjetasAPagar() {
   const cont = $('#ind-tarjetas');
   const lista = tarjetas();

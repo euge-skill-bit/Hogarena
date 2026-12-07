@@ -59,10 +59,16 @@
       }
       case 'transferencia':
         return [L(m.destino, monto), L(m.medio, 0, monto)];
-      case 'prestamo':
+      case 'prestamo': {
         // dado: prestamos plata · cobro: nos devuelven · recibido: nos prestan · devolucion: devolvemos
+        const imp = pesos(centavos(m.impuestos));
+        if (m.sentido === 'devolucion' && imp > 0) {
+          // Cuota con intereses: baja la deuda por el capital y los intereses van a gasto; sale el total.
+          return [L(m.prestamo, monto), L(m.cuentaImpuestos, imp), L(m.medio, 0, pesos(centavos(monto) + centavos(imp)))];
+        }
         if (m.sentido === 'dado' || m.sentido === 'devolucion') return [L(m.prestamo, monto), L(m.medio, 0, monto)];
         return [L(m.medio, monto), L(m.prestamo, 0, monto)];
+      }
       default:
         throw new Error('Tipo de movimiento desconocido: ' + m.tipo);
     }
@@ -92,10 +98,15 @@
         impuestos: pesos(imp.reduce((s, l) => s + centavos(l.debe), 0)), cuentaImpuestos: imp[0] && imp[0].cuenta,
       });
     } else if (tipo === 'prestamo') {
-      const cd = d[0] && d[0].cuenta;
+      const lp = (esPrestamo && d.find((l) => esPrestamo(l.cuenta))) || null;
+      const cd = lp ? lp.cuenta : d[0] && d[0].cuenta;
       const ch = h[0] && h[0].cuenta;
       if (esPrestamo && esPrestamo(cd)) {
         Object.assign(m, { prestamo: cd, medio: ch, sentido: tipoDe(cd) === 'activo' ? 'dado' : 'devolucion' });
+        const imp = d.filter((l) => l !== lp);
+        if (imp.length) {
+          Object.assign(m, { monto: pesos(centavos(lp.debe)), impuestos: pesos(imp.reduce((s, l) => s + centavos(l.debe), 0)), cuentaImpuestos: imp[0].cuenta });
+        }
       } else {
         Object.assign(m, { prestamo: ch, medio: cd, sentido: tipoDe(ch) === 'activo' ? 'cobro' : 'recibido' });
       }

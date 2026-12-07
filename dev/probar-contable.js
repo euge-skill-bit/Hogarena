@@ -47,6 +47,16 @@ prueba('préstamos en los cuatro sentidos', () => {
   }
 });
 
+prueba('cuota de préstamo con intereses: capital baja la deuda, intereses a gasto', () => {
+  const esP = (c) => c === '2.5';
+  const ls = C.armarLineas({ tipo: 'prestamo', monto: 400000, impuestos: 120000.55, cuentaImpuestos: '5.6.1', medio: '1.1.2', prestamo: '2.5', sentido: 'devolucion' });
+  assert(C.balanceado(ls));
+  assert.deepStrictEqual(ls.map((l) => [l.cuenta, l.debe, l.haber]), [['2.5', 400000, 0], ['5.6.1', 120000.55, 0], ['1.1.2', 0, 520000.55]]);
+  const m = C.leerLineas('prestamo', ls, esP);
+  assert.strictEqual(m.sentido, 'devolucion'); assert.strictEqual(m.monto, 400000); assert.strictEqual(m.impuestos, 120000.55);
+  assert.strictEqual(m.cuentaImpuestos, '5.6.1'); assert.strictEqual(m.prestamo, '2.5'); assert.strictEqual(m.medio, '1.1.2');
+});
+
 prueba('centavos sin errores de redondeo', () => {
   const ls = C.armarLineas({ tipo: 'gasto', monto: 0.1 + 0.2, categoria: '5.1.1', medio: '1.4' });
   assert.strictEqual(ls[0].debe, 0.3); assert(C.balanceado(ls));

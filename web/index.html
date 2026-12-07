@@ -108,10 +108,10 @@
             <option value="cobro">Nos devolvieron plata</option>
           </select></label>
           <label class="c-prestamo" data-para="prestamo">Préstamo<select id="m-prestamo"></select></label>
-          <label class="c-impuestos" data-para="pago_tarjeta">Impuestos del resumen<input id="m-impuestos" inputmode="decimal" placeholder="$ 0,00"></label>
-          <label class="c-cimpuestos" data-para="pago_tarjeta">Cuenta de impuestos<select id="m-cimpuestos"></select></label>
+          <label class="c-impuestos" data-para="pago_tarjeta prestamo"><span id="lbl-impuestos">Impuestos del resumen</span><input id="m-impuestos" inputmode="decimal" placeholder="$ 0,00"></label>
+          <label class="c-cimpuestos" data-para="pago_tarjeta prestamo"><span id="lbl-cimpuestos">Cuenta de impuestos</span><select id="m-cimpuestos"></select></label>
           <label class="c-vencimiento" data-para="gasto" hidden>Vencimiento<input id="m-vencimiento" type="date"></label>
-          <label class="c-cuotas" data-para="gasto">Cuotas<input id="m-cuotas" maxlength="7" placeholder="ej. 6" aria-describedby="ayuda-cuotas"><small id="ayuda-cuotas" class="ayuda-campo">Cantidad, ej. 6. Monto: el total de la compra</small></label>
+          <label class="c-cuotas" data-para="gasto prestamo">Cuotas<input id="m-cuotas" maxlength="7" placeholder="ej. 6" aria-describedby="ayuda-cuotas"><small id="ayuda-cuotas" class="ayuda-campo">Cantidad, ej. 6. Monto: el total de la compra</small></label>
           <label class="c-notas">Notas<input id="m-notas" maxlength="200"></label>
         </div>
         <p id="m-asiento" class="asiento-previo"></p>
@@ -365,7 +365,7 @@
               <li>En cada dispositivo hay que poner la dirección del script, la clave familiar y tu nombre (Ajustes › Conexión), o abrir el link de invitación. Una vez conectados, la dirección y la clave familiar quedan ocultas: se ven y se cambian entrando con el PIN de administración.</li></ul></details>
             <details><summary>Cargar un movimiento</summary><ul>
               <li>Elegí el tipo: Gasto, Ingreso, Pago de tarjeta, Transferencia o Préstamo.</li>
-              <li>En Préstamo elegís "¿Qué pasó?": pedimos un préstamo (entra plata), pagamos una cuota o devolvimos, le prestamos plata a alguien o nos devolvieron. Si el préstamo todavía no existe, elegí "＋ Nuevo préstamo…" en la lista y se crea ahí mismo.</li>
+              <li>En Préstamo elegís "¿Qué pasó?": pedimos un préstamo (entra plata), pagamos una cuota o devolvimos, le prestamos plata a alguien o nos devolvieron. Si el préstamo todavía no existe, elegí "＋ Nuevo préstamo…" en la lista y se crea ahí mismo. Al pagar una cuota poné en Capital lo que baja la deuda y en "Intereses de la cuota" los intereses, comisiones e impuestos (eso es gasto); en Cuotas, cuál pagás (ej. 3/12). Así la suma de las cuotas puede ser mayor que el préstamo y en Indicadores › "Deuda de préstamos" ves el capital que falta pagar.</li>
               <li>En la PC completá la fila de carga: Tab pasa de campo y Enter agrega. En el celular tocá "+".</li>
               <li>Después de agregar, los campos quedan vacíos para cargar el siguiente; se mantienen el tipo y la fecha, así cargás varios del mismo día seguidos.</li>
               <li>Al escribir el concepto, Hogareña completa la categoría y el medio de pago de la última vez.</li>
