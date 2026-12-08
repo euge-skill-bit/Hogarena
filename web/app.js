@@ -2,7 +2,7 @@
 // App web sin compilación: habla con un Apps Script pegado a una planilla de Google Sheets.
 'use strict';
 
-const VERSION = '2.11.0';
+const VERSION = '2.11.1';
 // Versión mínima del script que esta app necesita (la manda `estado`).
 const VERSION_SCRIPT = 13;
 const LS_CONFIG = 'hog.config';
@@ -173,13 +173,16 @@ function opcionesAgrupadas(lista, elegido, vacio) {
   let html = vacio ? `<option value="">${esc(vacio)}</option>` : '';
   const grupos = new Map();
   lista.forEach((c) => {
-    const g = nivel(c.codigo) > 2 ? c.padre : '';
+    // Las cuentas sueltas de primer nivel (ej. un bien en 1.2) van con un título por su uso, así no parecen
+    // parte del grupo de arriba.
+    const g = nivel(c.codigo) > 2 ? c.padre : c.uso ? 'uso:' + c.uso : '';
     if (!grupos.has(g)) grupos.set(g, []);
     grupos.get(g).push(c);
   });
   grupos.forEach((cs, g) => {
     const ops = cs.map((c) => `<option value="${esc(c.codigo)}"${c.codigo === elegido ? ' selected' : ''}>${esc(c.nombre)}</option>`).join('');
-    html += g ? `<optgroup label="${esc(nombreCuenta(g))}">${ops}</optgroup>` : ops;
+    const titulo = g.startsWith('uso:') ? ({ bien: 'Bienes (auto, casa)', inversion: 'Inversiones', medio: 'Medios de pago', tarjeta: 'Tarjetas', prestamo: 'Préstamos' }[g.slice(4)] || '') : g ? nombreCuenta(g) : '';
+    html += titulo ? `<optgroup label="${esc(titulo)}">${ops}</optgroup>` : ops;
   });
   return html;
 }
