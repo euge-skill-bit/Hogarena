@@ -192,6 +192,10 @@
               <button data-meses="6" aria-pressed="true">6 meses</button>
               <button data-meses="12" aria-pressed="false">12 meses</button>
             </div>
+            <div class="segmentado" id="balance-cuotas" role="group" aria-label="Compras en cuotas">
+              <button type="button" data-cuotas="0" aria-pressed="true">Compras completas</button>
+              <button type="button" data-cuotas="1" aria-pressed="false">Por cuota</button>
+            </div>
             <div class="segmentado" id="balance-real" role="group" aria-label="Pesos nominales o constantes">
               <button type="button" data-real="0" aria-pressed="true">Pesos de cada mes</button>
               <button type="button" data-real="1" aria-pressed="false" id="btn-balance-real">Pesos de hoy</button>
@@ -199,7 +203,8 @@
           </div>
           <div class="tabla-caja tabla-fija"><table class="tabla" id="tabla-balance"></table></div>
           <p class="nota" id="balance-real-nota" hidden></p>
-          <p class="nota">Tocá un rubro o un monto para ver esos movimientos. Las compras con tarjeta cuentan como gasto el mes de la compra.</p>
+          <p class="nota" id="balance-cuotas-nota"></p>
+          <p class="nota">Tocá un rubro o un monto para ver esos movimientos.</p>
         </section>
         <section class="tarjeta" id="presupuesto-sec">
           <div class="tarjeta-cabeza">
@@ -374,7 +379,7 @@
               <li>En cada dispositivo hay que poner la dirección del script, la clave familiar y tu nombre (Ajustes › Conexión), o abrir el link de invitación. Una vez conectados, la dirección y la clave familiar quedan ocultas: se ven y se cambian entrando con el PIN de administración.</li></ul></details>
             <details><summary>Cargar un movimiento</summary><ul>
               <li>Elegí el tipo: Gasto, Ingreso, Pago de tarjeta, Transferencia o Préstamo.</li>
-              <li>En Préstamo elegís "¿Qué pasó?": pedimos un préstamo (entra plata), pagamos una cuota o devolvimos, le prestamos plata a alguien o nos devolvieron. Si el préstamo todavía no existe, elegí "＋ Nuevo préstamo…" en la lista y se crea ahí mismo. Al pagar una cuota poné en Capital lo que baja la deuda y en "Intereses de la cuota" los intereses, comisiones e impuestos (eso es gasto); en Cuotas, cuál pagás (ej. 3/12). Así la suma de las cuotas puede ser mayor que el préstamo y en Indicadores › "Deuda de préstamos" ves el capital que falta pagar. Si tenés el cronograma del banco, cargalo en Indicadores › Préstamos › "📅 Cronograma" (o en Ajustes, menú ⋯ del préstamo): con el vencimiento y el monto de cada cuota la app calcula capital e intereses, te muestra la próxima cuota y "Pagar cuota" completa el formulario. En Balance, debajo del resultado, se ve aparte el capital de préstamos pagado cada mes (no es gasto: baja la deuda; los intereses sí están en gastos). En Indicadores › Préstamos, "Mes por mes" compara lo devuelto con el cronograma y marca con ⚠ los meses que no coinciden. Las cuotas se cargan en Movimientos recién cuando se pagan: las que vienen ya están en el cronograma. Si cargaste cuotas por adelantado o con el total sin separar intereses, Indicadores te avisa para que las borres o las corrijas.</li>
+              <li>En Préstamo elegís "¿Qué pasó?": pedimos un préstamo (entra plata), pagamos una cuota o devolvimos, le prestamos plata a alguien o nos devolvieron. Si el préstamo todavía no existe, elegí "＋ Nuevo préstamo…" en la lista y se crea ahí mismo. Al pagar una cuota poné en Capital lo que baja la deuda y en "Intereses de la cuota" los intereses, comisiones e impuestos (eso es gasto); en Cuotas, cuál pagás (ej. 3/12). Así la suma de las cuotas puede ser mayor que el préstamo y en Indicadores › "Deuda de préstamos" ves el capital que falta pagar. Si tenés el cronograma del banco, cargalo en Indicadores › Préstamos › "📅 Cronograma" (o en Ajustes, menú ⋯ del préstamo): con el vencimiento y el monto de cada cuota la app calcula capital e intereses, te muestra la próxima cuota y "Pagar cuota" completa el formulario. En Balance, el botón "Por cuota" muestra cada compra con tarjeta en cuotas repartida en los meses de sus resúmenes (solo se ve distinto: lo cargado no cambia y "Compras completas" vuelve a la vista contable). En Balance, debajo del resultado, se ve aparte el capital de préstamos pagado cada mes (no es gasto: baja la deuda; los intereses sí están en gastos). En Indicadores › Préstamos, "Mes por mes" compara lo devuelto con el cronograma y marca con ⚠ los meses que no coinciden. Las cuotas se cargan en Movimientos recién cuando se pagan: las que vienen ya están en el cronograma. Si cargaste cuotas por adelantado o con el total sin separar intereses, Indicadores te avisa para que las borres o las corrijas.</li>
               <li>En la PC completá la fila de carga: Tab pasa de campo y Enter agrega. En el celular tocá "+".</li>
               <li>Después de agregar, los campos quedan vacíos para cargar el siguiente; se mantienen el tipo y la fecha, así cargás varios del mismo día seguidos.</li>
               <li>Al escribir el concepto, Hogareña completa la categoría y el medio de pago de la última vez.</li>

@@ -2,9 +2,9 @@
 // App web sin compilación: habla con un Apps Script pegado a una planilla de Google Sheets.
 'use strict';
 
-const VERSION = '2.3.5';
+const VERSION = '2.4.0';
 // Versión mínima del script que esta app necesita (la manda `estado`).
-const VERSION_SCRIPT = 10;
+const VERSION_SCRIPT = 11;
 const LS_CONFIG = 'hog.config';
 const LS_CACHE = 'hog.cache';
 const LS_COLA = 'hog.cola';
@@ -35,6 +35,7 @@ const app = {
   desdeBalance: null,    // { mes } si se llegó a Movimientos tocando el Balance
   mayorCuenta: '',
   balanceMeses: 6,
+  balanceCuotas: localStorage.getItem('hog.balanceCuotas') === '1', // Balance con las compras en cuotas repartidas
   pin: sessionStorage.getItem(SS_PIN) || '',
   deshacer: null,
   pendientes: 0,
@@ -1446,10 +1447,44 @@ function filasCapitalPrestamos(meses, cols, filaTotal) {
     + lista.map((x) => filaTotal(esc(x.c.nombre), x.vals, '')).join('');
 }
 
+/**
+ * Balance "por cuota": mueve el gasto de cada compra en cuotas con tarjeta desde el mes de la compra a los meses de
+ * sus resúmenes (C.gastosPorCuota). Cambia solo lo que se muestra; los asientos quedan como están.
+ */
+function repartirCuotasBalance(b, meses) {
+  const lineas = (app.estado.tarjetas || []).filter((l) => C.centavos(l.haber) && C.cantidadCuotas(l.cuotas) > 1);
+  if (lineas.length && !lineas.some((l) => l.gastos)) return { sinDatos: true };
+  const compras = lineas.filter((l) => l.gastos).map((l) => {
+    const c = cuenta(l.cuenta);
+    return { fecha: l.fecha, cuotas: l.cuotas, gastos: l.gastos, t: c ? datosTarjeta(c) : {} };
+  });
+  const d = C.gastosPorCuota(compras);
+  const delta = meses.map(() => 0);
+  let previo = 0; // lo que se movió desde o hacia meses anteriores a los que se ven (para el acumulado)
+  Object.keys(d).forEach((cta) => {
+    const fila = b.gastos.find((f) => cta === f.codigo || cta.startsWith(f.codigo + '.'));
+    Object.keys(d[cta]).forEach((m) => {
+      const i = meses.indexOf(m);
+      if (i < 0) { if (m < meses[0]) previo += d[cta][m]; return; }
+      delta[i] += d[cta][m];
+      if (fila) fila.valores[i] = C.pesos(C.centavos(fila.valores[i]) + d[cta][m]);
+    });
+  });
+  let acum = previo;
+  meses.forEach((m, i) => {
+    acum += delta[i];
+    b.totalGastos[i] = C.pesos(C.centavos(b.totalGastos[i]) + delta[i]);
+    b.saldoMensual[i] = C.pesos(C.centavos(b.saldoMensual[i]) - delta[i]);
+    if (b.acumulado) b.acumulado[i] = C.pesos(C.centavos(b.acumulado[i]) - acum);
+  });
+  return { compras: compras.length };
+}
+
 function renderBalance() {
   const e = app.estado;
   const meses = C.mesesHasta(app.mes, app.balanceMeses);
   const b = C.balance(cuentas(), e.resumen, meses);
+  const cuotasInfo = app.balanceCuotas ? repartirCuotasBalance(b, meses) : null;
   // "Pesos de hoy": cada mes llevado a pesos del mes que se mira, con el IPC (sin índice, queda en pesos de su mes).
   const idx = indicesInflacion();
   const base = mesBaseInflacion(idx);
@@ -1469,6 +1504,12 @@ function renderBalance() {
   $('#balance-real-nota').hidden = !real;
   $('#balance-real-nota').textContent = real ? `Montos en pesos de ${nombreMes(base)} según el IPC del INDEC${sinIndice.size ? ` (${[...sinIndice].map((m) => nombreMes(m, true)).join(', ')} sin índice: quedan en pesos de su mes, en cursiva)` : ''}. El resultado acumulado no se muestra en este modo.` : '';
   $$('#balance-rango button').forEach((x) => x.setAttribute('aria-pressed', String(Number(x.dataset.meses) === app.balanceMeses)));
+  $$('#balance-cuotas button').forEach((x) => x.setAttribute('aria-pressed', String((x.dataset.cuotas === '1') === app.balanceCuotas)));
+  $('#balance-cuotas-nota').textContent = !app.balanceCuotas
+    ? 'Las compras con tarjeta en cuotas cuentan completas el mes de la compra (como la contabilidad). Con "Por cuota" se reparten en los meses de sus resúmenes.'
+    : cuotasInfo && cuotasInfo.sinDatos
+      ? 'Para ver las compras por cuota hay que actualizar el script de la planilla (versión 11). Mientras tanto se ven completas el mes de la compra.'
+      : `Por cuota: cada compra con tarjeta en cuotas se reparte en los meses de sus resúmenes${cuotasInfo && cuotasInfo.compras ? ` (${cuotasInfo.compras} ${cuotasInfo.compras === 1 ? 'compra' : 'compras'})` : ''}. Es solo una forma de mirar: lo cargado no cambia, y Movimientos y el Estado patrimonial siguen contando la compra completa el mes en que se hizo.`;
   const suma = (vals) => C.pesos(vals.reduce((s, v) => s + C.centavos(v), 0));
   const celda = (v, cod, mes, clase = '') => `<td class="num ${clase}${cod ? ' clic' : ''}${mes === app.mes ? ' mes-actual' : ''}${sinIndice.has(mes) ? ' sin-ipc' : ''}"${cod ? ` data-rubro="${cod}" data-mes="${mes || ''}"` : ''}>${plata(v).replace('$ ', '')}</td>`;
   const fila = (f) => `<tr><td class="clic" data-rubro="${f.codigo}" data-mes="">${esc(f.nombre)}</td>${f.valores.map((v, i) => celda(v, f.codigo, meses[i])).join('')}${celda(suma(f.valores), f.codigo, '')}</tr>`;
@@ -3427,6 +3468,11 @@ function conectarEventos() {
 
   // Balance
   $$('#balance-rango button').forEach((b) => b.addEventListener('click', () => { app.balanceMeses = Number(b.dataset.meses); renderBalance(); }));
+  $$('#balance-cuotas button').forEach((b) => b.addEventListener('click', () => {
+    app.balanceCuotas = b.dataset.cuotas === '1';
+    localStorage.setItem('hog.balanceCuotas', app.balanceCuotas ? '1' : '0');
+    renderBalance();
+  }));
   $$('#balance-real button').forEach((b) => b.addEventListener('click', () => { app.balanceReal = b.dataset.real === '1'; renderBalance(); }));
   $('#btn-ipc-actualizar').addEventListener('click', () => actualizarInflacion(true));
   $('#btn-ipc-guardar').addEventListener('click', guardarIpcManual);

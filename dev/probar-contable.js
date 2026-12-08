@@ -435,6 +435,19 @@ prueba('cuotas: compra de octubre en 6 cuotas, la 3 cae en el resumen de diciemb
   assert.strictEqual(r.deuda, 41370.55);
 });
 
+prueba('balance por cuota: la compra se saca del mes y se reparte en los resúmenes', () => {
+  const d = C.gastosPorCuota([
+    { fecha: '2026-10-10', cuotas: '6', gastos: [['5.4.1', 248223.30]], t: { cierre: 27, vencimiento: 10 } },
+    { fecha: '2026-11-05', cuotas: '1', gastos: [['5.1.1', 1000]], t: { cierre: 27, vencimiento: 10 } },
+  ]);
+  assert.strictEqual(Object.keys(d).length, 1); // en 1 cuota no cambia nada
+  const x = d['5.4.1'];
+  assert.strictEqual(x['2026-10'], -24822330 + 4137055); // sale entera de octubre y entra la cuota 1
+  assert.strictEqual(x['2026-11'], 4137055);
+  assert.strictEqual(x['2027-03'], 4137055);
+  assert.strictEqual(Object.values(x).reduce((a, b) => a + b, 0), 0); // el total no cambia
+});
+
 prueba('ticket: QR fiscal de ARCA', () => {
   const T = require('../web/ticket.js');
   const qr = (o, base = 'https://www.afip.gob.ar/fe/qr/?p=') => base + Buffer.from(JSON.stringify(o)).toString('base64');

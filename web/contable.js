@@ -400,6 +400,35 @@
     return { resumenes: lista, aFavor: pesos(pagos), deuda };
   }
 
+  /**
+   * Vista "por cuota" del Balance (no cambia ningún asiento): cada compra con tarjeta en N cuotas se saca del mes de
+   * la compra y se reparte en los N resúmenes, desde el que le toca por la fecha (como resumenesTarjeta).
+   * compras = [{ fecha, cuotas, gastos: [[cuentaGasto, monto]], t: { cierre, vencimiento, fechas } }].
+   * Devuelve { cuentaGasto: { 'AAAA-MM': centavos } } con lo que hay que sumar (o restar) a cada mes.
+   */
+  function gastosPorCuota(compras) {
+    const d = {};
+    const sumar = (cuenta, mes, c) => { const x = (d[cuenta] = d[cuenta] || {}); x[mes] = (x[mes] || 0) + c; };
+    (compras || []).forEach((k) => {
+      const n = cuotasDe(k.cuotas).n;
+      if (n < 2) return;
+      const mesCompra = k.fecha.slice(0, 7);
+      const desde = mesResumenDe(k.fecha, k.t || {});
+      (k.gastos || []).forEach(([cuenta, monto]) => {
+        const total = centavos(monto);
+        if (!total) return;
+        sumar(cuenta, mesCompra, -total);
+        const base = Math.floor(total / n);
+        let mes = desde;
+        for (let i = 0; i < n; i++) {
+          sumar(cuenta, mes, i === 0 ? total - base * (n - 1) : base);
+          mes = mesSiguiente(mes);
+        }
+      });
+    });
+    return d;
+  }
+
   // ───────────── Presupuesto contra real ─────────────
 
   /**
@@ -696,7 +725,7 @@
     armarLineas, leerLineas, balanceado, lineasApertura, lineasArqueo,
     movimientoMes, saldoHasta, saldoDelMes, mesAnterior, mesSiguiente, mesesHasta,
     resultado, resultadoHasta, patrimonio, balance, mayor, agrupar,
-    fechaDia, mesResumen, vencimientoResumen, cantidadCuotas, cuotasDe, resumenesTarjeta, fechasResumen, mesResumenDe,
+    fechaDia, mesResumen, vencimientoResumen, cantidadCuotas, cuotasDe, resumenesTarjeta, gastosPorCuota, fechasResumen, mesResumenDe,
     presupuestoVsReal, presupuestoDelMes,
     mesAnioAnterior, variacion, comparacionAnual, fijosVariables,
     aPesos, anotarMoneda, cotizacionDe, lineasRevaluacion, rendimientoInversion, lineasValuacion,

@@ -626,8 +626,19 @@ function estado(mes) {
   const usoTarjeta = {};
   cuentas.forEach((c) => { if (c.uso === 'tarjeta') usoTarjeta[c.codigo] = true; });
   const desdeTarjetas = mesMenos(hoy().slice(0, 7), 17) + '-01';
+  // Compras en cuotas: también las cuentas de gasto del asiento (gastos: [[cuenta, monto]]), para que la app pueda
+  // mostrar el Balance "por cuota" (script v11). Solo lectura: no cambia nada de la planilla.
+  const gastosDe = {};
+  filas.forEach((f) => {
+    if (f.fecha < desdeTarjetas || String(f.cuenta).charAt(0) !== '5' || !num(f.debe)) return;
+    (gastosDe[f.id] = gastosDe[f.id] || []).push([f.cuenta, num(f.debe)]);
+  });
   const tarjetas = filas.filter((f) => usoTarjeta[f.cuenta] && f.fecha >= desdeTarjetas)
-    .map((f) => ({ id: f.id, fecha: f.fecha, concepto: f.concepto, cuenta: f.cuenta, debe: num(f.debe), haber: num(f.haber), cuotas: f.cuotas, tipo: f.tipo }));
+    .map((f) => {
+      const l = { id: f.id, fecha: f.fecha, concepto: f.concepto, cuenta: f.cuenta, debe: num(f.debe), haber: num(f.haber), cuotas: f.cuotas, tipo: f.tipo };
+      if (num(f.haber) && f.cuotas && gastosDe[f.id]) l.gastos = gastosDe[f.id];
+      return l;
+    });
   const presupuesto = leer('presupuesto').map((f) => ({ mes: f.mes, cuenta: f.cuenta, monto: num(f.monto) }));
   // Inversiones: lo que se puso (transferencias y apertura al Debe) y lo que se sacó (transferencias al Haber),
   // para calcular el rendimiento en la app (valor actual − aportado).
@@ -674,7 +685,7 @@ function estado(mes) {
     ultimaFecha: ultimo,
     hayPin: !!PropertiesService.getScriptProperties().getProperty('ADMIN_PIN'),
     // La app usa este número para saber qué funciones tiene el script publicado.
-    version: 10,
+    version: 11,
   };
 }
 
