@@ -402,7 +402,8 @@
 
   /**
    * Vista "por cuota" del Balance (no cambia ningún asiento): cada compra con tarjeta en N cuotas se saca del mes de
-   * la compra y se reparte en los N resúmenes, desde el que le toca por la fecha (como resumenesTarjeta).
+   * la compra y se reparte en los N resúmenes, desde el que le toca por la fecha (como resumenesTarjeta); cada cuota
+   * cuenta en el mes del vencimiento de su resumen (cuando se paga).
    * compras = [{ fecha, cuotas, gastos: [[cuentaGasto, monto]], t: { cierre, vencimiento, fechas } }].
    * Devuelve { cuentaGasto: { 'AAAA-MM': centavos } } con lo que hay que sumar (o restar) a cada mes.
    */
@@ -421,7 +422,9 @@
         const base = Math.floor(total / n);
         let mes = desde;
         for (let i = 0; i < n; i++) {
-          sumar(cuenta, mes, i === 0 ? total - base * (n - 1) : base);
+          // Cada cuota cuenta el mes en que se paga: el del vencimiento de su resumen (si no se sabe, el del resumen).
+          const vence = (fechasResumen(k.t || {}, mes).vence || '').slice(0, 7);
+          sumar(cuenta, /^\d{4}-\d{2}$/.test(vence) ? vence : mes, i === 0 ? total - base * (n - 1) : base);
           mes = mesSiguiente(mes);
         }
       });

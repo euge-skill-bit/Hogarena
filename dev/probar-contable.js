@@ -442,9 +442,11 @@ prueba('balance por cuota: la compra se saca del mes y se reparte en los resúme
   ]);
   assert.strictEqual(Object.keys(d).length, 1); // en 1 cuota no cambia nada
   const x = d['5.4.1'];
-  assert.strictEqual(x['2026-10'], -24822330 + 4137055); // sale entera de octubre y entra la cuota 1
+  // cierre 27, vence 10 del mes siguiente: la cuota 1 (resumen de octubre) se paga en noviembre
+  assert.strictEqual(x['2026-10'], -24822330); // sale entera de octubre
   assert.strictEqual(x['2026-11'], 4137055);
-  assert.strictEqual(x['2027-03'], 4137055);
+  assert.strictEqual(x['2027-04'], 4137055); // la 6 (resumen de marzo) vence en abril
+  assert.strictEqual(x['2027-05'], undefined);
   assert.strictEqual(Object.values(x).reduce((a, b) => a + b, 0), 0); // el total no cambia
 });
 

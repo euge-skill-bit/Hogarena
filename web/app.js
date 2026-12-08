@@ -2,7 +2,7 @@
 // App web sin compilación: habla con un Apps Script pegado a una planilla de Google Sheets.
 'use strict';
 
-const VERSION = '2.4.1';
+const VERSION = '2.4.2';
 // Versión mínima del script que esta app necesita (la manda `estado`).
 const VERSION_SCRIPT = 11;
 const LS_CONFIG = 'hog.config';
@@ -1506,10 +1506,10 @@ function renderBalance() {
   $$('#balance-rango button').forEach((x) => x.setAttribute('aria-pressed', String(Number(x.dataset.meses) === app.balanceMeses)));
   $$('#balance-cuotas button').forEach((x) => x.setAttribute('aria-pressed', String((x.dataset.cuotas === '1') === app.balanceCuotas)));
   $('#balance-cuotas-nota').textContent = !app.balanceCuotas
-    ? 'Las compras con tarjeta en cuotas cuentan completas el mes de la compra (como la contabilidad). Con "Por cuota" se reparten en los meses de sus resúmenes.'
+    ? 'Las compras con tarjeta en cuotas cuentan completas el mes de la compra (como la contabilidad). Con "Por cuota" cada cuota cuenta el mes en que vence su resumen (cuando se paga).'
     : cuotasInfo && cuotasInfo.sinDatos
       ? 'Para ver las compras por cuota hay que actualizar el script de la planilla (versión 11). Mientras tanto se ven completas el mes de la compra.'
-      : `Por cuota: cada compra con tarjeta en cuotas se reparte en los meses de sus resúmenes${cuotasInfo && cuotasInfo.compras ? ` (${cuotasInfo.compras} ${cuotasInfo.compras === 1 ? 'compra' : 'compras'})` : ''}. Es solo una forma de mirar: lo cargado no cambia, y Movimientos y el Estado patrimonial siguen contando la compra completa el mes en que se hizo.`;
+      : `Por cuota: cada cuota de las compras con tarjeta cuenta el mes en que vence su resumen, según el cierre y el vencimiento de la tarjeta${cuotasInfo && cuotasInfo.compras ? ` (${cuotasInfo.compras} ${cuotasInfo.compras === 1 ? 'compra' : 'compras'})` : ''}. Es solo una forma de mirar: lo cargado no cambia, y Movimientos y el Estado patrimonial siguen contando la compra completa el mes en que se hizo.`;
   const suma = (vals) => C.pesos(vals.reduce((s, v) => s + C.centavos(v), 0));
   const celda = (v, cod, mes, clase = '') => `<td class="num ${clase}${cod ? ' clic' : ''}${mes === app.mes ? ' mes-actual' : ''}${sinIndice.has(mes) ? ' sin-ipc' : ''}"${cod ? ` data-rubro="${cod}" data-mes="${mes || ''}"` : ''}>${plata(v).replace('$ ', '')}</td>`;
   const fila = (f) => `<tr><td class="clic" data-rubro="${f.codigo}" data-mes="">${esc(f.nombre)}</td>${f.valores.map((v, i) => celda(v, f.codigo, meses[i])).join('')}${celda(suma(f.valores), f.codigo, '')}</tr>`;
