@@ -160,6 +160,7 @@
       </div>
 
       <div id="sub-diario" class="sub" hidden>
+        <div class="botones"><button type="button" id="btn-asiento-libre" class="secundario">＋ Asiento manual (con PIN)</button></div>
         <div class="tabla-caja">
           <table class="tabla tabla-diario">
             <thead><tr><th>N.º</th><th>Fecha</th><th>Cuenta</th><th class="num">Debe</th><th class="num">Haber</th></tr></thead>
@@ -413,6 +414,11 @@
               <button id="btn-bienvenida" class="secundario">Abrir la bienvenida</button>
             </div>
           </details>
+          <details class="tarjeta" id="det-salud">
+            <summary>Control de la contabilidad <small id="salud-resumen">tocá para revisar</small></summary>
+            <p class="nota">Lo que revisaría un contador: que todo cuadre, que los meses estén cerrados, saldos que no pueden ser, conciliaciones viejas, amortizaciones y revaluaciones pendientes. Mira el mes que tenés elegido arriba.</p>
+            <div id="salud-lista"></div>
+          </details>
           <p class="nota" id="version"></p>
         </div>
       </div>
@@ -521,7 +527,11 @@
               <li>Diario: todos los asientos del mes en orden, con su número, el Debe y el Haber.</li>
               <li>Numeración: cada ejercicio (año calendario) empieza en el asiento N.º 1 y sigue correlativo por fecha, sin huecos, aunque se borren movimientos. El asiento de apertura va primero. Si cargás o borrás algo con fecha anterior, se corren los números siguientes de ese año: quedan definitivos cuando cerrás el mes (y los anteriores del año). Aparte, cada asiento tiene un número interno de registro, que no cambia nunca y es el que figura en el historial de cambios: lo ves al apoyar el mouse sobre el número en el Diario y en la columna "N.º interno" del Libro diario descargado.</li>
               <li>Mayor: los movimientos de una sola cuenta con el saldo que va quedando. Sirve para controlar una tarjeta o una cuenta del banco.</li>
-              <li>La lista de cuentas del Mayor está agrupada en cajas (1 Activo, 2 Pasivo, 4 Ingresos, 5 Gastos) que se abren y cierran tocando el título, con los rubros como subtítulos. Cada fila muestra el código, el nombre y el saldo. En el celular, al elegir una cuenta la pantalla baja sola a sus movimientos.</li></ul></details>
+              <li>La lista de cuentas del Mayor está agrupada en cajas (1 Activo, 2 Pasivo, 4 Ingresos, 5 Gastos) que se abren y cierran tocando el título, con los rubros como subtítulos. Cada fila muestra el código, el nombre y el saldo. En el celular, al elegir una cuenta la pantalla baja sola a sus movimientos.</li>
+              <li><b>Asiento manual</b> (Diario › "＋ Asiento manual (con PIN)"): para lo que no entra en ningún tipo de movimiento, como reclasificar un gasto mal imputado, pasar un saldo de una cuenta a otra o un ajuste de resultados de ejercicios anteriores contra el Patrimonio. Elegís cada cuenta y si va al Debe o al Haber; la app no deja guardar si no balancea. Se carga como ajuste, con el PIN de administración, y se deshace o se borra como cualquier asiento del mes abierto. Para lo de todos los días usá los tipos de movimiento: arman el asiento solos y sin errores.</li></ul></details>
+            <details><summary>Control de la contabilidad</summary><ul>
+              <li>En Ajustes › "Control de la contabilidad" la app revisa lo que miraría un contador antes de dar por buenos los números del mes elegido: que el balance de sumas y saldos, el estado patrimonial y la evolución del patrimonio neto cuadren; que los meses anteriores estén cerrados; que ningún banco o billetera tenga saldo negativo ni una tarjeta saldo a favor; que no queden movimientos sin conciliar de hace más de 60 días; amortizaciones y revaluaciones pendientes; bienes sin vida útil; lo que espera para enviarse y si el script de la planilla está al día.</li>
+              <li>Lo que está para revisar aparece primero con ⚠️. No cambia nada solo: te dice dónde mirar.</li></ul></details>
             <details><summary>Balance, ganancia y pérdida</summary><ul>
               <li>El balance muestra ingresos y gastos por rubro y mes. Ingresos menos gastos es el resultado del mes: ganancia si es positivo, pérdida si es negativo.</li>
               <li>Arriba ves los ingresos, los gastos y la ganancia o pérdida del mes, con ▲▼ contra el mes anterior. Abajo, la tabla de rubros por mes: el mes que mirás está resaltado y, al correr la tabla de costado, los nombres de los rubros y de las secciones quedan fijos.</li>
@@ -765,6 +775,19 @@
       <p class="nota" id="imp-resumen" role="status"></p>
       <div class="tabla-caja" id="imp-tabla" hidden><table class="tabla"><thead><tr><th><span class="oculto">Incluir</span></th><th>Fecha</th><th>Concepto</th><th class="num">Importe</th><th>Cuenta</th></tr></thead><tbody id="imp-filas"></tbody></table></div>
       <div class="botones fin"><button type="button" data-cerrar class="secundario">Cancelar</button><button id="imp-ok" class="primario" disabled>Importar</button></div>
+    </form>
+  </dialog>
+
+  <dialog id="dlg-libre" class="dialogo ancho">
+    <form method="dialog" class="dlg-cuerpo">
+      <div class="dlg-cabeza"><h2>Asiento manual</h2><button type="button" class="icono" data-cerrar aria-label="Cerrar">×</button></div>
+      <p class="nota">Para lo que no entra en ningún tipo de movimiento: reclasificar entre cuentas, corregir un error, un ajuste de ejercicios anteriores. Elegís cada cuenta y si va al Debe o al Haber; tiene que balancear. Se carga como ajuste y pide el PIN.</p>
+      <div class="fila-campos"><label>Fecha<input type="date" id="lib-fecha" required></label><label>Concepto<input id="lib-concepto" maxlength="100" required></label></div>
+      <div class="tabla-caja"><table class="tabla"><thead><tr><th>Cuenta</th><th class="num">Debe</th><th class="num">Haber</th><th><span class="oculto">Quitar</span></th></tr></thead><tbody id="lib-lineas"></tbody></table></div>
+      <div class="botones"><button type="button" id="lib-agregar" class="secundario">＋ Otra línea</button></div>
+      <p class="nota" id="lib-totales" role="status"></p>
+      <label>Notas (por ejemplo, qué asiento corrige)<input id="lib-notas" maxlength="200"></label>
+      <div class="botones fin"><button type="button" data-cerrar class="secundario">Cancelar</button><button value="ok" class="primario">Cargar</button></div>
     </form>
   </dialog>
 

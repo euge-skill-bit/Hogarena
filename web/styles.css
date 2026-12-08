@@ -720,3 +720,7 @@ label.check input { width: 18px; height: 18px; min-height: 0; }
 #imp-tabla { max-height: 50vh; overflow: auto; }
 #imp-filas select { max-width: 260px; }
 #imp-filas .imp-ya td, #imp-filas .imp-cerrado td { color: var(--suave); }
+.fila-campos { display: grid; grid-template-columns: 160px 1fr; gap: 8px 12px; }
+#lib-lineas select { width: 100%; min-width: 220px; }
+#lib-lineas input { width: 130px; text-align: right; }
+@media (max-width: 640px) { .fila-campos { grid-template-columns: 1fr; } #lib-lineas input { width: 100px; } #lib-lineas select { min-width: 140px; } }

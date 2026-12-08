@@ -583,6 +583,112 @@ function renderFlujo() {
     <p class="nota">${C.centavos(f.final) < 0 ? '⚠ No alcanza: van a necesitar plata de una inversión, un ahorro o un préstamo, o postergar algún pago. ' : ''}Cuenta los movimientos que se repiten (con monto) que todavía no cargaste, los resúmenes de tarjeta y las cuotas de préstamos que vencen este mes. Los gastos que no se repiten no están: sumá un margen.</p>`;
 }
 
+// ───────────────────────── Asiento manual (libre, con PIN) ─────────────────────────
+// Para lo que no entra en ningún tipo (reclasificaciones, correcciones entre cuentas, ajustes de ejercicios
+// anteriores contra 3.x). Se elige cada cuenta y su Debe o Haber; tiene que balancear. Va con tipo "ajuste".
+
+const cuentasLibres = () => cuentas().filter((c) => esHoja(c.codigo) && activa(c) && c.codigo.length > 1).sort(porCodigo);
+
+function filaLibre(l = {}) {
+  const ops = cuentasLibres().map((c) => `<option value="${c.codigo}"${c.codigo === l.cuenta ? ' selected' : ''}>${esc(c.codigo + ' ' + c.nombre)}</option>`).join('');
+  return `<tr><td><select class="lib-cuenta" aria-label="Cuenta"><option value="">Elegí…</option>${ops}</select></td>
+    <td><input class="lib-debe" inputmode="decimal" placeholder="$ 0,00" aria-label="Debe" value="${l.debe ? formato.format(l.debe) : ''}"></td>
+    <td><input class="lib-haber" inputmode="decimal" placeholder="$ 0,00" aria-label="Haber" value="${l.haber ? formato.format(l.haber) : ''}"></td>
+    <td><button type="button" class="icono" data-lib-quitar aria-label="Quitar línea">×</button></td></tr>`;
+}
+
+function lineasLibres() {
+  return $$('#lib-lineas tr').map((tr) => ({
+    cuenta: tr.querySelector('.lib-cuenta').value,
+    debe: leerMonto(tr.querySelector('.lib-debe').value),
+    haber: leerMonto(tr.querySelector('.lib-haber').value),
+  })).filter((l) => l.cuenta && (C.centavos(l.debe) || C.centavos(l.haber)));
+}
+
+function totalesLibre() {
+  const ls = lineasLibres();
+  const d = ls.reduce((s, l) => s + C.centavos(l.debe), 0);
+  const h = ls.reduce((s, l) => s + C.centavos(l.haber), 0);
+  $('#lib-totales').innerHTML = `Debe ${plata(C.pesos(d))} · Haber ${plata(C.pesos(h))} · ${d === h && d ? '✓ balancea' : `<span class="negativo">diferencia ${plata(C.pesos(Math.abs(d - h)))}</span>`}`;
+  return { ls, ok: d === h && d > 0 && ls.length >= 2 };
+}
+
+async function abrirAsientoLibre() {
+  if (((app.estado && app.estado.version) || 0) < 16) { toast('Para cargar asientos manuales hay que pegar el script nuevo de la planilla (versión 16).', true); return; }
+  if (mesCerrado(app.mes)) { toast(`${nombreMes(app.mes)} está cerrado: elegí un mes abierto.`, true); return; }
+  const dlg = $('#dlg-libre');
+  const hoy = hoyIso();
+  $('#lib-fecha').value = hoy.slice(0, 7) === app.mes ? hoy : ultimoDia(app.mes);
+  $('#lib-concepto').value = '';
+  $('#lib-notas').value = '';
+  $('#lib-lineas').innerHTML = filaLibre() + filaLibre();
+  totalesLibre();
+  dlg.returnValue = '';
+  dlg.showModal();
+  const ok = await new Promise((res) => dlg.addEventListener('close', () => res(dlg.returnValue === 'ok'), { once: true }));
+  if (!ok) return;
+  const { ls, ok: balancea } = totalesLibre();
+  const fecha = $('#lib-fecha').value;
+  const concepto = $('#lib-concepto').value.trim();
+  if (!balancea) { toast('El asiento tiene que balancear (Debe = Haber) y llevar al menos dos líneas', true); return; }
+  if (ls.some((l) => C.centavos(l.debe) && C.centavos(l.haber))) { toast('Cada línea va al Debe o al Haber, no a los dos', true); return; }
+  if (!fecha || !concepto) { toast('Falta la fecha o el concepto', true); return; }
+  if (mesCerrado(fecha.slice(0, 7))) { toast(`${nombreMes(fecha.slice(0, 7))} está cerrado.`, true); return; }
+  const pin = await pedirPin('Asiento manual', 'Los asientos manuales (cualquier cuenta al Debe o al Haber) se cargan con el PIN de administración.');
+  if (!pin) return;
+  const id = nuevoId();
+  try {
+    await api('asientoGuardar', { id, fecha, concepto: concepto.slice(0, 100), tipo: 'ajuste', cuotas: '', notas: $('#lib-notas').value.trim().slice(0, 200), origen: 'manual', vencimiento: '', lineas: ls, libre: true, pin });
+    await cargar();
+    toast('Asiento cargado ✓', false, { texto: 'Deshacer', hacer: async () => { try { await api('asientoBorrar', { id }); await cargar(); toast('Deshecho'); } catch (e) { toast(e.message, true); } } });
+  } catch (e) { toast(e.message, true); }
+}
+
+// ───────────────────────── Control de salud de la contabilidad ─────────────────────────
+
+/** Revisiones de consistencia, como haría un contador antes de presentar: [ok, texto]. */
+function controlesSalud() {
+  const r = app.estado.resumen;
+  const mes = app.mes;
+  const hoy = hoyIso();
+  const out = [];
+  const add = (ok, texto) => out.push([ok, texto]);
+  const t = totalesSumas(filasSumasSaldos(mes));
+  add(t.cuadra, t.cuadra ? 'Balance de sumas y saldos: Debe = Haber y saldos deudores = acreedores.' : 'El balance de sumas y saldos no cuadra: hay un asiento desbalanceado. Avisanos, es un error.');
+  const p = C.patrimonio(r, mes);
+  add(p.cuadra, p.cuadra ? 'Estado patrimonial: activo − pasivo = patrimonio neto.' : 'El estado patrimonial no cuadra con los resultados.');
+  const e = evolucionPN(mes);
+  add(e.cuadra, e.cuadra ? 'La evolución del patrimonio neto llega al patrimonio del estado patrimonial.' : 'La evolución del patrimonio neto no llega al patrimonio del estado patrimonial.');
+  const sinCerrar = [...new Set(Object.values(r).flatMap((x) => Object.keys(x)))]
+    .filter((m) => /^\d{4}-\d{2}$/.test(m) && m < hoy.slice(0, 7) && !mesCerrado(m)).sort();
+  add(!sinCerrar.length, sinCerrar.length ? `Meses anteriores sin cerrar: ${sinCerrar.map((m) => nombreMes(m)).join(', ')}. Cerrarlos deja los números firmes.` : 'Los meses anteriores están cerrados.');
+  const negativos = medios().filter((c) => C.centavos(C.saldoHasta(r, c.codigo, mes)) < 0);
+  add(!negativos.length, negativos.length ? `Con saldo negativo (falta cargar una entrada o sobra una salida, salvo un descubierto): ${negativos.map((c) => `${c.nombre} ${plata(C.saldoHasta(r, c.codigo, mes))}`).join(', ')}.` : 'Ningún medio de pago tiene saldo negativo.');
+  const aFavor = tarjetas().filter((c) => C.centavos(C.saldoHasta(r, c.codigo, mes)) < 0);
+  if (aFavor.length) add(false, `Tarjetas con saldo a favor (¿un pago duplicado o una compra sin cargar?): ${aFavor.map((c) => c.nombre).join(', ')}.`);
+  const limite = new Date(Date.parse(hoy + 'T00:00') - 60 * 86400000).toISOString().slice(0, 10);
+  const viejas = (app.estado.pendientesConciliar || []).filter((l) => String(l.fecha) < limite);
+  if (app.estado.pendientesConciliar) add(!viejas.length, viejas.length ? `${viejas.length} movimientos de bancos y tarjetas de hace más de 60 días sin conciliar: revisalos contra el extracto (Mayor › Conciliar con el extracto).` : 'No hay movimientos sin conciliar de hace más de 60 días.');
+  const sinVida = bienes().filter((b) => !Number(b.vida));
+  if (sinVida.length) add(false, `Bienes de uso sin vida útil (no se amortizan; está bien solo si es un terreno): ${sinVida.map((b) => b.nombre).join(', ')}.`);
+  if (calculoAmortizacion(mes).length) add(amortizadoEn(mes), amortizadoEn(mes) ? `${nombreMes(mes)} tiene la amortización cargada.` : `Falta la amortización de ${nombreMes(mes)} (Balance › Amortizar bienes de uso).`);
+  if (cuentasEnMoneda().length) add(revaluadoEn(mes), revaluadoEn(mes) ? `Las cuentas en moneda extranjera están revaluadas en ${nombreMes(mes)}.` : `Falta revaluar las cuentas en dólares y euros en ${nombreMes(mes)}.`);
+  const aCobrar = creditos().filter((c) => C.centavos(C.saldoHasta(r, c.codigo, mes)) < 0);
+  if (aCobrar.length) add(false, `Créditos con saldo negativo (se cobró más de lo devengado): ${aCobrar.map((c) => c.nombre).join(', ')}.`);
+  add(!cola.length, cola.length ? `${cola.length} movimientos esperan para enviarse a la planilla (falta conexión).` : 'Todo lo cargado está en la planilla.');
+  const v = (app.estado && app.estado.version) || 0;
+  add(v >= VERSION_SCRIPT, v >= VERSION_SCRIPT ? `El script de la planilla está al día (versión ${v}).` : `El script de la planilla es viejo (versión ${v}, hace falta la ${VERSION_SCRIPT}): pegá el nuevo.`);
+  return out;
+}
+
+function renderSalud() {
+  if (!$('#salud-lista') || !app.estado) return;
+  const cs = controlesSalud();
+  const mal = cs.filter((c) => !c[0]).length;
+  $('#salud-resumen').textContent = mal ? `${mal} para revisar` : 'todo en orden';
+  $('#salud-lista').innerHTML = cs.sort((a, b) => a[0] - b[0]).map(([ok, t]) => `<div class="aviso-item"><span>${ok ? '✓' : '⚠️'}</span><span>${esc(t)}</span></div>`).join('');
+}
+
 // ───────────────────────── Eventos ─────────────────────────
 
 document.addEventListener('DOMContentLoaded', () => {
@@ -595,6 +701,12 @@ document.addEventListener('DOMContentLoaded', () => {
   $('#btn-conc-descargar').addEventListener('click', descargarConciliacion);
   $('#recurrentes-lista').addEventListener('click', (e) => { const b = e.target.closest('[data-recurrente]'); if (b) cargarRecurrente(b.dataset.recurrente); });
   $('#lista-atajos').addEventListener('click', (e) => { const b = e.target.closest('[data-editar-atajo]'); if (b) editarAtajo(b.dataset.editarAtajo); });
+  $('#btn-asiento-libre').addEventListener('click', abrirAsientoLibre);
+  $('#lib-agregar').addEventListener('click', () => { $('#lib-lineas').insertAdjacentHTML('beforeend', filaLibre()); totalesLibre(); });
+  $('#lib-lineas').addEventListener('input', totalesLibre);
+  $('#lib-lineas').addEventListener('change', totalesLibre);
+  $('#lib-lineas').addEventListener('click', (e) => { if (e.target.closest('[data-lib-quitar]') && $$('#lib-lineas tr').length > 2) { e.target.closest('tr').remove(); totalesLibre(); } });
+  $('#det-salud').addEventListener('toggle', () => { if ($('#det-salud').open) renderSalud(); });
   document.addEventListener('click', (e) => {
     const s = e.target.closest('[data-saldo-inicial]');
     if (s) { cerrarMenuCuenta(); abrirSaldoInicial(s.dataset.saldoInicial); }
