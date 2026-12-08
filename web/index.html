@@ -121,6 +121,7 @@
           <label class="c-prestamo" data-para="prestamo">Préstamo<select id="m-prestamo"></select></label>
           <label class="c-impuestos" data-para="pago_tarjeta prestamo"><span id="lbl-impuestos">Impuestos del resumen</span><input id="m-impuestos" inputmode="decimal" placeholder="$ 0,00"></label>
           <label class="c-cimpuestos" data-para="pago_tarjeta prestamo"><span id="lbl-cimpuestos">Cuenta de impuestos</span><select id="m-cimpuestos"></select></label>
+          <label class="c-fondeo" data-para="prestamo" hidden>¿Antes pasaste la plata desde otra cuenta?<select id="m-fondeo"></select><small class="ayuda-campo">Si la cuota se debita de una cuenta que solo se usa para el préstamo, elegí de dónde pasaste la plata: se carga también esa transferencia.</small></label>
           <label class="c-vencimiento" data-para="gasto" hidden>Vencimiento<input id="m-vencimiento" type="date"></label>
           <label class="c-cuotas" data-para="gasto prestamo">Cuotas<input id="m-cuotas" maxlength="7" placeholder="ej. 6" aria-describedby="ayuda-cuotas"><small id="ayuda-cuotas" class="ayuda-campo">Cantidad, ej. 6. Monto: el total de la compra</small></label>
           <label class="c-notas">Notas<input id="m-notas" maxlength="200"></label>
@@ -415,6 +416,7 @@
               <li>En Indicadores › Préstamos ves cada préstamo: lo prestado, el capital que falta pagar, el total de cuotas y los intereses.</li>
               <li>Si tenés el cronograma del banco, cargalo con "📅 Cronograma" (o en Ajustes, menú ⋯ del préstamo): con el vencimiento y el monto de cada cuota la app calcula capital e intereses y te muestra la próxima cuota.</li>
               <li>"Pagar cuota" completa el formulario con el capital, los intereses y la cuota (ej. 3/12). Antes te pregunta si querés hacerlo, por si lo tocaste sin querer. No se guarda hasta que toques Agregar, y después podés deshacerlo.</li>
+              <li>Si la cuota se debita de una cuenta que solo se usa para el préstamo (por ejemplo, una cuenta del banco para el auto) y antes le pasan la plata desde otra cuenta, en "¿Antes pasaste la plata desde otra cuenta?" elegí la cuenta de origen. Al tocar Agregar se cargan dos asientos con la misma fecha: la Transferencia de la cuenta de origen a la del préstamo, por el total de la cuota, y el pago de la cuota. Así la cuenta del préstamo queda en $ 0,00, como en el extracto del banco. La próxima vez que toques "Pagar cuota" en ese préstamo, la cuenta de origen ya aparece elegida. Deshacer borra los dos.</li>
               <li>Las cuotas se cargan en Movimientos recién cuando se pagan: las que vienen ya están en el cronograma.</li>
               <li>"Mes por mes" compara lo devuelto con el cronograma y marca con ⚠ los meses que no coinciden. Si cargaste cuotas por adelantado o con el total sin separar los intereses, te avisa para que las borres o las corrijas.</li>
               <li>En Balance, debajo del resultado, se ve aparte el capital de préstamos pagado cada mes. No es gasto, porque baja la deuda; los intereses sí están en gastos.</li>

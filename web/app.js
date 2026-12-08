@@ -2,13 +2,14 @@
 // App web sin compilación: habla con un Apps Script pegado a una planilla de Google Sheets.
 'use strict';
 
-const VERSION = '2.12.1';
+const VERSION = '2.13.0';
 // Versión mínima del script que esta app necesita (la manda `estado`).
 const VERSION_SCRIPT = 13;
 const LS_CONFIG = 'hog.config';
 const LS_CACHE = 'hog.cache';
 const LS_COLA = 'hog.cola';
 const LS_ULTIMOS = 'hog.ultimos';
+const LS_FONDEO = 'hog.fondeo'; // por préstamo: de qué cuenta se pasa la plata antes de pagar la cuota (por dispositivo)
 /** Comercios ya cargados con ticket: { cuit: { concepto, categoria, medio } }. Desde el script v12 viven en la planilla
  * (hoja Comercios, `estado.comercios`); esto queda como respaldo con un script viejo y se sube solo una vez. */
 const LS_CUITS = 'hog.cuits';
@@ -928,6 +929,14 @@ function renderForm() {
   // En Préstamo, los intereses solo van al pagar una cuota (el resto del préstamo no los usa).
   const conIntereses = t === 'prestamo' && $('#m-sentido').value === 'devolucion';
   if (t === 'prestamo') { $('.c-impuestos').hidden = !conIntereses; $('.c-cimpuestos').hidden = !conIntereses; }
+  // Fondeo (2.13.0): la cuota sale de una cuenta que solo se usa para el préstamo y antes se le pasa la plata desde otra.
+  const conFondeo = conIntereses && !app.editando;
+  $('.c-fondeo').hidden = !conFondeo;
+  if (conFondeo) {
+    const fon = val('#m-fondeo');
+    $('#m-fondeo').innerHTML = '<option value="">No, la plata ya estaba en esa cuenta</option>'
+      + opcionesAgrupadas(medios().filter((c) => c.codigo !== med), fon, '');
+  }
   $('#lbl-impuestos').textContent = t === 'prestamo' ? 'Intereses de la cuota' : 'Impuestos del resumen';
   $('#lbl-cimpuestos').textContent = t === 'prestamo' ? 'Cuenta de intereses' : 'Cuenta de impuestos';
   $('#ayuda-cuotas').textContent = t === 'prestamo'
@@ -972,6 +981,7 @@ function datosForm() {
     cuentaImpuestos: $('#m-cimpuestos').value,
     sentido: $('#m-sentido').value,
     prestamo: $('#m-prestamo').value,
+    fondeo: $('.c-fondeo').hidden ? '' : $('#m-fondeo').value,
   };
 }
 
@@ -1077,9 +1087,13 @@ function actualizarPrevia() {
   try {
     const ls = C.armarLineas(m);
     if (!m.monto || ls.some((l) => !l.cuenta)) { el.textContent = 'Asiento: completá monto y cuentas para verlo.'; return; }
-    el.textContent = ((m.tipo === 'gasto' || m.tipo === 'ingreso') && m.monto < 0 ? 'Devolución · ' : '') + 'Asiento: ' + ls.map((l) => (C.centavos(l.debe) ? 'D ' : 'H ') + nombreCuenta(l.cuenta) + ' ' + plata(l.debe || l.haber)).join(' · ');
+    el.textContent = ((m.tipo === 'gasto' || m.tipo === 'ingreso') && m.monto < 0 ? 'Devolución · ' : '') + 'Asiento: ' + ls.map((l) => (C.centavos(l.debe) ? 'D ' : 'H ') + nombreCuenta(l.cuenta) + ' ' + plata(l.debe || l.haber)).join(' · ')
+      + (m.fondeo && m.medio ? ` · Antes, otro asiento de transferencia: D ${nombreCuenta(m.medio)} / H ${nombreCuenta(m.fondeo)} ${plata(totalCuota(m))}` : '');
   } catch (e) { el.textContent = ''; }
 }
+
+/** Total que sale de la cuenta al pagar una cuota (capital + intereses), en pesos con 2 decimales. */
+const totalCuota = (m) => C.pesos(C.centavos(m.monto) + C.centavos(m.impuestos || 0));
 
 /** Al elegir un concepto ya usado, completa las cuentas de la última vez. */
 function completarConcepto() {
@@ -1110,7 +1124,7 @@ function limpiarForm(mantenerFecha) {
   avisoPrecarga('');
   const fecha = $('#m-fecha').value;
   ['#m-concepto', '#m-monto', '#m-impuestos', '#m-cuotas', '#m-notas', '#m-vencimiento', '#m-montoorig', '#m-cotiz',
-    '#m-categoria', '#m-medio', '#m-destino', '#m-prestamo'].forEach((id) => { $(id).value = ''; });
+    '#m-categoria', '#m-medio', '#m-destino', '#m-prestamo', '#m-fondeo'].forEach((id) => { $(id).value = ''; });
   $('#m-fecha').value = mantenerFecha && fecha ? fecha : fechaPorDefecto();
   delete $('#m-cotiz').dataset.auto;
   app.origen = 'manual';
@@ -1150,6 +1164,22 @@ async function guardarMovimiento(otro) {
   const ult = leerLS(LS_ULTIMOS, {});
   ult[app.tipo] = { medio: m.medio };
   guardarLS(LS_ULTIMOS, ult);
+  // Fondeo: transferencia de la cuenta real a la del préstamo, misma fecha y el total de la cuota, como asiento aparte.
+  let fondeo = null;
+  if (!antes && m.fondeo && app.tipo === 'prestamo' && m.sentido === 'devolucion') {
+    if (m.fondeo === m.medio) return errorForm('#m-fondeo', 'La cuenta de la que pasaste la plata es la misma de la que sale la cuota');
+    if (monedaDe(m.fondeo) !== monedaDe(m.medio)) return errorForm('#m-fondeo', 'Las dos cuentas tienen que estar en la misma moneda: cargá la transferencia aparte');
+    if (!monedaDe(m.medio)) {
+      fondeo = { id: nuevoId(), fecha, concepto: ('Fondeo ' + concepto).slice(0, 100), tipo: 'transferencia', cuotas: '', notas: 'Para pagar: ' + concepto.slice(0, 150),
+        origen: app.origen, vencimiento: '', lineas: C.armarLineas({ tipo: 'transferencia', monto: totalCuota(m), medio: m.fondeo, destino: m.medio }) };
+    }
+    const fon = leerLS(LS_FONDEO, {});
+    fon[m.prestamo] = m.fondeo;
+    guardarLS(LS_FONDEO, fon);
+  } else if (!antes && app.tipo === 'prestamo' && m.sentido === 'devolucion' && m.prestamo) {
+    const fon = leerLS(LS_FONDEO, {});
+    if (fon[m.prestamo]) { delete fon[m.prestamo]; guardarLS(LS_FONDEO, fon); }
+  }
   // Lo cargado con un ticket se recuerda por CUIT, para completar solo la próxima vez.
   if (datos.origen === 'ticket' && app.ticketCuit) {
     const recordado = { concepto, categoria: m.categoria, medio: m.medio };
@@ -1167,13 +1197,14 @@ async function guardarMovimiento(otro) {
   limpiarForm(true);
   if (!otro) cerrarFormCelular();
   try {
+    if (fondeo) await api('asientoGuardar', fondeo);
     const j = await api('asientoGuardar', datos);
     render();
     const otroMes = fecha.slice(0, 7) !== app.mes ? ` en ${nombreMes(fecha.slice(0, 7))}` : '';
-    const msg = (antes ? 'Cambios guardados' : 'Agregado' + otroMes) + (j.offline ? ' (sin conexión: se envía después)' : ' ✓');
+    const msg = (antes ? 'Cambios guardados' : (fondeo ? 'Agregados el fondeo y la cuota' : 'Agregado') + otroMes) + (j.offline ? ' (sin conexión: se envía después)' : ' ✓');
     ofrecerDeshacer(msg, antes
       ? () => api('asientoGuardar', asientoADatos(antes)).then(render)
-      : () => api('asientoBorrar', { id: datos.id }).then(render));
+      : () => api('asientoBorrar', { id: datos.id }).then(() => (fondeo ? api('asientoBorrar', { id: fondeo.id }) : null)).then(render));
     if (!j.offline) refrescarPronto();
   } catch (e) {
     toast(e.message, true);
@@ -2695,6 +2726,8 @@ async function pagarCuota(codigo) {
   const ult = (leerLS(LS_ULTIMOS, {}).prestamo || {}).medio;
   if (ult && [...$('#m-medio').options].some((o) => o.value === ult)) $('#m-medio').value = ult;
   renderForm();
+  const fon = leerLS(LS_FONDEO, {})[codigo];
+  if (fon && [...$('#m-fondeo').options].some((o) => o.value === fon)) $('#m-fondeo').value = fon;
   actualizarPrevia();
   irA('movimientos');
   abrirFormCelular();
@@ -3740,6 +3773,7 @@ function conectarEventos() {
   $('#m-sentido').addEventListener('change', renderForm);
   $('#m-prestamo').addEventListener('change', () => { if ($('#m-prestamo').value === '__nuevo') nuevoPrestamoDesdeForm(); });
   $('#m-categoria').addEventListener('change', renderForm);
+  $('#m-medio').addEventListener('change', () => { if (app.tipo === 'prestamo') renderForm(); });
   $('#form-mov').addEventListener('input', actualizarPrevia);
   $('#form-mov').addEventListener('change', (e) => { if (e.target.tagName === 'SELECT') actualizarMonedaForm(); actualizarPrevia(); });
   // Al salir de cualquier campo de importe, se muestra con dos decimales (1500 → 1.500,00).
