@@ -2,7 +2,7 @@
 // App web sin compilación: habla con un Apps Script pegado a una planilla de Google Sheets.
 'use strict';
 
-const VERSION = '2.3.2';
+const VERSION = '2.3.3';
 // Versión mínima del script que esta app necesita (la manda `estado`).
 const VERSION_SCRIPT = 10;
 const LS_CONFIG = 'hog.config';
@@ -2222,9 +2222,15 @@ function movPrestamo(codigo) {
   const meses = (app.estado.resumen || {})[codigo] || {};
   let d = 0;
   let h = 0;
-  Object.keys(meses).forEach((m) => { d += C.centavos(meses[m][0]); h += C.centavos(meses[m][1]); });
+  let futuro = 0;
+  const mesHoy = hoyIso().slice(0, 7);
   const debemos = C.tipoDe(codigo) === 'pasivo';
-  return { prestado: C.pesos(debemos ? h : d), devuelto: C.pesos(debemos ? d : h) };
+  Object.keys(meses).forEach((m) => {
+    d += C.centavos(meses[m][0]); h += C.centavos(meses[m][1]);
+    if (m > mesHoy) futuro += C.centavos(meses[m][debemos ? 0 : 1]);
+  });
+  // futuro: devoluciones cargadas con fecha de un mes que todavía no llegó (cuotas cargadas por adelantado).
+  return { prestado: C.pesos(debemos ? h : d), devuelto: C.pesos(debemos ? d : h), futuro: C.pesos(futuro) };
 }
 
 function cronogramaDe(codigo) {
@@ -2234,9 +2240,12 @@ function cronogramaDe(codigo) {
 /** Tabla de amortización del préstamo con vencimientos, y la próxima cuota a pagar. */
 function datosPrestamo(codigo) {
   const crono = cronogramaDe(codigo);
-  const { prestado, devuelto } = movPrestamo(codigo);
+  const { prestado, devuelto, futuro } = movPrestamo(codigo);
   const tabla = C.amortizacion(prestado, crono.map((q) => q.monto)).map((q, i) => Object.assign(q, { vencimiento: crono[i].vencimiento }));
-  return { crono, prestado, devuelto, tabla, proxima: C.proximaCuota(tabla, devuelto), pendiente: C.pesos(C.centavos(prestado) - C.centavos(devuelto)) };
+  const resto = C.centavos(prestado) - C.centavos(devuelto);
+  // Nunca se muestra un "falta pagar" negativo: lo devuelto de más se avisa aparte (sobrante).
+  return { crono, prestado, devuelto, futuro, tabla, proxima: C.proximaCuota(tabla, devuelto),
+    pendiente: C.pesos(Math.max(0, resto)), sobrante: C.pesos(Math.max(0, -resto)) };
 }
 
 function renderPrestamos() {
@@ -2254,12 +2263,26 @@ function renderPrestamos() {
         : '<p>✓ Todas las cuotas pagadas.</p>';
     return `<div class="prest-tarjeta"><h3>${esc(c.nombre)}</h3>
       <p>${debemos ? 'Falta pagar' : 'Nos deben'}: <strong>${plata(p.pendiente)}</strong> <small class="nota">de ${plata(p.prestado)} (capital)</small></p>
-      ${prox}
+      ${prox}${avisoPrestamo(p, debemos)}
       <div class="botones">
         ${hayScript ? `<button type="button" class="secundario" data-cronograma="${c.codigo}">📅 Cronograma</button>` : ''}
         ${debemos && q ? `<button type="button" class="primario" data-pagar-cuota="${c.codigo}">Pagar cuota ${q.cuota}</button>` : ''}
       </div></div>`;
   }).join('') + (hayScript ? '' : '<p class="nota">Para cargar el cronograma de cuotas hay que actualizar el script de la planilla (versión 10).</p>');
+}
+
+/** Avisos de un préstamo cuando lo cargado no cierra: devoluciones con fecha futura o más devuelto que el capital. */
+function avisoPrestamo(p, debemos) {
+  const avisos = [];
+  if (C.centavos(p.futuro)) {
+    avisos.push(`Hay ${plata(p.futuro)} cargados como ${debemos ? 'cuotas pagadas' : 'devoluciones'} con fecha de meses que todavía no llegaron. `
+      + 'Si son cuotas que aún no se pagaron, borralas de Movimientos: las que vienen ya están en el cronograma.');
+  }
+  if (C.centavos(p.sobrante)) {
+    avisos.push(`Se ${debemos ? 'devolvieron' : 'cobraron'} ${plata(p.sobrante)} más que el capital. `
+      + 'Puede que las cuotas se hayan cargado con el total, sin separar los intereses: editalas y poné los intereses en «Intereses de la cuota».');
+  }
+  return avisos.map((t) => `<p class="aviso aviso-amarillo">⚠ ${esc(t)}</p>`).join('');
 }
 
 /** Abre Movimientos con la cuota del préstamo completa: capital, intereses y "k/N". La fecha y la cuenta se pueden cambiar. */
