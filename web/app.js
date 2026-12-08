@@ -2,9 +2,9 @@
 // App web sin compilación: habla con un Apps Script pegado a una planilla de Google Sheets.
 'use strict';
 
-const VERSION = '2.13.0';
+const VERSION = '2.14.0';
 // Versión mínima del script que esta app necesita (la manda `estado`).
-const VERSION_SCRIPT = 13;
+const VERSION_SCRIPT = 14;
 const LS_CONFIG = 'hog.config';
 const LS_CACHE = 'hog.cache';
 const LS_COLA = 'hog.cola';
@@ -163,6 +163,13 @@ const tarjetas = () => ordenar(cuentas().filter((c) => c.uso === 'tarjeta' && ac
 const prestamos = () => ordenar(cuentas().filter((c) => c.uso === 'prestamo' && activa(c) && esHoja(c.codigo)));
 const inversiones = () => ordenar(cuentas().filter((c) => c.uso === 'inversion' && activa(c) && esHoja(c.codigo)));
 /** Bienes (2.11.0): auto, casa, etc. Son activo (suman al patrimonio) pero no son plata disponible. Se compran con Transferencia. */
+/**
+ * Número de asiento que se muestra (2.14.0): el del ejercicio (año calendario), correlativo por fecha y sin huecos,
+ * que calcula el script v14 (`nro`). Con un script viejo, el número interno de registro. Lo recién cargado
+ * muestra "…" hasta que vuelve de la planilla.
+ */
+const nroAsiento = (x) => (x.nro || (((app.estado && app.estado.version) || 0) < 14 ? x.numero : 0)) || '…';
+const ordenAsiento = (x) => x.nro || x.numero || 1e9;
 const bienes = () => ordenar(cuentas().filter((c) => c.uso === 'bien' && activa(c) && esHoja(c.codigo)));
 /** Grupo "Bienes de uso" (2.12.0): cuenta de segundo nivel de Activo, sin uso, donde van los bienes (1.2 → 1.2.1 Auto). */
 const NOMBRE_BIENES = 'Bienes de uso';
@@ -798,7 +805,7 @@ function renderPlanilla(lista) {
 }
 
 function renderDiario(lista) {
-  const asientos = lista.map((d) => d.a).sort((x, y) => (x.fecha < y.fecha ? -1 : x.fecha > y.fecha ? 1 : (x.numero || 1e9) - (y.numero || 1e9)));
+  const asientos = lista.map((d) => d.a).sort((x, y) => (x.fecha < y.fecha ? -1 : x.fecha > y.fecha ? 1 : ordenAsiento(x) - ordenAsiento(y)));
   let debe = 0;
   let haber = 0;
   $('#lista-diario').innerHTML = asientos.map((a) => {
@@ -807,7 +814,7 @@ function renderDiario(lista) {
       haber += C.centavos(l.haber);
       const enHaber = C.centavos(l.haber) > 0;
       return `<tr class="${i === 0 ? 'asiento-inicio' : ''}">
-        <td>${i === 0 ? (a.numero || '…') : ''}</td><td>${i === 0 ? fechaCorta(a.fecha) : ''}</td>
+        <td${i === 0 && a.numero ? ` title="N.º interno de registro: ${a.numero}"` : ''}>${i === 0 ? nroAsiento(a) : ''}</td><td>${i === 0 ? fechaCorta(a.fecha) : ''}</td>
         <td class="${enHaber ? 'haber-cuenta' : ''}">${enHaber ? 'a ' : ''}${esc(l.cuenta)} ${esc(nombreCuenta(l.cuenta))}</td>
         <td class="num">${C.centavos(l.debe) ? plata(l.debe).slice(2) : ''}</td><td class="num">${C.centavos(l.haber) ? plata(l.haber).slice(2) : ''}</td></tr>`;
     }).join('');
@@ -869,7 +876,7 @@ function renderMayor() {
   $('#lista-mayor').innerHTML = `<tr><td></td><td></td><td></td><td><b>Saldo al inicio del mes</b></td><td></td><td></td><td class="num"><b>${plata(may.inicial).slice(0)}</b></td></tr>`
     + may.movs.map((l) => `<tr>
       <td><input type="checkbox" data-conciliar="${esc(l.id)}" data-linea="${l.linea}" ${l.conciliado === 'si' ? 'checked' : ''} ${cerrado ? 'disabled' : ''} aria-label="Conciliado"></td>
-      <td>${fechaCorta(l.fecha)}</td><td>${l.numero || '…'}</td><td>${esc(l.concepto)}</td>
+      <td>${fechaCorta(l.fecha)}</td><td>${nroAsiento(l)}</td><td>${esc(l.concepto)}</td>
       <td class="num">${C.centavos(l.debe) ? plata(l.debe).slice(2) : ''}</td><td class="num">${C.centavos(l.haber) ? plata(l.haber).slice(2) : ''}</td>
       <td class="num">${plata(l.saldo)}</td></tr>`).join('');
   $('#pie-mayor').innerHTML = `<tr><td colspan="4">Totales del mes${may.movs.length ? ` · ${sinConciliar} sin conciliar` : ''}</td>
@@ -952,7 +959,7 @@ function renderForm() {
     .map((c) => `<option value="${esc(c.concepto)}">`).join('');
   const cerrado = mesCerrado(app.mes) && !app.editando;
   $('#btn-guardar').disabled = false;
-  $('#form-titulo').textContent = app.editando ? `Editando el N.º ${app.editando.numero || '…'}` : 'Nuevo';
+  $('#form-titulo').textContent = app.editando ? `Editando el N.º ${nroAsiento(app.editando)}` : 'Nuevo';
   $('#form-mov').classList.toggle('editando', !!app.editando);
   $('#btn-guardar').textContent = app.editando ? 'Guardar cambios' : 'Agregar ⏎';
   $('#btn-cancelar-edicion').hidden = !app.editando;
@@ -1258,7 +1265,7 @@ function editar(id) {
   if (!ETIQUETAS[a.tipo]) { toast('Los asientos de apertura, ajuste y arqueo no se editan: borralo y volvé a cargarlo.', true); return; }
   const m = C.leerLineas(a.tipo, a.lineas, esPrestamo);
   app.tipo = a.tipo;
-  app.editando = { id: a.id, numero: a.numero, fecha: a.fecha, concepto: a.concepto, tipo: a.tipo, cuotas: a.cuotas, notas: a.notas,
+  app.editando = { id: a.id, numero: a.numero, nro: a.nro, fecha: a.fecha, concepto: a.concepto, tipo: a.tipo, cuotas: a.cuotas, notas: a.notas,
     origen: a.origen, vencimiento: a.lineas[0].vencimiento || '', lineas: a.lineas.map(lineaADatos) };
   $('#m-sentido').value = m.sentido || 'recibido';
   renderForm();
@@ -1606,7 +1613,7 @@ async function descargarAsientos(e) {
   try {
     const lineas = await lineasDeMeses(desde, hasta, (m, i) => { $('#dsc-nota').textContent = `Trayendo ${nombreMes(m)} (${i} de ${n})…`; });
     // Del más viejo al más nuevo, y dentro del día por número de asiento.
-    const asientos = C.agrupar(lineas).sort((a, b) => (a.fecha < b.fecha ? -1 : a.fecha > b.fecha ? 1 : (a.numero || 0) - (b.numero || 0)));
+    const asientos = C.agrupar(lineas).sort((a, b) => (a.fecha < b.fecha ? -1 : a.fecha > b.fecha ? 1 : ordenAsiento(a) - ordenAsiento(b)));
     let filas;
     let moneda;
     let anchos;
@@ -1615,14 +1622,14 @@ async function descargarAsientos(e) {
       asientos.map(describirAsiento).filter((d) => !conFiltros || pasaFiltros(d)).forEach((d) => {
         const a = d.a;
         const signo = d.signo === 'gasto' ? -1 : 1;
-        filas.push([fechaLarga(a.fecha), d.rubro, d.categoria, a.concepto, signo * d.monto, d.medio, a.cuotas || '', a.notas || '', a.usuario || '', TIPOS_MOV[a.tipo] || a.tipo, a.numero || '']);
+        filas.push([fechaLarga(a.fecha), d.rubro, d.categoria, a.concepto, signo * d.monto, d.medio, a.cuotas || '', a.notas || '', a.usuario || '', TIPOS_MOV[a.tipo] || a.tipo, nroAsiento(a)]);
       });
       moneda = [4];
       anchos = [12, 18, 24, 32, 16, 22, 8, 24, 12, 16, 10];
     } else {
-      filas = [['N.º', 'Fecha', 'Concepto', 'Código', 'Cuenta', 'Debe', 'Haber', 'Tipo', 'Notas', 'Quién', 'Conciliado']];
+      filas = [['N.º', 'Fecha', 'Concepto', 'Código', 'Cuenta', 'Debe', 'Haber', 'Tipo', 'Notas', 'Quién', 'Conciliado', 'N.º interno']];
       asientos.filter((a) => !conFiltros || pasaFiltros(describirAsiento(a))).forEach((a) => a.lineas.forEach((l) => {
-        filas.push([a.numero || '', fechaLarga(a.fecha), a.concepto, l.cuenta, nombreCuenta(l.cuenta), Number(l.debe) || '', Number(l.haber) || '', TIPOS_MOV[a.tipo] || a.tipo, a.notas || '', a.usuario || '', l.conciliado ? 'sí' : '']);
+        filas.push([nroAsiento(a), fechaLarga(a.fecha), a.concepto, l.cuenta, nombreCuenta(l.cuenta), Number(l.debe) || '', Number(l.haber) || '', TIPOS_MOV[a.tipo] || a.tipo, a.notas || '', a.usuario || '', l.conciliado ? 'sí' : '', a.numero || '']);
       }));
       moneda = [5, 6];
       anchos = [8, 12, 32, 10, 28, 16, 16, 16, 24, 12, 10];
@@ -1648,7 +1655,7 @@ function exportarCsvFiltrado() {
   filtrados().forEach((d) => {
     const a = d.a;
     const signo = d.signo === 'gasto' ? -1 : 1;
-    filas.push([a.fecha, TIPOS_MOV[a.tipo], d.rubro, d.categoria, a.concepto, signo * d.monto, d.medio, a.cuotas || '', a.notas || '', a.usuario || '', a.numero || '']);
+    filas.push([a.fecha, TIPOS_MOV[a.tipo], d.rubro, d.categoria, a.concepto, signo * d.monto, d.medio, a.cuotas || '', a.notas || '', a.usuario || '', nroAsiento(a)]);
   });
   descargar(`movimientos-${app.mes}.csv`, csv(filas));
 }
@@ -1656,7 +1663,7 @@ function exportarCsvFiltrado() {
 function exportarCsvDiario() {
   const filas = [['N.º', 'Fecha', 'Concepto', 'Cuenta', 'Nombre', 'Debe', 'Haber', 'Tipo', 'Notas', 'Quién', 'Conciliado']];
   C.agrupar(app.estado.asientos).reverse().forEach((a) => a.lineas.forEach((l) => {
-    filas.push([a.numero || '', a.fecha, a.concepto, l.cuenta, nombreCuenta(l.cuenta), l.debe || 0, l.haber || 0, TIPOS_MOV[a.tipo], a.notas || '', a.usuario || '', l.conciliado || '']);
+    filas.push([nroAsiento(a), a.fecha, a.concepto, l.cuenta, nombreCuenta(l.cuenta), l.debe || 0, l.haber || 0, TIPOS_MOV[a.tipo], a.notas || '', a.usuario || '', l.conciliado || '']);
   }));
   descargar(`diario-${app.mes}.csv`, csv(filas));
 }

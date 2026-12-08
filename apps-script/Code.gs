@@ -654,8 +654,12 @@ function estado(mes) {
       haber: ls.filter((l) => num(l.haber)).map((l) => l.cuenta),
     };
   });
+  // Número de asiento del ejercicio (script v14): correlativo por año calendario, en orden de fecha y sin huecos
+  // (la apertura primero). Se calcula al leer: no se escribe en la planilla. `numero` sigue siendo el número
+  // interno de registro, el que figura en Historial.
+  const nro = numerosEjercicio(filas, mes.slice(0, 4));
   const asientos = filas.filter((f) => f.fecha.slice(0, 7) === mes).map(limpiar)
-    .map((f) => Object.assign(f, { numero: num(f.numero), linea: num(f.linea), debe: num(f.debe), haber: num(f.haber) }));
+    .map((f) => Object.assign(f, { numero: num(f.numero), linea: num(f.linea), debe: num(f.debe), haber: num(f.haber), nro: nro[f.id] || 0 }));
   const ultimo = filas.reduce((m, f) => (f.fecha > m ? f.fecha : m), '');
   // Tarjetas: las líneas de los últimos 18 meses, para armar los resúmenes y las cuotas en la app.
   // Lo anterior llega resumido como saldo (la app lo calcula con `resumen`).
@@ -722,8 +726,25 @@ function estado(mes) {
     ultimaFecha: ultimo,
     hayPin: !!PropertiesService.getScriptProperties().getProperty('ADMIN_PIN'),
     // La app usa este número para saber qué funciones tiene el script publicado.
-    version: 13,
+    version: 14,
   };
+}
+
+/** { id: número del asiento en el ejercicio `anio` } ordenando por fecha, apertura primero y después número interno. */
+function numerosEjercicio(filas, anio) {
+  const datos = {};
+  filas.forEach((f) => {
+    if (String(f.fecha).slice(0, 4) !== anio || datos[f.id]) return;
+    datos[f.id] = { fecha: String(f.fecha), ap: f.tipo === 'apertura' ? 0 : 1, numero: num(f.numero) };
+  });
+  const ids = Object.keys(datos).sort((a, b) => {
+    const x = datos[a];
+    const y = datos[b];
+    return x.fecha < y.fecha ? -1 : x.fecha > y.fecha ? 1 : x.ap - y.ap || x.numero - y.numero;
+  });
+  const r = {};
+  ids.forEach((id, i) => { r[id] = i + 1; });
+  return r;
 }
 
 /** Alta o edición de una cuenta del plan. Sin código, se le asigna el siguiente libre bajo `padre`. */

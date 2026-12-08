@@ -255,7 +255,7 @@
   function agrupar(lineas) {
     const porId = new Map();
     lineas.forEach((l) => {
-      if (!porId.has(l.id)) porId.set(l.id, { id: l.id, numero: l.numero, fecha: l.fecha, concepto: l.concepto, tipo: l.tipo,
+      if (!porId.has(l.id)) porId.set(l.id, { id: l.id, numero: l.numero, nro: l.nro, fecha: l.fecha, concepto: l.concepto, tipo: l.tipo,
         cuotas: l.cuotas, notas: l.notas, usuario: l.usuario, origen: l.origen, lineas: [] });
       porId.get(l.id).lineas.push(l);
     });
