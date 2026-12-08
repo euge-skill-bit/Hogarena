@@ -171,7 +171,7 @@
             <div id="mayor-lista"></div>
           </aside>
           <section class="tarjeta mayor-detalle">
-            <div class="mayor-cabeza"><h2 id="mayor-titulo">Elegí una cuenta</h2><span id="mayor-saldo"></span></div>
+            <div class="mayor-cabeza"><h2 id="mayor-titulo">Elegí una cuenta</h2><span id="mayor-saldo"></span><button type="button" id="btn-conciliacion" class="secundario" hidden>Conciliar con el extracto</button></div>
             <div class="tabla-caja">
               <table class="tabla">
                 <thead><tr><th>Conc.</th><th>Fecha</th><th>Asiento</th><th>Concepto</th><th class="num">Debe</th><th class="num">Haber</th><th class="num">Saldo</th></tr></thead>
@@ -241,6 +241,18 @@
             <tbody id="sumas-cuerpo"></tbody><tfoot id="sumas-pie"></tfoot></table></div>
           <p class="nota" id="sumas-nota"></p>
           <div class="botones"><button id="btn-sumas-descargar" class="secundario">⬇ Descargar (.xlsx)</button></div>
+        </details>
+        <details class="tarjeta" id="det-er">
+          <summary>Estado de resultados <small id="er-fecha"></small></summary>
+          <div class="tabla-caja"><table class="tabla tabla-er"><thead id="er-cabeza"></thead><tbody id="er-cuerpo"></tbody><tfoot id="er-pie"></tfoot></table></div>
+          <p class="nota" id="er-nota"></p>
+          <div class="botones"><button id="btn-er-descargar" class="secundario">⬇ Descargar (.xlsx)</button></div>
+        </details>
+        <details class="tarjeta" id="det-eepn">
+          <summary>Evolución del patrimonio neto <small id="eepn-fecha"></small></summary>
+          <div class="tabla-caja"><table class="tabla tabla-er"><thead><tr><th>Concepto</th><th class="num">Saldos iniciales</th><th class="num">Resultados no asignados</th><th class="num">Resultado del ejercicio</th><th class="num">Total</th></tr></thead><tbody id="eepn-cuerpo"></tbody></table></div>
+          <p class="nota" id="eepn-nota"></p>
+          <div class="botones"><button id="btn-eepn-descargar" class="secundario">⬇ Descargar (.xlsx)</button></div>
         </details>
         <aside class="balance-lateral">
           <section class="tarjeta">
@@ -502,10 +514,14 @@
               <li>Los rubros sin movimientos en esos meses se ocultan ("Mostrar N rubros sin movimientos" los trae), igual que las cuentas en $ 0,00 en Saldos de cuentas. Tocar un rubro o un monto abre Movimientos filtrado por ese rubro y mes, con "Volver al Balance".</li>
               <li>Compras en cuotas: "Por cuota" muestra cada cuota de las compras con tarjeta en el mes en que vence su resumen, es decir, cuando se paga según el cierre y el vencimiento. Solo cambia la vista: lo cargado no cambia y "Compras completas" vuelve a la vista contable.</li>
               <li>El estado patrimonial muestra lo que tienen (activos) menos lo que deben (pasivos). Ese patrimonio es la suma de los saldos iniciales, los resultados de meses anteriores y el resultado del mes, y siempre cuadra con el balance.</li>
-              <li><b>Balance de sumas y saldos</b> (abajo en Balance): por cada cuenta, el total del Debe y del Haber desde el principio hasta el fin del mes que mirás, y su saldo deudor o acreedor. Es el control clásico de la partida doble: total Debe = total Haber y saldos deudores = saldos acreedores. Se descarga en Excel.</li></ul></details>
+              <li><b>Balance de sumas y saldos</b> (abajo en Balance): por cada cuenta, el total del Debe y del Haber desde el principio hasta el fin del mes que mirás, y su saldo deudor o acreedor. Es el control clásico de la partida doble: total Debe = total Haber y saldos deudores = saldos acreedores. Se descarga en Excel.</li>
+              <li><b>Estado de resultados</b> (abajo en Balance): los ingresos y gastos del ejercicio (el año calendario) de enero hasta el mes que mirás, por rubro y cuenta, con la ganancia o pérdida del ejercicio y, si hay datos, el mismo período del año anterior al lado. Es lo devengado: incluye amortizaciones y diferencias de cambio y de arqueo.</li>
+              <li><b>Evolución del patrimonio neto</b>: cómo pasó el patrimonio del 31/12 del año anterior al fin del mes que mirás, en columnas (saldos iniciales, resultados no asignados de ejercicios anteriores, resultado del ejercicio). Tiene que dar el mismo patrimonio neto que el Estado patrimonial. En una casa no hay aportes ni retiros como en una empresa: lo que se consume ya está en los gastos. Los dos se descargan en Excel.</li></ul></details>
             <details><summary>Conciliación</summary><ul>
               <li>En Movimientos › Mayor elegí la cuenta y tildá cada movimiento que aparece en el resumen del banco o la tarjeta.</li>
-              <li>Lo que queda sin tildar es lo que falta cargar o está mal.</li></ul></details>
+              <li>Lo que queda sin tildar es lo que falta cargar o está mal.</li>
+              <li><b>Conciliación con el extracto</b>: en Movimientos › Mayor, eligiendo un banco, billetera o tarjeta, tocá "Conciliar con el extracto". Muestra la conciliación bancaria al fin del mes que mirás: saldo según libros, menos las entradas y más las salidas que todavía no tildaste (el banco no las muestra), y el saldo que tendría que mostrar el extracto. Si ponés el saldo real del extracto, te dice si concilia o cuánta diferencia queda sin explicar. Se descarga en Excel.</li>
+              <li>Si la diferencia es algo que no estaba cargado (una comisión, intereses, un débito automático), cargalo como movimiento. Si no se encuentra, el arqueo la ajusta.</li></ul></details>
             <details><summary>Arqueo y ajuste</summary><ul>
               <li>En Balance › Hacer arqueo cargá el saldo real de cada cuenta (lo que dice el banco, Mercado Pago o lo que hay en la billetera).</li>
               <li>Si no coincide, primero buscá qué falta con la conciliación. Si no aparece, tocá Ajustar: se crea un asiento contra "Diferencias de arqueo" y el saldo queda igual a la realidad. Nunca se tocan movimientos viejos.</li></ul></details>
@@ -702,6 +718,16 @@
       <label id="si-campo-cotiz" hidden>Cotización<input id="si-cotiz" inputmode="decimal"></label>
       <label><span id="si-lbl-monto">Saldo en pesos</span><input id="si-monto" inputmode="decimal" placeholder="$ 0,00"></label>
       <div class="botones fin"><button type="button" data-cerrar class="secundario">Cancelar</button><button value="ok" class="primario">Cargar</button></div>
+    </form>
+  </dialog>
+
+  <dialog id="dlg-conciliacion" class="dialogo ancho">
+    <form method="dialog" class="dlg-cuerpo">
+      <div class="dlg-cabeza"><h2 id="conc-titulo">Conciliación</h2><button type="button" class="icono" data-cerrar aria-label="Cerrar">×</button></div>
+      <label><span id="conc-lbl-extracto">Saldo del extracto del banco a esa fecha (opcional)</span><input id="conc-extracto" inputmode="decimal" placeholder="$ 0,00"></label>
+      <div id="conc-cuerpo" class="conc"></div>
+      <p class="nota" id="conc-nota"></p>
+      <div class="botones fin"><button type="button" id="btn-conc-descargar" class="secundario">⬇ Descargar (.xlsx)</button><button type="button" data-cerrar class="primario">Listo</button></div>
     </form>
   </dialog>
 

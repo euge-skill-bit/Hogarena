@@ -699,3 +699,16 @@ label.check input { width: 18px; height: 18px; min-height: 0; }
 
 .form-precarga { margin-bottom: 10px; justify-content: space-between; }
 .form-precarga[hidden] { display: none; }
+
+/* Estados contables y conciliación (2.18.0) */
+.tabla-er .er-seccion td { font-weight: 700; padding-top: 14px; color: var(--suave); text-transform: uppercase; font-size: 12px; letter-spacing: .04em; }
+.tabla-er .er-rubro td { font-weight: 600; }
+.tabla-er .er-cuenta td { color: var(--suave); }
+.tabla-er .sangria { display: inline-block; width: 18px; }
+.tabla-er .er-total td { border-top: 1px solid var(--borde); }
+.mayor-cabeza #btn-conciliacion { margin-left: auto; }
+.conc h3 { font-size: 14px; margin: 14px 0 4px; }
+.conc-fila { display: flex; justify-content: space-between; gap: 12px; padding: 6px 0; border-bottom: 1px solid var(--borde); }
+.conc-fila.fuerte { font-weight: 700; }
+.conc-lista { list-style: none; margin: 0; padding: 0; }
+.conc-lista li { display: flex; justify-content: space-between; gap: 12px; padding: 4px 0 4px 12px; font-size: 14px; }

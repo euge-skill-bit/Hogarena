@@ -2,7 +2,7 @@
 // App web sin compilación: habla con un Apps Script pegado a una planilla de Google Sheets.
 'use strict';
 
-const VERSION = '2.17.0';
+const VERSION = '2.18.0';
 // Versión mínima del script que esta app necesita (la manda `estado`).
 const VERSION_SCRIPT = 16;
 const LS_CONFIG = 'hog.config';
@@ -80,7 +80,7 @@ function leerMonto(t) {
   let s = String(t || '').replace(/[^\d,.-]/g, '');
   if (!s) return 0;
   if (s.includes(',')) s = s.replace(/\./g, '').replace(',', '.');
-  else if (/^\d{1,3}(\.\d{3})+$/.test(s)) s = s.replace(/\./g, '');
+  else if (/^-?\d{1,3}(\.\d{3})+$/.test(s)) s = s.replace(/\./g, '');
   const n = Number(s);
   return isFinite(n) ? Math.round(n * 100) / 100 : 0;
 }
@@ -881,6 +881,7 @@ function renderMayor() {
   const cod = app.mayorCuenta;
   if (!cod || !cuenta(cod)) {
     $('#mayor-titulo').textContent = 'Elegí una cuenta';
+    actualizarBotonConciliacion();
     $('#mayor-saldo').textContent = '';
     $('#lista-mayor').innerHTML = '';
     $('#pie-mayor').innerHTML = '';
@@ -889,6 +890,7 @@ function renderMayor() {
   const may = C.mayor(cod, app.estado.asientos.concat(app.estado.formales || []), resumen, app.mes);
   const cerrado = mesCerrado(app.mes);
   $('#mayor-titulo').textContent = `${cod} ${nombreCuenta(cod)}`;
+  actualizarBotonConciliacion();
   $('#mayor-saldo').textContent = 'Saldo: ' + plata(may.final);
   const sinConciliar = may.movs.filter((l) => l.conciliado !== 'si').length;
   $('#lista-mayor').innerHTML = `<tr><td></td><td></td><td></td><td><b>Saldo al inicio del mes</b></td><td></td><td></td><td class="num"><b>${plata(may.inicial).slice(0)}</b></td></tr>`
@@ -1866,6 +1868,8 @@ function renderBalance() {
   $('#btn-revaluar').hidden = !cuentasEnMoneda().length;
   $('#btn-amortizar').hidden = !bienes().length;
   renderSumasSaldos();
+  renderEstadoResultados();
+  renderEvolucionPN();
   const cerrado = mesCerrado(app.mes);
   $('#btn-cerrar-mes').textContent = cerrado ? 'Reabrir mes' : 'Cerrar mes';
   // Cierre del ejercicio (2.16.0): se ofrece en diciembre, con el script v15.

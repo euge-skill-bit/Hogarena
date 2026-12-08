@@ -192,11 +192,242 @@ function descargarSumasSaldos() {
   descargar(`sumas-y-saldos-${app.mes}.xlsx`, Xlsx.crear('Sumas y saldos', datos, { anchos: [10, 36, 16, 16, 16, 16], moneda: [2, 3, 4, 5] }));
 }
 
+
+// ───────────────────────── Estados contables del ejercicio ─────────────────────────
+// El ejercicio es el año calendario. Se calculan con el resumen SIN los asientos formales del cierre
+// (refundición, cierre y reapertura): así los resultados de cada cuenta se leen como pasaron y los de ejercicios
+// anteriores quedan juntos en "Resultados no asignados", estén o no refundidos.
+
+/** resumen − resumenCierres: solo los movimientos (incluye aperturas, ajustes, amortizaciones). */
+function resumenMovimientos() {
+  const r = app.estado.resumen || {};
+  const f = app.estado.resumenCierres || {};
+  const out = {};
+  Object.keys(r).forEach((c) => {
+    out[c] = {};
+    Object.keys(r[c]).forEach((m) => {
+      const x = (f[c] && f[c][m]) || [0, 0];
+      const d = C.centavos(r[c][m][0]) - C.centavos(x[0]);
+      const h = C.centavos(r[c][m][1]) - C.centavos(x[1]);
+      if (d || h) out[c][m] = [C.pesos(d), C.pesos(h)];
+    });
+  });
+  return out;
+}
+
+/** Saldo natural de `codigo` (y sus subcuentas) sumando los meses desde ≤ m ≤ hasta. */
+function saldoEntre(res, codigo, desde, hasta) {
+  let d = 0;
+  let h = 0;
+  Object.keys(res).forEach((c) => {
+    if (c !== codigo && !c.startsWith(codigo + '.')) return;
+    Object.keys(res[c]).forEach((m) => { if (m >= desde && m <= hasta) { d += C.centavos(res[c][m][0]); h += C.centavos(res[c][m][1]); } });
+  });
+  return C.saldoNatural(codigo, C.pesos(d), C.pesos(h));
+}
+
+const restarAnio = (mes) => (Number(mes.slice(0, 4)) - 1) + mes.slice(4);
+
+/** Filas del estado de resultados: rubros de 4 y 5 con sus cuentas, período del ejercicio y mismo período anterior. */
+function estadoResultados(mes) {
+  const res = resumenMovimientos();
+  const anio = mes.slice(0, 4);
+  const desde = anio + '-01';
+  const desdeAnt = restarAnio(desde);
+  const hastaAnt = restarAnio(mes);
+  const val = (cod) => [saldoEntre(res, cod, desde, mes), saldoEntre(res, cod, desdeAnt, hastaAnt)];
+  const seccion = (raiz) => {
+    const filas = [];
+    hijos(raiz).slice().sort(porCodigo).forEach((r) => {
+      const [a, b] = val(r.codigo);
+      if (!C.centavos(a) && !C.centavos(b)) return;
+      filas.push({ c: r, nivel: 1, actual: a, anterior: b });
+      hijos(r.codigo).slice().sort(porCodigo).forEach((c) => {
+        const [x, y] = val(c.codigo);
+        if (C.centavos(x) || C.centavos(y)) filas.push({ c, nivel: 2, actual: x, anterior: y });
+      });
+    });
+    const [ta, tb] = val(raiz);
+    return { filas, total: ta, totalAnt: tb };
+  };
+  const ing = seccion('4');
+  const gas = seccion('5');
+  return {
+    anio, desde, mes, ing, gas,
+    resultado: C.pesos(C.centavos(ing.total) - C.centavos(gas.total)),
+    resultadoAnt: C.pesos(C.centavos(ing.totalAnt) - C.centavos(gas.totalAnt)),
+    hayAnterior: !!(C.centavos(ing.totalAnt) || C.centavos(gas.totalAnt)),
+  };
+}
+
+const periodoTexto = (mes) => (mes.endsWith('-01') ? 'enero' : 'enero a ' + MESES[Number(mes.slice(5)) - 1].toLowerCase());
+
+function renderEstadoResultados() {
+  if (!$('#er-cuerpo')) return;
+  const e = estadoResultados(app.mes);
+  const anioAnt = String(Number(e.anio) - 1);
+  $('#er-fecha').textContent = `ejercicio ${e.anio}, ${periodoTexto(app.mes)}`;
+  $('#er-cabeza').innerHTML = `<tr><th>Cuenta</th><th class="num">${e.anio}</th>${e.hayAnterior ? `<th class="num">${anioAnt}</th>` : ''}</tr>`;
+  const col = (v) => `<td class="num">${plata(v)}</td>`;
+  const fila = (f) => `<tr class="${f.nivel === 1 ? 'er-rubro' : 'er-cuenta'}"><td>${f.nivel === 2 ? '<span class="sangria"></span>' : ''}${esc(f.c.nombre)}</td>${col(f.actual)}${e.hayAnterior ? col(f.anterior) : ''}</tr>`;
+  const total = (t, a, b) => `<tr class="er-total"><td><b>${t}</b></td><td class="num"><b>${plata(a)}</b></td>${e.hayAnterior ? `<td class="num"><b>${plata(b)}</b></td>` : ''}</tr>`;
+  const signo = (v) => `<span class="${C.centavos(v) >= 0 ? 'positivo' : 'negativo'}">${C.centavos(v) >= 0 ? '+' : '−'} ${plata(Math.abs(v))}</span>`;
+  $('#er-cuerpo').innerHTML = '<tr class="er-seccion"><td colspan="3">Ingresos</td></tr>' + e.ing.filas.map(fila).join('') + total('Total de ingresos', e.ing.total, e.ing.totalAnt)
+    + '<tr class="er-seccion"><td colspan="3">Gastos</td></tr>' + e.gas.filas.map(fila).join('') + total('Total de gastos', e.gas.total, e.gas.totalAnt);
+  $('#er-pie').innerHTML = `<tr><td><b>${C.centavos(e.resultado) >= 0 ? 'Ganancia' : 'Pérdida'} del ejercicio</b></td><td class="num"><b>${signo(e.resultado)}</b></td>${e.hayAnterior ? `<td class="num"><b>${signo(e.resultadoAnt)}</b></td>` : ''}</tr>`;
+  $('#er-nota').textContent = 'Lo devengado de ' + periodoTexto(app.mes) + ' de ' + e.anio + (e.hayAnterior ? ', comparado con el mismo período de ' + anioAnt : '')
+    + '. Incluye amortizaciones, diferencias de cambio y de arqueo. Las compras en cuotas van completas en el mes de la compra.';
+}
+
+function descargarEstadoResultados() {
+  const e = estadoResultados(app.mes);
+  const ant = String(Number(e.anio) - 1);
+  const filas = (sec) => sec.filas.map((f) => [(f.nivel === 2 ? '    ' : '') + f.c.nombre, Number(f.actual), e.hayAnterior ? Number(f.anterior) : '']);
+  const datos = [[`Estado de resultados, ejercicio ${e.anio} (${periodoTexto(app.mes)})`, '', ''], ['Cuenta', e.anio, e.hayAnterior ? ant : ''], ['Ingresos', '', '']]
+    .concat(filas(e.ing), [['Total de ingresos', e.ing.total, e.hayAnterior ? e.ing.totalAnt : ''], ['Gastos', '', '']], filas(e.gas),
+      [['Total de gastos', e.gas.total, e.hayAnterior ? e.gas.totalAnt : ''], [(C.centavos(e.resultado) >= 0 ? 'Ganancia' : 'Pérdida') + ' del ejercicio', e.resultado, e.hayAnterior ? e.resultadoAnt : '']]);
+  descargar(`estado-de-resultados-${app.mes}.xlsx`, Xlsx.crear('Estado de resultados', datos, { anchos: [44, 18, 18], moneda: [1, 2] }));
+}
+
+/**
+ * Evolución del patrimonio neto del ejercicio hasta el fin de `mes`. Columnas: saldos iniciales (3.1, lo que se
+ * aportó al empezar y los saldos iniciales cargados después), resultados no asignados (otras cuentas del 3 y los
+ * resultados de ejercicios anteriores) y resultado del ejercicio. El total tiene que dar el patrimonio neto.
+ */
+function evolucionPN(mes) {
+  const res = resumenMovimientos();
+  const anio = mes.slice(0, 4);
+  const desde = anio + '-01';
+  const antes = restarAnio(anio + '-12');
+  const fin = (cod, a, b) => saldoEntre(res, cod, a, b);
+  const cero = '0000-00';
+  const ini31 = fin('3.1', cero, antes);
+  const ini3 = fin('3', cero, antes);
+  const iniRes = C.pesos(C.centavos(fin('4', cero, antes)) - C.centavos(fin('5', cero, antes)));
+  const iniRNA = C.pesos(C.centavos(ini3) - C.centavos(ini31) + C.centavos(iniRes));
+  const mov31 = fin('3.1', desde, mes);
+  const movOtros = C.pesos(C.centavos(fin('3', desde, mes)) - C.centavos(mov31));
+  const resEj = C.pesos(C.centavos(fin('4', desde, mes)) - C.centavos(fin('5', desde, mes)));
+  const suma = (...v) => C.pesos(v.reduce((s, x) => s + C.centavos(x), 0));
+  const filas = [
+    { t: `Saldos al 31/12/${Number(anio) - 1}`, v: [ini31, iniRNA, 0], fuerte: true },
+    { t: 'Saldos iniciales de cuentas incorporadas en el ejercicio', v: [mov31, 0, 0] },
+    { t: 'Ajustes de resultados de ejercicios anteriores', v: [0, movOtros, 0] },
+    { t: `Resultado del ejercicio (${periodoTexto(mes)} de ${anio})`, v: [0, 0, resEj] },
+  ];
+  filas.forEach((f) => { f.total = suma(...f.v); });
+  const cierre = [suma(ini31, mov31), suma(iniRNA, movOtros), resEj];
+  filas.push({ t: `Saldos al ${ultimoDia(mes).split('-').reverse().join('/')}`, v: cierre, total: suma(...cierre), fuerte: true });
+  const p = C.patrimonio(app.estado.resumen, mes);
+  return { anio, filas, neto: p.neto, cuadra: C.centavos(p.neto) === C.centavos(filas[filas.length - 1].total) };
+}
+
+function renderEvolucionPN() {
+  if (!$('#eepn-cuerpo')) return;
+  const e = evolucionPN(app.mes);
+  $('#eepn-fecha').textContent = `ejercicio ${e.anio}`;
+  const m = (v) => (C.centavos(v) ? plata(v) : '—');
+  $('#eepn-cuerpo').innerHTML = e.filas.filter((f, i) => f.fuerte || C.centavos(f.total) || f.v.some((x) => C.centavos(x)) || i === 3)
+    .map((f) => `<tr${f.fuerte ? ' class="er-total"' : ''}><td>${f.fuerte ? `<b>${esc(f.t)}</b>` : esc(f.t)}</td>${f.v.map((x) => `<td class="num">${m(x)}</td>`).join('')}<td class="num">${f.fuerte ? `<b>${plata(f.total)}</b>` : m(f.total)}</td></tr>`).join('');
+  $('#eepn-nota').textContent = (e.cuadra ? '✓ Cuadra con el patrimonio neto del Estado patrimonial (' + plata(e.neto) + ').' : '⚠ No cuadra con el Estado patrimonial (' + plata(e.neto) + '): avisanos, es un error.')
+    + ' En una casa no hay aportes ni retiros de socios: lo que se consume ya está en los gastos, así que el patrimonio solo cambia por los resultados y por los saldos iniciales que se cargan.';
+}
+
+function descargarEvolucionPN() {
+  const e = evolucionPN(app.mes);
+  const datos = [[`Evolución del patrimonio neto, ejercicio ${e.anio}`, '', '', '', ''], ['Concepto', 'Saldos iniciales', 'Resultados no asignados', 'Resultado del ejercicio', 'Total']]
+    .concat(e.filas.map((f) => [f.t].concat(f.v.map(Number), [Number(f.total)])));
+  descargar(`evolucion-patrimonio-neto-${app.mes}.xlsx`, Xlsx.crear('Evolución del PN', datos, { anchos: [52, 18, 22, 22, 18], moneda: [1, 2, 3, 4] }));
+}
+
+// ───────────────────────── Conciliación bancaria (informe) ─────────────────────────
+
+/** Líneas sin conciliar de la cuenta hasta `fecha`: las del mes en pantalla con su marca actual, el resto del script. */
+function pendientesDe(codigo, fecha) {
+  const delMes = (app.estado.asientos || []).filter((l) => l.cuenta === codigo);
+  const ids = new Set(delMes.map((l) => l.id + '|' + l.linea));
+  const otras = (app.estado.pendientesConciliar || []).filter((l) => l.cuenta === codigo && !ids.has(l.id + '|' + l.linea));
+  return delMes.filter((l) => l.conciliado !== 'si').concat(otras)
+    .filter((l) => String(l.fecha) <= fecha).sort((a, b) => (a.fecha < b.fecha ? -1 : a.fecha > b.fecha ? 1 : 0));
+}
+
+function conciliacion(codigo, mes) {
+  const fecha = ultimoDia(mes);
+  const pasivo = C.tipoDe(codigo) === 'pasivo';
+  const libros = C.saldoHasta(app.estado.resumen, codigo, mes);
+  const pend = pendientesDe(codigo, fecha);
+  // "Suben" el saldo de la cuenta: en un activo el Debe, en un pasivo (tarjeta) el Haber.
+  const suben = pend.filter((l) => C.centavos(pasivo ? l.haber : l.debe));
+  const bajan = pend.filter((l) => C.centavos(pasivo ? l.debe : l.haber));
+  const monto = (l) => (C.centavos(l.debe) ? l.debe : l.haber);
+  const tSuben = C.pesos(suben.reduce((s, l) => s + C.centavos(monto(l)), 0));
+  const tBajan = C.pesos(bajan.reduce((s, l) => s + C.centavos(monto(l)), 0));
+  const extracto = C.pesos(C.centavos(libros) - C.centavos(tSuben) + C.centavos(tBajan));
+  return { fecha, pasivo, libros, suben, bajan, tSuben, tBajan, extracto, monto };
+}
+
+function renderConciliacion() {
+  const cod = app.mayorCuenta;
+  const x = conciliacion(cod, app.mes);
+  const lista = (ls) => ls.length ? `<ul class="conc-lista">${ls.map((l) => `<li><span>${fechaCorta(l.fecha)} · ${esc(l.concepto)}</span><span class="num">${plata(x.monto(l))}</span></li>`).join('')}</ul>` : '<p class="nota">Ninguna.</p>';
+  const nombreSaldo = x.pasivo ? 'a pagar' : '';
+  const real = leerMonto($('#conc-extracto').value);
+  const hayReal = $('#conc-extracto').value.trim() !== '';
+  const dif = C.pesos(C.centavos(real) - C.centavos(x.extracto));
+  $('#conc-cuerpo').innerHTML = `
+    <div class="conc-fila fuerte"><span>Saldo según libros${nombreSaldo ? ' (' + nombreSaldo + ')' : ''} al ${fechaCorta(x.fecha)}</span><span class="num">${plata(x.libros)}</span></div>
+    <h3>Menos: ${x.pasivo ? 'compras y cargos' : 'entradas'} que el ${x.pasivo ? 'resumen' : 'banco'} todavía no muestra</h3>${lista(x.suben)}
+    <div class="conc-fila"><span>Subtotal</span><span class="num">− ${plata(x.tSuben)}</span></div>
+    <h3>Más: ${x.pasivo ? 'pagos' : 'salidas'} que el ${x.pasivo ? 'resumen' : 'banco'} todavía no muestra</h3>${lista(x.bajan)}
+    <div class="conc-fila"><span>Subtotal</span><span class="num">+ ${plata(x.tBajan)}</span></div>
+    <div class="conc-fila fuerte"><span>Saldo que tendría que mostrar el ${x.pasivo ? 'resumen' : 'extracto'}</span><span class="num">${plata(x.extracto)}</span></div>
+    ${hayReal ? `<div class="conc-fila fuerte ${C.centavos(dif) ? 'negativo' : 'positivo'}"><span>${C.centavos(dif) ? 'Diferencia sin explicar' : '✓ Concilia'}</span><span class="num">${C.centavos(dif) ? plata(dif) : ''}</span></div>` : ''}`;
+  $('#conc-nota').textContent = hayReal && C.centavos(dif)
+    ? 'Buscá en el extracto lo que no está cargado (comisiones, intereses, débitos automáticos) y cargalo; o tildá en el Mayor lo que el banco ya muestra. Si es una diferencia que no se encuentra, Balance › Hacer arqueo la ajusta.'
+    : 'Tildá en el Mayor (columna Conc.) cada movimiento que ya figura en el extracto. Lo que queda sin tildar explica la diferencia entre los libros y el banco.'
+    + (((app.estado && app.estado.version) || 0) < 16 ? ' Por ahora solo se ven las partidas de este mes: con el script nuevo de la planilla (versión 16) entran también las de meses anteriores.' : '');
+}
+
+function abrirConciliacion() {
+  const cod = app.mayorCuenta;
+  if (!cod || !cuenta(cod)) return;
+  $('#conc-titulo').textContent = 'Conciliación de ' + nombreCuenta(cod);
+  $('#conc-lbl-extracto').textContent = C.tipoDe(cod) === 'pasivo' ? 'Saldo del resumen de la tarjeta a esa fecha (opcional)' : 'Saldo del extracto del banco a esa fecha (opcional)';
+  $('#conc-extracto').value = '';
+  renderConciliacion();
+  $('#dlg-conciliacion').showModal();
+}
+
+function descargarConciliacion() {
+  const cod = app.mayorCuenta;
+  const x = conciliacion(cod, app.mes);
+  const real = $('#conc-extracto').value.trim() ? leerMonto($('#conc-extracto').value) : '';
+  const fila = (l) => [fechaCorta(l.fecha), l.concepto, Number(x.monto(l))];
+  const datos = [[`Conciliación de ${cod} ${nombreCuenta(cod)} al ${fechaCorta(x.fecha)}`, '', ''], ['', 'Saldo según libros', x.libros], ['', x.pasivo ? 'Menos: compras y cargos no incluidos en el resumen' : 'Menos: entradas no acreditadas por el banco', '']]
+    .concat(x.suben.map(fila), [['', 'Subtotal', x.tSuben], ['', x.pasivo ? 'Más: pagos no incluidos en el resumen' : 'Más: salidas no debitadas por el banco', '']], x.bajan.map(fila),
+      [['', 'Subtotal', x.tBajan], ['', 'Saldo según extracto (calculado)', x.extracto]],
+      real === '' ? [] : [['', 'Saldo según extracto (real)', real], ['', 'Diferencia', C.pesos(C.centavos(real) - C.centavos(x.extracto))]]);
+  descargar(`conciliacion-${cod}-${app.mes}.xlsx`, Xlsx.crear('Conciliación', datos, { anchos: [12, 52, 18], moneda: [2] }));
+}
+
+/** El botón "Conciliar con el extracto" en el Mayor, solo para medios de pago y tarjetas. */
+function actualizarBotonConciliacion() {
+  const b = $('#btn-conciliacion');
+  if (!b) return;
+  const c = cuenta(app.mayorCuenta);
+  b.hidden = !c || !(c.uso === 'medio' || c.uso === 'tarjeta');
+}
+
 // ───────────────────────── Eventos ─────────────────────────
 
 document.addEventListener('DOMContentLoaded', () => {
   $('#btn-amortizar').addEventListener('click', amortizarBienes);
   $('#btn-sumas-descargar').addEventListener('click', descargarSumasSaldos);
+  $('#btn-er-descargar').addEventListener('click', descargarEstadoResultados);
+  $('#btn-eepn-descargar').addEventListener('click', descargarEvolucionPN);
+  $('#btn-conciliacion').addEventListener('click', abrirConciliacion);
+  $('#conc-extracto').addEventListener('input', renderConciliacion);
+  $('#btn-conc-descargar').addEventListener('click', descargarConciliacion);
   document.addEventListener('click', (e) => {
     const s = e.target.closest('[data-saldo-inicial]');
     if (s) { cerrarMenuCuenta(); abrirSaldoInicial(s.dataset.saldoInicial); }
