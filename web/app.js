@@ -2,7 +2,7 @@
 // App web sin compilación: habla con un Apps Script pegado a una planilla de Google Sheets.
 'use strict';
 
-const VERSION = '2.8.1';
+const VERSION = '2.8.2';
 // Versión mínima del script que esta app necesita (la manda `estado`).
 const VERSION_SCRIPT = 11;
 const LS_CONFIG = 'hog.config';

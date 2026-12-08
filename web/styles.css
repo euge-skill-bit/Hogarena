@@ -121,7 +121,8 @@ label > input, label > select { color: var(--texto); font-weight: 400; font-size
 .sm-punto { display: inline-block; width: 5px; height: 5px; border-radius: 50%; background: var(--acento); }
 .sm-mes[aria-selected=true] .sm-punto { background: #fff; }
 .sm-pie { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 8px; }
-.sm-leyenda { font-size: 11.5px; color: var(--suave); }
+.sm-leyenda { font-size: 11.5px; color: var(--suave); display: flex; flex-direction: column; gap: 2px; }
+.sm-leyenda > span { white-space: nowrap; }
 .sm-pie .secundario { min-height: 40px; }
 /* Con el selector abierto en el celular, los botones flotantes no lo tapan. */
 body.sm-abierto .flotantes { display: none !important; }
