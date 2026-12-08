@@ -234,7 +234,7 @@ main { max-width: 1280px; margin: 0 auto; padding: 8px 28px 40px; }
 .fila-saldo:last-child { border-bottom: 0; }
 .fila-saldo.sub { padding-left: 12px; color: var(--suave); font-size: 13px; }
 .fila-saldo.fuerte { font-weight: 700; }
-.grupo-saldos { font-size: 12px; font-weight: 600; color: var(--suave); text-transform: uppercase; margin-top: 10px; }
+.grupo-saldos { font-size: 12px; font-weight: 700; color: var(--texto); text-transform: uppercase; margin-top: 14px; padding: 6px 0; border-bottom: 1px solid var(--borde); display: flex; justify-content: space-between; gap: 10px; letter-spacing: .3px; }
 
 /* ───── Indicadores ───── */
 .ind-arriba { display: grid; grid-template-columns: 1.2fr 2fr; gap: 14px; }
@@ -607,3 +607,28 @@ body.cargando .marca img { animation: pulso 1s infinite alternate; }
 /* Títulos de sección del Balance (Ingresos, Gastos, Capital de préstamos): quedan a la vista con el scroll horizontal. */
 #tabla-balance .seccion td:first-child { position: static; }
 #tabla-balance .seccion .fija { position: sticky; left: 10px; display: inline-block; }
+
+/* ── Balance (2.5.0): resumen del mes, controles con nombre, ceros atenuados ── */
+.bal-resumen { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 12px; }
+.bal-tile { border: 1px solid var(--borde); border-radius: 10px; padding: 10px 12px; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.bal-tile span { font-size: 12px; color: var(--suave); }
+.bal-tile strong { font-size: 20px; font-variant-numeric: tabular-nums; }
+.bal-tile small { font-size: 12px; }
+.bal-tile.gana { background: #F2F6FC; border-color: #C9DAF0; }
+.bal-tile.gana strong { color: var(--ingreso); }
+.bal-tile.pierde { background: #FCF3F2; border-color: #F0CFCB; }
+.bal-tile.pierde strong { color: var(--negativo); }
+.positivo { color: var(--ingreso); }
+.bal-controles { display: flex; flex-wrap: wrap; gap: 10px 18px; margin-bottom: 10px; }
+.bal-control { display: flex; flex-direction: column; gap: 4px; }
+.bal-control > span { font-size: 12px; color: var(--suave); font-weight: 600; }
+#tabla-balance td.cero, .fila-saldo .cero { color: #6B7480; }
+#tabla-balance tbody tr:not(.seccion):not(.total):not(.resultado):hover td { background: #F7F9FB; }
+#tabla-balance .resultado td { border-top: 2px solid var(--borde); }
+.bal-pie { display: flex; flex-direction: column; gap: 4px; margin-top: 8px; }
+.bal-pie .enlace, #btn-saldos-ceros { background: none; border: 0; color: var(--acento); text-decoration: underline; padding: 8px 0; min-height: 44px; text-align: left; cursor: pointer; font: inherit; font-size: 14px; }
+@media (max-width: 760px) {
+  .bal-resumen { grid-template-columns: 1fr 1fr; }
+  .bal-tile:last-child { grid-column: 1 / -1; }
+  .bal-tile strong { font-size: 17px; }
+}

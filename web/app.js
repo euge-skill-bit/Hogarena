@@ -2,7 +2,7 @@
 // App web sin compilación: habla con un Apps Script pegado a una planilla de Google Sheets.
 'use strict';
 
-const VERSION = '2.4.2';
+const VERSION = '2.5.0';
 // Versión mínima del script que esta app necesita (la manda `estado`).
 const VERSION_SCRIPT = 11;
 const LS_CONFIG = 'hog.config';
@@ -35,6 +35,8 @@ const app = {
   desdeBalance: null,    // { mes } si se llegó a Movimientos tocando el Balance
   mayorCuenta: '',
   balanceMeses: 6,
+  balanceCeros: localStorage.getItem('hog.balanceCeros') === '1', // mostrar rubros sin movimientos en el período
+  saldosCeros: localStorage.getItem('hog.saldosCeros') === '1',   // mostrar cuentas con saldo $ 0,00
   balanceCuotas: localStorage.getItem('hog.balanceCuotas') === '1', // Balance con las compras en cuotas repartidas
   pin: sessionStorage.getItem(SS_PIN) || '',
   deshacer: null,
@@ -1443,7 +1445,7 @@ function filasCapitalPrestamos(meses, cols, filaTotal) {
     .map((c) => ({ c, vals: meses.map((m) => C.pesos(C.centavos(((r[c.codigo] || {})[m] || [0, 0])[0]))) }))
     .filter((x) => x.vals.some((v) => C.centavos(v)));
   if (!lista.length) return '';
-  return `<tr class="seccion"><td colspan="${cols}"><span class="fija">Capital de préstamos pagado (no es gasto: baja la deuda)</span></td></tr>`
+  return `<tr class="seccion"><td colspan="${cols}"><span class="fija">Capital de préstamos pagado (no es gasto)</span></td></tr>`
     + lista.map((x) => filaTotal(esc(x.c.nombre), x.vals, '')).join('');
 }
 
@@ -1480,6 +1482,28 @@ function repartirCuotasBalance(b, meses) {
   return { compras: compras.length };
 }
 
+/** Arriba del Balance: ingresos, gastos y resultado del mes que se mira, con la variación contra el mes anterior. */
+function renderResumenBalance(b, meses, real) {
+  const i = meses.indexOf(app.mes);
+  if (i < 0) { $('#bal-resumen').innerHTML = ''; return; }
+  const variacion = (vals, buenoSiSube) => {
+    if (i < 1) return '';
+    const a = C.centavos(vals[i - 1]);
+    const h = C.centavos(vals[i]);
+    if (!a) return '';
+    const pct = Math.round(((h - a) / Math.abs(a)) * 100);
+    if (!pct) return '<small class="nota">igual que el mes anterior</small>';
+    const bueno = buenoSiSube ? pct > 0 : pct < 0;
+    return `<small class="${bueno ? 'positivo' : 'negativo'}">${pct > 0 ? '▲' : '▼'} ${Math.abs(pct)} % contra ${nombreMes(meses[i - 1], true)}</small>`;
+  };
+  const res = b.saldoMensual[i];
+  const tile = (titulo, v, extra, clase = '') => `<div class="bal-tile${clase}"><span>${titulo}</span><strong>${plata(v)}</strong>${extra}</div>`;
+  $('#bal-resumen').innerHTML = tile('Ingresos de ' + nombreMes(app.mes, true), b.totalIngresos[i], variacion(b.totalIngresos, true))
+    + tile('Gastos de ' + nombreMes(app.mes, true), b.totalGastos[i], variacion(b.totalGastos, false))
+    + tile(C.centavos(res) >= 0 ? 'Ganancia del mes' : 'Pérdida del mes', res,
+      real ? '' : `<small class="nota">acumulado ${plata(b.acumulado[i])}</small>`, C.centavos(res) >= 0 ? ' gana' : ' pierde');
+}
+
 function renderBalance() {
   const e = app.estado;
   const meses = C.mesesHasta(app.mes, app.balanceMeses);
@@ -1511,13 +1535,21 @@ function renderBalance() {
       ? 'Para ver las compras por cuota hay que actualizar el script de la planilla (versión 11). Mientras tanto se ven completas el mes de la compra.'
       : `Por cuota: cada cuota de las compras con tarjeta cuenta el mes en que vence su resumen, según el cierre y el vencimiento de la tarjeta${cuotasInfo && cuotasInfo.compras ? ` (${cuotasInfo.compras} ${cuotasInfo.compras === 1 ? 'compra' : 'compras'})` : ''}. Es solo una forma de mirar: lo cargado no cambia, y Movimientos y el Estado patrimonial siguen contando la compra completa el mes en que se hizo.`;
   const suma = (vals) => C.pesos(vals.reduce((s, v) => s + C.centavos(v), 0));
-  const celda = (v, cod, mes, clase = '') => `<td class="num ${clase}${cod ? ' clic' : ''}${mes === app.mes ? ' mes-actual' : ''}${sinIndice.has(mes) ? ' sin-ipc' : ''}"${cod ? ` data-rubro="${cod}" data-mes="${mes || ''}"` : ''}>${plata(v).replace('$ ', '')}</td>`;
+  const celda = (v, cod, mes, clase = '') => `<td class="num ${clase}${C.centavos(v) ? '' : ' cero'}${cod ? ' clic' : ''}${mes === app.mes ? ' mes-actual' : ''}${sinIndice.has(mes) ? ' sin-ipc' : ''}"${cod ? ` data-rubro="${cod}" data-mes="${mes || ''}"` : ''}>${plata(v).replace('$ ', '')}</td>`;
   const fila = (f) => `<tr><td class="clic" data-rubro="${f.codigo}" data-mes="">${esc(f.nombre)}</td>${f.valores.map((v, i) => celda(v, f.codigo, meses[i])).join('')}${celda(suma(f.valores), f.codigo, '')}</tr>`;
   const filaTotal = (titulo, vals, clase) => `<tr class="${clase}"><td>${titulo}</td>${vals.map((v, i) => `<td class="num${meses[i] === app.mes ? ' mes-actual' : ''}${v < 0 ? ' negativo' : ''}">${plata(v).replace('$ ', '')}</td>`).join('')}<td class="num">${plata(suma(vals)).replace('$ ', '')}</td></tr>`;
   // Las diferencias de arqueo solo aparecen si se usaron en el período.
   const usada = (f) => !/\.9$/.test(f.codigo) || f.valores.some(Boolean);
   b.ingresos = b.ingresos.filter(usada);
   b.gastos = b.gastos.filter(usada);
+  // Rubros sin movimientos en el período: se ocultan (con un botón para verlos) así la tabla muestra lo que importa.
+  const conMov = (f) => f.valores.some((v) => C.centavos(v));
+  const ocultos = b.ingresos.filter((f) => !conMov(f)).length + b.gastos.filter((f) => !conMov(f)).length;
+  if (!app.balanceCeros) { b.ingresos = b.ingresos.filter(conMov); b.gastos = b.gastos.filter(conMov); }
+  $('#btn-balance-ceros').hidden = !ocultos;
+  $('#btn-balance-ceros').textContent = app.balanceCeros ? 'Ocultar los rubros sin movimientos'
+    : `Mostrar ${ocultos} ${ocultos === 1 ? 'rubro' : 'rubros'} sin movimientos en estos meses`;
+  renderResumenBalance(b, meses, real);
   const cols = meses.length + 2;
   $('#tabla-balance').innerHTML = `<thead><tr><th>Rubro</th>${meses.map((m) => `<th class="num${m === app.mes ? ' mes-actual' : ''}">${nombreMes(m, true)}</th>`).join('')}<th class="num">Total</th></tr></thead>
     <tbody>
@@ -1531,6 +1563,13 @@ function renderBalance() {
       ${real ? '' : filaTotal('Resultado acumulado', b.acumulado, '')}
       ${real ? '' : filasCapitalPrestamos(meses, cols, filaTotal)}
     </tbody>`;
+  // Con la pantalla angosta la tabla no entra: se corre sola hasta el mes que se mira (queda a la derecha).
+  const caja = $('#tabla-balance').parentElement;
+  if (caja.scrollWidth > caja.clientWidth) {
+    const th = $('#tabla-balance th.mes-actual');
+    const fija = $('#tabla-balance th').offsetWidth;
+    caja.scrollLeft = th ? Math.max(0, th.offsetLeft - fija - 40) : caja.scrollWidth;
+  }
   renderSaldos();
   renderPatrimonio();
   renderPresupuesto();
@@ -1541,14 +1580,25 @@ function renderBalance() {
 
 function renderSaldos() {
   const r = app.estado.resumen;
+  let ceros = 0;
+  // Disponible e inversiones: un saldo negativo es raro (falta cargar algo) y va en rojo. Deudas: se ven "a pagar".
   const grupo = (titulo, lista, signo = 1) => {
     if (!lista.length) return '';
     const total = C.pesos(lista.reduce((s, c) => s + C.centavos(C.saldoHasta(r, c.codigo, app.mes)), 0));
-    return `<div class="grupo-saldos">${titulo}</div>` + lista.map((c) => `<div class="fila-saldo sub"><span>${esc(c.nombre)}${saldoMonedaTexto(c)}</span><span class="num">${plata(signo * C.saldoHasta(r, c.codigo, app.mes))}</span></div>`).join('')
-      + `<div class="fila-saldo fuerte"><span>Total</span><span class="num">${plata(signo * total)}</span></div>`;
+    const visibles = lista.filter((c) => app.saldosCeros || C.centavos(C.saldoHasta(r, c.codigo, app.mes)));
+    ceros += lista.length - visibles.length;
+    const fila = (c) => {
+      const v = signo * C.saldoHasta(r, c.codigo, app.mes);
+      return `<div class="fila-saldo sub"><span>${esc(c.nombre)}${saldoMonedaTexto(c)}</span><span class="num${v < 0 ? ' negativo' : C.centavos(v) ? '' : ' cero'}">${plata(v)}</span></div>`;
+    };
+    return `<div class="grupo-saldos"><span>${titulo}</span><span class="num">${plata(signo * total)}</span></div>`
+      + (visibles.length ? visibles.map(fila).join('') : '<div class="fila-saldo sub"><span class="nota">Todas en $ 0,00</span></div>');
   };
   $('#saldos-cuentas').innerHTML = (grupo('Disponible', medios()) + grupo('Inversiones', inversiones()) + grupo('Deuda de tarjetas', tarjetas())
     + grupo('Préstamos', prestamos())) || '<p class="nota">Todavía no hay medios de pago. Agregalos en Ajustes › Plan de cuentas.</p>';
+  $('#saldos-fecha').textContent = 'a fin de ' + nombreMes(app.mes, true);
+  $('#btn-saldos-ceros').hidden = !ceros && !app.saldosCeros;
+  $('#btn-saldos-ceros').textContent = app.saldosCeros ? 'Ocultar las cuentas en $ 0,00' : `Ver ${ceros} ${ceros === 1 ? 'cuenta' : 'cuentas'} en $ 0,00`;
 }
 
 // ───────────────────────── Presupuesto ─────────────────────────
@@ -3468,6 +3518,16 @@ function conectarEventos() {
 
   // Balance
   $$('#balance-rango button').forEach((b) => b.addEventListener('click', () => { app.balanceMeses = Number(b.dataset.meses); renderBalance(); }));
+  $('#btn-balance-ceros').addEventListener('click', () => {
+    app.balanceCeros = !app.balanceCeros;
+    localStorage.setItem('hog.balanceCeros', app.balanceCeros ? '1' : '0');
+    renderBalance();
+  });
+  $('#btn-saldos-ceros').addEventListener('click', () => {
+    app.saldosCeros = !app.saldosCeros;
+    localStorage.setItem('hog.saldosCeros', app.saldosCeros ? '1' : '0');
+    renderSaldos();
+  });
   $$('#balance-cuotas button').forEach((b) => b.addEventListener('click', () => {
     app.balanceCuotas = b.dataset.cuotas === '1';
     localStorage.setItem('hog.balanceCuotas', app.balanceCuotas ? '1' : '0');
