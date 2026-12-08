@@ -716,3 +716,7 @@ label.check input { width: 18px; height: 18px; min-height: 0; }
 .rec-fila { display: grid; grid-template-columns: 64px 1fr auto auto; gap: 10px; align-items: center; min-height: 44px; border-bottom: 1px solid var(--borde); }
 .rec-fila.hecho { color: var(--suave); }
 .rec-dia { color: var(--suave); font-size: 13px; }
+.imp-config { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 8px 12px; margin: 8px 0; }
+#imp-tabla { max-height: 50vh; overflow: auto; }
+#imp-filas select { max-width: 260px; }
+#imp-filas .imp-ya td, #imp-filas .imp-cerrado td { color: var(--suave); }

@@ -416,6 +416,7 @@ function actualizarBotonConciliacion() {
   if (!b) return;
   const c = cuenta(app.mayorCuenta);
   b.hidden = !c || !(c.uso === 'medio' || c.uso === 'tarjeta');
+  $('#btn-importar').hidden = b.hidden;
 }
 
 

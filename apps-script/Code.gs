@@ -296,7 +296,8 @@ const ACCIONES = {
     const nuevas = a.lineas.map((l, i) => ({
       id: a.id, numero, linea: i + 1, fecha: a.fecha, concepto: a.concepto, cuenta: l.cuenta,
       debe: l.debe || '', haber: l.haber || '', tipo: a.tipo, cuotas: a.cuotas, notas: a.notas,
-      usuario, conciliado: '', origen: a.origen, creado, actualizado: ahora, vencimiento: a.vencimiento,
+      // Lo importado del extracto (v16) llega ya conciliado en la línea de la cuenta del extracto.
+      usuario, conciliado: a.origen === 'importado' && l.conciliado === 'si' ? 'si' : '', origen: a.origen, creado, actualizado: ahora, vencimiento: a.vencimiento,
       moneda: l.moneda || '', montoOrig: l.moneda ? l.montoOrig : '', cotizacion: l.moneda ? l.cotizacion : '',
     }));
     insertarVarias('asientos', nuevas);
@@ -1072,6 +1073,7 @@ function validarAsiento(d) {
   (d.lineas || []).forEach((l) => {
     const linea = { cuenta: String(l.cuenta || ''), debe: redondear(num(l.debe)), haber: redondear(num(l.haber)) };
     if (!linea.cuenta) throw new Error('Falta una cuenta');
+    if (l.conciliado === 'si') linea.conciliado = 'si'; // solo se usa en lo importado del extracto (v16)
     if (l.moneda) {
       if (MONEDAS.indexOf(String(l.moneda)) < 0) throw new Error('Moneda desconocida: ' + l.moneda);
       linea.moneda = String(l.moneda);

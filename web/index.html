@@ -176,7 +176,7 @@
             <div id="mayor-lista"></div>
           </aside>
           <section class="tarjeta mayor-detalle">
-            <div class="mayor-cabeza"><h2 id="mayor-titulo">Elegí una cuenta</h2><span id="mayor-saldo"></span><button type="button" id="btn-conciliacion" class="secundario" hidden>Conciliar con el extracto</button></div>
+            <div class="mayor-cabeza"><h2 id="mayor-titulo">Elegí una cuenta</h2><span id="mayor-saldo"></span><button type="button" id="btn-importar" class="secundario" hidden>⬆ Importar extracto</button><button type="button" id="btn-conciliacion" class="secundario" hidden>Conciliar con el extracto</button></div>
             <div class="tabla-caja">
               <table class="tabla">
                 <thead><tr><th>Conc.</th><th>Fecha</th><th>Asiento</th><th>Concepto</th><th class="num">Debe</th><th class="num">Haber</th><th class="num">Saldo</th></tr></thead>
@@ -535,7 +535,10 @@
               <li>En Movimientos › Mayor elegí la cuenta y tildá cada movimiento que aparece en el resumen del banco o la tarjeta.</li>
               <li>Lo que queda sin tildar es lo que falta cargar o está mal.</li>
               <li><b>Conciliación con el extracto</b>: en Movimientos › Mayor, eligiendo un banco, billetera o tarjeta, tocá "Conciliar con el extracto". Muestra la conciliación bancaria al fin del mes que mirás: saldo según libros, menos las entradas y más las salidas que todavía no tildaste (el banco no las muestra), y el saldo que tendría que mostrar el extracto. Si ponés el saldo real del extracto, te dice si concilia o cuánta diferencia queda sin explicar. Se descarga en Excel.</li>
-              <li>Si la diferencia es algo que no estaba cargado (una comisión, intereses, un débito automático), cargalo como movimiento. Si no se encuentra, el arqueo la ajusta.</li></ul></details>
+              <li>Si la diferencia es algo que no estaba cargado (una comisión, intereses, un débito automático), cargalo como movimiento. Si no se encuentra, el arqueo la ajusta.</li>
+              <li><b>Importar el extracto</b>: en Movimientos › Mayor, eligiendo el banco, la billetera o la tarjeta, tocá "⬆ Importar extracto" y elegí el archivo que bajaste del home banking (CSV o Excel .xlsx; un Excel viejo .xls hay que guardarlo antes como .xlsx o CSV). La app reconoce las columnas de fecha, concepto e importe (o débitos y créditos); si alguna no quedó bien, cambiala en las listas.</li>
+              <li>Cada renglón se compara con lo cargado en esa cuenta (mismo importe y hasta 4 días de diferencia): si ya estaba, se concilia; si ya estaba conciliado, se saltea (así podés importar dos veces el mismo archivo sin duplicar). Para lo nuevo elegís la cuenta: un gasto, un ingreso u otra cuenta de ustedes (eso lo carga como transferencia o pago de tarjeta). La app propone la cuenta por lo que elegiste otras veces, por los conceptos ya usados y por el nombre de la categoría.</li>
+              <li>En la tarjeta las compras suelen venir en positivo: dejá marcada "Las compras vienen en positivo". Lo importado queda con origen "importado", ya conciliado, y se corrige o se borra como cualquier movimiento. Los meses cerrados no se tocan.</li></ul></details>
             <details><summary>Arqueo y ajuste</summary><ul>
               <li>En Balance › Hacer arqueo cargá el saldo real de cada cuenta (lo que dice el banco, Mercado Pago o lo que hay en la billetera).</li>
               <li>Si no coincide, primero buscá qué falta con la conciliación. Si no aparece, tocá Ajustar: se crea un asiento contra "Diferencias de arqueo" y el saldo queda igual a la realidad. Nunca se tocan movimientos viejos.</li></ul></details>
@@ -745,6 +748,26 @@
     </form>
   </dialog>
 
+  <dialog id="dlg-importar" class="dialogo ancho">
+    <form method="dialog" class="dlg-cuerpo" id="form-importar">
+      <div class="dlg-cabeza"><h2 id="imp-titulo">Importar extracto</h2><button type="button" class="icono" data-cerrar aria-label="Cerrar">×</button></div>
+      <p class="nota">Bajá del home banking el extracto (o el resumen de la tarjeta) en CSV o Excel (.xlsx) y elegilo acá. Lo que ya está cargado se concilia; lo nuevo se carga ya conciliado, con la cuenta que elijas. Nada se guarda hasta tocar Importar.</p>
+      <label>Archivo<input type="file" id="imp-archivo" accept=".csv,.txt,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"></label>
+      <div id="imp-config" class="imp-config" hidden>
+        <label>Fecha<select id="imp-col-fecha"></select></label>
+        <label>Concepto<select id="imp-col-concepto"></select></label>
+        <label>Importe (con signo)<select id="imp-col-importe"></select></label>
+        <label>o Débitos<select id="imp-col-debito"></select></label>
+        <label>y Créditos<select id="imp-col-credito"></select></label>
+        <label>Desde el renglón<input id="imp-desde" inputmode="numeric" maxlength="4"></label>
+        <label class="fila-check"><input type="checkbox" id="imp-invertir"> <span id="imp-lbl-invertir">Los gastos vienen en positivo</span></label>
+      </div>
+      <p class="nota" id="imp-resumen" role="status"></p>
+      <div class="tabla-caja" id="imp-tabla" hidden><table class="tabla"><thead><tr><th><span class="oculto">Incluir</span></th><th>Fecha</th><th>Concepto</th><th class="num">Importe</th><th>Cuenta</th></tr></thead><tbody id="imp-filas"></tbody></table></div>
+      <div class="botones fin"><button type="button" data-cerrar class="secundario">Cancelar</button><button id="imp-ok" class="primario" disabled>Importar</button></div>
+    </form>
+  </dialog>
+
   <dialog id="dlg-atajo" class="dialogo">
     <form method="dialog" class="dlg-cuerpo">
       <div class="dlg-cabeza"><h2 id="at-titulo">Guardar como atajo</h2><button type="button" class="icono" data-cerrar aria-label="Cerrar">×</button></div>
@@ -795,5 +818,6 @@
   <script src="xlsx.js"></script>
   <script src="app.js"></script>
   <script src="completa.js"></script>
+  <script src="importar.js"></script>
 </body>
 </html>
