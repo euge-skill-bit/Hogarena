@@ -345,7 +345,12 @@
    * (Pendiente de definir con la usuaria si "3/6" tiene que significar otra cosa.)
    * Devuelve { n: en cuántos resúmenes se reparte, etiqueta: '' }.
    */
+  /** Saldo inicial de una tarjeta repartido por resumen (2.23.0): la línea lleva en cuotas "resumen AAAA-MM"
+   *  (mes de cierre) y va entera a ese resumen. Devuelve el mes o ''. */
+  const resumenFijo = (txt) => { const m = String(txt || '').match(/^resumen (\d{4}-\d{2})$/); return m ? m[1] : ''; };
+
   function cuotasDe(txt) {
+    if (resumenFijo(txt)) return { n: 1, etiqueta: '' };
     const s = String(txt || '').trim();
     const m = s.match(/(\d+)\s*(?:de|\/)\s*(\d+)/i) || s.match(/(\d+)/);
     const n = m ? Number(m[2] || m[1]) : 1;
@@ -395,7 +400,7 @@
       if (!cargo) return;
       const { n, etiqueta } = cuotasDe(l.cuotas);
       const base = Math.floor(cargo / n);
-      let mes = mesResumenDe(l.fecha, t);
+      let mes = resumenFijo(l.cuotas) || mesResumenDe(l.fecha, t);
       for (let i = 0; i < n; i++) {
         const parte = i === 0 ? cargo - base * (n - 1) : base;
         const r = resumenDe(mes);
@@ -751,7 +756,7 @@
     armarLineas, leerLineas, balanceado, lineasApertura, lineasArqueo,
     movimientoMes, saldoHasta, saldoDelMes, mesAnterior, mesSiguiente, mesesHasta,
     resultado, resultadoHasta, patrimonio, balance, mayor, agrupar, sumasHasta,
-    fechaDia, mesResumen, vencimientoResumen, cantidadCuotas, cuotasDe, resumenesTarjeta, gastosPorCuota, fechasResumen, mesResumenDe,
+    fechaDia, mesResumen, vencimientoResumen, cantidadCuotas, cuotasDe, resumenFijo, resumenesTarjeta, gastosPorCuota, fechasResumen, mesResumenDe,
     presupuestoVsReal, presupuestoDelMes,
     mesAnioAnterior, variacion, comparacionAnual, fijosVariables,
     aPesos, anotarMoneda, cotizacionDe, lineasRevaluacion, rendimientoInversion, lineasValuacion,

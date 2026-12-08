@@ -212,6 +212,22 @@ prueba('tarjeta: saldo anterior, vencido y saldo a favor', () => {
   assert.strictEqual(f.deuda, 0);
 });
 
+prueba('tarjeta: saldo inicial repartido por resumen', () => {
+  const r = C.resumenesTarjeta({ cierre: 25, vencimiento: 10, hoy: '2026-12-08', desde: '2025-07-01', saldoAnterior: 0,
+    lineas: [
+      { fecha: '2026-12-01', concepto: 'Saldos', haber: 900, cuotas: 'resumen 2026-11', tipo: 'apertura' },
+      { fecha: '2026-12-01', concepto: 'Saldos', haber: 120, cuotas: 'resumen 2026-12', tipo: 'apertura' },
+      { fecha: '2026-12-01', concepto: 'Saldos', haber: 40, cuotas: 'resumen 2027-01', tipo: 'apertura' },
+      { fecha: '2026-12-06', concepto: 'Súper', haber: 300, cuotas: '3', tipo: 'gasto' },
+      { fecha: '2026-12-10', concepto: 'Pago', debe: 900, tipo: 'pago_tarjeta' }] });
+  const t = Object.fromEntries(r.resumenes.map((x) => [x.mes, x.total]));
+  assert.deepStrictEqual(t, { '2026-11': 900, '2026-12': 220, '2027-01': 140, '2027-02': 100 });
+  assert.strictEqual(r.resumenes[0].estado, 'pagado');
+  assert.strictEqual(r.deuda, 460);
+  assert.strictEqual(C.cuotasDe('resumen 2027-01').n, 1);
+  assert.strictEqual(C.resumenFijo('3'), '');
+});
+
 prueba('presupuesto contra real: rubro propio o suma de categorías', () => {
   const cs = [
     { codigo: '5', padre: '' }, { codigo: '5.1', padre: '5', nombre: 'Gtos Hogar', orden: 0 }, { codigo: '5.1.1', padre: '5.1', nombre: 'Super' },

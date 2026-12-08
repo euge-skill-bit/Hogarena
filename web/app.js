@@ -2,7 +2,7 @@
 // App web sin compilación: habla con un Apps Script pegado a una planilla de Google Sheets.
 'use strict';
 
-const VERSION = '2.22.2';
+const VERSION = '2.23.0';
 // Versión mínima del script que esta app necesita (la manda `estado`).
 const VERSION_SCRIPT = 16;
 const LS_CONFIG = 'hog.config';
@@ -775,6 +775,12 @@ function signoMonto(d) {
   return `<span class="m-neutro">⇄ ${plata(d.monto).slice(2)}</span>`;
 }
 
+/** Cuotas como se muestran: el saldo inicial de una tarjeta repartido por resumen dice a qué resumen va. */
+function textoCuotas(txt) {
+  const mes = C.resumenFijo(txt);
+  return mes ? 'resumen que cierra en ' + nombreMes(mes, true) : (txt || '');
+}
+
 function renderPlanilla(lista) {
   const cerrado = mesCerrado(app.mes);
   $('#lista-mov').innerHTML = lista.map((d) => {
@@ -789,7 +795,7 @@ function renderPlanilla(lista) {
       <td class="c-concepto">${esc(a.concepto)}${a.origen === 'voz' ? '<span class="etiqueta">voz</span>' : ''}${pend ? '<span class="etiqueta">sin enviar</span>' : ''}${etiquetaAnulado(a)}</td>
       <td class="num c-monto">${signoMonto(d)}</td>
       <td>${esc(d.medio)}</td>
-      <td>${esc(a.cuotas || '')}</td>
+      <td>${esc(textoCuotas(a.cuotas))}</td>
       <td class="notas" title="${esc(a.notas)}">${esc(a.notas)}</td>
       <td>${esc(a.usuario || '')}</td>
       <td class="c-detalle">${esc(detalle)}</td>
@@ -2554,12 +2560,16 @@ function renderCuotasMes() {
 /** Resúmenes de una tarjeta (cuotas, cierre y vencimiento) con lo que manda el script v4. */
 function resumenesDe(c) {
   const e = app.estado;
-  const desde = e.desdeTarjetas || '';
+  let lineas = (e.tarjetas || []).filter((l) => l.cuenta === c.codigo);
+  let desde = e.desdeTarjetas || '';
+  // Si la deuda inicial se cargó por resumen (2.23.0), lo de antes ya está adentro: se mira desde esa fecha.
+  const arranque = lineas.filter((l) => l.tipo === 'apertura' && C.resumenFijo(l.cuotas)).map((l) => l.fecha).sort()[0];
+  if (arranque && arranque > desde) {
+    desde = arranque;
+    lineas = lineas.filter((l) => l.fecha >= arranque);
+  }
   const anterior = desde ? C.saldoHasta(e.resumen, c.codigo, C.mesAnterior(desde.slice(0, 7))) : 0;
-  return C.resumenesTarjeta(Object.assign(datosTarjeta(c), {
-    hoy: hoyIso(), desde, saldoAnterior: anterior,
-    lineas: (e.tarjetas || []).filter((l) => l.cuenta === c.codigo),
-  }));
+  return C.resumenesTarjeta(Object.assign(datosTarjeta(c), { hoy: hoyIso(), desde, saldoAnterior: anterior, lineas }));
 }
 
 /** Día fijo de cierre y vencimiento de la tarjeta, más las fechas reales cargadas por resumen (script v6). */

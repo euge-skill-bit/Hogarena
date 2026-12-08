@@ -724,3 +724,11 @@ label.check input { width: 18px; height: 18px; min-height: 0; }
 #lib-lineas select { width: 100%; min-width: 220px; }
 #lib-lineas input { width: 130px; text-align: right; }
 @media (max-width: 640px) { .fila-campos { grid-template-columns: 1fr; } #lib-lineas input { width: 100px; } #lib-lineas select { min-width: 140px; } }
+
+/* Saldo inicial de tarjetas repartido por resumen (2.23.0) */
+.arr-reparto td { background: var(--fondo); }
+.arr-rep-grilla { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
+.arr-rep-grilla label { display: flex; flex-direction: column; gap: 2px; font-size: 13px; font-weight: 600; }
+.arr-rep-grilla small { font-weight: 400; color: var(--suave); min-height: 1em; }
+.arr-rep-grilla input { width: 100%; text-align: right; }
+#arr-filas input[readonly] { background: transparent; border-style: dashed; }

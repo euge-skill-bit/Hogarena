@@ -609,7 +609,7 @@ async function renderArranque() {
   if (!mes) return;
   const ant = C.mesAnterior(mes);
   $('#arr-fecha-txt').textContent = ultimoDia(ant).split('-').reverse().join('/');
-  const previo = new Map($$('#arr-filas input').map((i) => [i.dataset.arr, i.value]));
+  const previo = new Map($$('#arr-filas input[data-arr]').map((i) => [i.dataset.arr, i.value]));
   const previas = await lineasArranquePrevias(mes);
   if ($('#arr-mes').value !== mes) return; // cambió el mes mientras se pedía
   const ajuste = {}; // centavos (debe − haber) ya cargados por cuenta
@@ -619,8 +619,11 @@ async function renderArranque() {
     const ya = ajuste[c.codigo] || 0;
     const libros = C.pesos(C.centavos(C.saldoHasta(app.estado.resumen, c.codigo, ant)) + (pas ? -ya : ya));
     const marca = c.codigo in ajuste ? ' <span class="etiqueta">ya cargado</span>' : '';
-    return `<tr><td>${esc(c.nombre)}${pas ? ' <span class="etiqueta">a pagar</span>' : ''}${marca}</td><td class="num" data-libros="${libros}">${plata(libros)}</td>
-      <td><input inputmode="decimal" data-arr="${c.codigo}" value="${esc(previo.get(c.codigo) || '')}" placeholder="igual" aria-label="Saldo real de ${esc(c.nombre)}"></td><td class="num arr-dif"></td></tr>`;
+    // Tarjeta en $ 0,00: se puede poner lo que vence en cada resumen (así Tarjetas a pagar coincide con los resúmenes).
+    const reparto = c.uso === 'tarjeta' && !C.centavos(libros);
+    return `<tr><td>${esc(c.nombre)}${pas ? ' <span class="etiqueta">a pagar</span>' : ''}${marca}${reparto ? `<br><button type="button" class="enlace" data-repartir="${c.codigo}" aria-expanded="false">Cargar por resumen</button>` : ''}</td><td class="num" data-libros="${libros}">${plata(libros)}</td>
+      <td><input inputmode="decimal" data-arr="${c.codigo}" value="${esc(previo.get(c.codigo) || '')}" placeholder="igual" aria-label="Saldo real de ${esc(c.nombre)}"></td><td class="num arr-dif"></td></tr>`
+      + (reparto ? filaRepartoArranque(c, ant) : '');
   }).join('') || '<tr><td colspan="4" class="vacio">No hay cuentas de activo o pasivo.</td></tr>';
   $('#arr-previos').textContent = previas.length
     ? `Ya cargaste saldos para ${nombreMes(mes)}: "Según la app" los incluye. Poné solo las cuentas que faltan o las que quieras corregir; se agrega otro asiento y lo anterior no se toca.`
@@ -628,11 +631,40 @@ async function renderArranque() {
   difArranque();
 }
 
+/** Renglones para repartir la deuda inicial de una tarjeta por resumen: desde el que cerró en el mes anterior
+ *  (el que vence en el mes en que se empieza) y los 7 siguientes. Cada uno se nombra por el mes en que se paga. */
+function filaRepartoArranque(c, ant) {
+  const t = datosTarjeta(c);
+  let mes = ant;
+  const celdas = [];
+  for (let i = 0; i < 8; i++) {
+    const f = C.fechasResumen(t, mes);
+    celdas.push(`<label>${esc(nombreResumen({ mes, vence: f.vence }))}<small>${f.cierre ? 'cierra ' + fechaDMA(f.cierre) : ''}</small><input inputmode="decimal" data-rep="${mes}" placeholder="$ 0,00"></label>`);
+    mes = C.mesSiguiente(mes);
+  }
+  return `<tr class="arr-reparto" data-de="${c.codigo}" hidden><td colspan="4">
+    <p class="nota">Poné lo que vas a pagar en cada resumen de lo que ya debías al ${ultimoDia(ant).split('-').reverse().join('/')}: el total del último resumen que cerró y, en los siguientes, las cuotas que faltan de compras anteriores (las que el resumen muestra como cuotas a vencer). No pongas compras nuevas: esas se cargan como gasto. El saldo real es la suma.</p>
+    <div class="arr-rep-grilla">${celdas.join('')}</div></td></tr>`;
+}
+
+/** Tarjetas repartidas por resumen: [{ cuenta, mes, monto }] (montos > 0). */
+function repartosArranque() {
+  const out = [];
+  $$('#arr-filas tr.arr-reparto:not([hidden])').forEach((tr) => {
+    tr.querySelectorAll('input[data-rep]').forEach((i) => {
+      const v = leerMonto(i.value);
+      if (v > 0) out.push({ cuenta: tr.dataset.de, mes: i.dataset.rep, monto: C.pesos(C.centavos(v)) });
+    });
+  });
+  return out;
+}
+
 function lineasArranque() {
   const lineas = [];
   let neto = 0; // centavos que suben el patrimonio
-  $$('#arr-filas input').forEach((i) => {
-    if (!i.value.trim()) return;
+  const repartidas = new Set(repartosArranque().map((r) => r.cuenta));
+  $$('#arr-filas input[data-arr]').forEach((i) => {
+    if (!i.value.trim() || repartidas.has(i.dataset.arr)) return;
     const tr = i.closest('tr');
     const libros = Number(tr.querySelector('[data-libros]').dataset.libros);
     const dif = C.centavos(leerMonto(i.value)) - C.centavos(libros);
@@ -649,6 +681,14 @@ function lineasArranque() {
 }
 
 function difArranque() {
+  // Con reparto por resumen, el saldo real de la tarjeta es la suma (no se escribe a mano).
+  $$('#arr-filas tr.arr-reparto').forEach((tr) => {
+    const i = $(`#arr-filas input[data-arr="${tr.dataset.de}"]`);
+    if (tr.hidden) { i.readOnly = false; return; }
+    const total = [...tr.querySelectorAll('input[data-rep]')].reduce((s, x) => s + C.centavos(leerMonto(x.value) > 0 ? leerMonto(x.value) : 0), 0);
+    i.readOnly = true;
+    i.value = total ? formato.format(C.pesos(total)) : '';
+  });
   $$('#arr-filas tr').forEach((tr) => {
     const i = tr.querySelector('input');
     const td = tr.querySelector('.arr-dif');
@@ -658,9 +698,25 @@ function difArranque() {
     td.textContent = C.centavos(dif) ? (dif > 0 ? '+ ' : '− ') + plata(Math.abs(dif)) : '';
   });
   const { lineas, neto } = lineasArranque();
-  $('#arr-resumen').textContent = lineas.length
-    ? `Se carga un asiento de apertura con ${lineas.length - 1} ${lineas.length === 2 ? 'cuenta' : 'cuentas'}: el patrimonio inicial ${C.centavos(neto) >= 0 ? 'sube' : 'baja'} ${plata(Math.abs(neto))} (3.1 Saldos iniciales).`
-    : 'Poné el saldo real de las cuentas que no coinciden. Las que dejes vacías quedan como están.';
+  const reps = repartosArranque();
+  const partes = [];
+  if (lineas.length) partes.push(`Se carga un asiento de apertura con ${lineas.length - 1} ${lineas.length === 2 ? 'cuenta' : 'cuentas'}: el patrimonio inicial ${C.centavos(neto) >= 0 ? 'sube' : 'baja'} ${plata(Math.abs(neto))} (3.1 Saldos iniciales).`);
+  if (reps.length) {
+    const total = reps.reduce((s, r) => s + C.centavos(r.monto), 0);
+    partes.push(`Deuda de tarjetas por resumen: ${reps.length} ${reps.length === 1 ? 'asiento' : 'asientos'} de apertura (uno por resumen) por ${plata(C.pesos(total))} contra 3.1 Saldos iniciales.`);
+  }
+  $('#arr-resumen').textContent = partes.join(' ') || 'Poné el saldo real de las cuentas que no coinciden. Las que dejes vacías quedan como están.';
+}
+
+/** Abre o cierra el reparto por resumen de una tarjeta. */
+function alternarRepartoArranque(cod) {
+  const tr = $(`#arr-filas tr.arr-reparto[data-de="${cod}"]`);
+  const b = $(`#arr-filas [data-repartir="${cod}"]`);
+  tr.hidden = !tr.hidden;
+  b.setAttribute('aria-expanded', String(!tr.hidden));
+  b.textContent = tr.hidden ? 'Cargar por resumen' : 'Cargar el total (sin repartir)';
+  if (!tr.hidden) tr.querySelector('input').focus();
+  difArranque();
 }
 
 async function abrirArranque() {
@@ -674,15 +730,27 @@ async function abrirArranque() {
   if (!ok) return;
   const mes = $('#arr-mes').value;
   const { lineas } = lineasArranque();
-  if (!lineas.length) { toast('No hay diferencias: no hace falta cargar nada'); return; }
+  const reps = repartosArranque();
+  if (!lineas.length && !reps.length) { toast('No hay diferencias: no hace falta cargar nada'); return; }
   if (mesCerrado(mes)) { toast(`${nombreMes(mes)} está cerrado: reabrilo para cargar los saldos.`, true); return; }
-  const pin = await pedirPin('Saldos al empezar', `Se carga un asiento de apertura al 1/${mes.slice(5)}/${mes.slice(0, 4)} con los saldos reales contra 3.1 Saldos iniciales. Lo ya cargado no se toca.`);
+  const pin = await pedirPin('Saldos al empezar', `Se carga${reps.length ? 'n los asientos' : ' un asiento'} de apertura al 1/${mes.slice(5)}/${mes.slice(0, 4)} con los saldos reales contra 3.1 Saldos iniciales. Lo ya cargado no se toca.`);
   if (!pin) return;
-  const id = nuevoId();
+  const fin = ultimoDia(C.mesAnterior(mes)).split('-').reverse().join('/');
+  const base = { fecha: mes + '-01', concepto: `${PREFIJO_ARRANQUE} (${MESES[Number(mes.slice(5)) - 1]} ${mes.slice(0, 4)})`, tipo: 'apertura', origen: 'manual', vencimiento: '', pin };
+  const asientos = [];
+  if (lineas.length) asientos.push(Object.assign({ id: nuevoId(), cuotas: '', notas: 'Diferencia entre el saldo real y el que tenía la app al ' + fin, lineas }, base));
+  // Uno por resumen: la tarjeta lleva en cuotas "resumen AAAA-MM" para que Tarjetas a pagar lo ponga en ese resumen.
+  reps.forEach((r) => {
+    const f = C.fechasResumen(datosTarjeta(cuenta(r.cuenta)), r.mes);
+    asientos.push(Object.assign({ id: nuevoId(), cuotas: 'resumen ' + r.mes, notas: `Deuda al ${fin} que se paga en el resumen ${nombreResumen({ mes: r.mes, vence: f.vence }).replace('A pagar en ', 'de ')}`,
+      lineas: [{ cuenta: '3.1', debe: r.monto, haber: 0 }, { cuenta: r.cuenta, debe: 0, haber: r.monto }] }, base));
+  });
+  const hechos = [];
+  const deshacer = async () => { try { for (const id of hechos.slice().reverse()) await api('asientoBorrar', { id, pin }); await cargar(); toast('Deshecho'); } catch (e) { toast(e.message, true); } };
   try {
-    await api('asientoGuardar', { id, fecha: mes + '-01', concepto: `${PREFIJO_ARRANQUE} (${MESES[Number(mes.slice(5)) - 1]} ${mes.slice(0, 4)})`, tipo: 'apertura', cuotas: '', notas: 'Diferencia entre el saldo real y el que tenía la app al ' + ultimoDia(C.mesAnterior(mes)).split('-').reverse().join('/'), origen: 'manual', vencimiento: '', lineas, pin });
+    for (const a of asientos) { await api('asientoGuardar', a); hechos.push(a.id); }
     await cargar();
-    toast('Saldos cargados ✓', false, { texto: 'Deshacer', hacer: async () => { try { await api('asientoBorrar', { id, pin }); await cargar(); toast('Deshecho'); } catch (e) { toast(e.message, true); } } });
+    toast('Saldos cargados ✓', false, { texto: 'Deshacer', hacer: deshacer });
   } catch (e) { toast(e.message, true); }
 }
 
@@ -808,6 +876,7 @@ document.addEventListener('DOMContentLoaded', () => {
   $('#btn-arranque').addEventListener('click', abrirArranque);
   $('#arr-mes').addEventListener('change', renderArranque);
   $('#arr-filas').addEventListener('input', difArranque);
+  $('#arr-filas').addEventListener('click', (e) => { const b = e.target.closest('[data-repartir]'); if (b) alternarRepartoArranque(b.dataset.repartir); });
   $('#lib-agregar').addEventListener('click', () => { $('#lib-lineas').insertAdjacentHTML('beforeend', filaLibre()); totalesLibre(); });
   $('#lib-lineas').addEventListener('input', totalesLibre);
   $('#lib-lineas').addEventListener('change', totalesLibre);
