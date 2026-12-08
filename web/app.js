@@ -2,7 +2,7 @@
 // App web sin compilación: habla con un Apps Script pegado a una planilla de Google Sheets.
 'use strict';
 
-const VERSION = '2.14.0';
+const VERSION = '2.15.0';
 // Versión mínima del script que esta app necesita (la manda `estado`).
 const VERSION_SCRIPT = 14;
 const LS_CONFIG = 'hog.config';
@@ -2965,7 +2965,12 @@ function tipoParaGrupo(c) {
   }
   if (/pr[eé]stamo/i.test(c.nombre)) return 'prestamo';
   if (esGrupoBienes(c)) return 'bien';
-  return c.codigo.charAt(0) === '2' ? 'tarjeta' : 'medio';
+  const pasivo = c.codigo.charAt(0) === '2';
+  if (pasivo && /tarjeta/i.test(c.nombre)) return 'tarjeta';
+  if (!pasivo && /invers/i.test(c.nombre)) return 'inversion';
+  if (!pasivo && /dispon|banco|caja|efectivo|billetera/i.test(sinAcentos(c.nombre))) return 'medio';
+  // Rubro nuevo sin cuentas (2.15.0): al agregar adentro se elige qué clase de cuenta es.
+  return pasivo ? 'sub-pasivo' : 'sub-activo';
 }
 
 /**
@@ -3096,8 +3101,8 @@ function renderClasificadores() {
       ${filas.join('') || '<p class="nota">Todavía no hay ninguna.</p>'}</details>`;
   };
   const boton = (tipo, texto) => `<button class="secundario agregar" data-nueva="${tipo}">${texto}</button>`;
-  const html = caja('1', 'Lo que tienen: medios de pago (efectivo, bancos, billeteras), inversiones, bienes de uso (auto, casa) y préstamos que les deben.', boton('medio', '＋ Medio de pago') + boton('inversion', '＋ Inversión') + boton('bien', '＋ Bien de uso (auto, casa)') + boton('prestamo', '＋ Préstamo'))
-    + caja('2', 'Lo que deben: tarjetas de crédito y préstamos recibidos.', boton('tarjeta', '＋ Tarjeta') + boton('prestamo', '＋ Préstamo'))
+  const html = caja('1', 'Lo que tienen: medios de pago (efectivo, bancos, billeteras), inversiones, bienes de uso (auto, casa) y préstamos que les deben.', boton('medio', '＋ Medio de pago') + boton('inversion', '＋ Inversión') + boton('bien', '＋ Bien de uso (auto, casa)') + boton('prestamo', '＋ Préstamo') + boton('grupo-activo', '＋ Rubro del Activo'))
+    + caja('2', 'Lo que deben: tarjetas de crédito y préstamos recibidos.', boton('tarjeta', '＋ Tarjeta') + boton('prestamo', '＋ Préstamo') + boton('grupo-pasivo', '＋ Rubro del Pasivo'))
     + caja('3', 'Lo arma la app: no se modifica.', '', true)
     + caja('4', 'Rubros y categorías de ingreso.', boton('rubro-ingreso', '＋ Rubro de ingreso'))
     + caja('5', 'Rubros y categorías de gasto.', boton('rubro-gasto', '＋ Rubro de gasto'));
@@ -3258,17 +3263,29 @@ async function dialogoCuenta(tipo, codigo, opciones = {}) {
   }
   const editando = tipo === 'editar' ? cuenta(codigo) : null;
   const uso = editando ? editando.uso : { medio: 'medio', tarjeta: 'tarjeta', prestamo: 'prestamo', inversion: 'inversion', bien: 'bien' }[tipo] || '';
-  const titulos = { 'rubro-gasto': 'Nuevo rubro de gasto', 'rubro-ingreso': 'Nuevo rubro de ingreso', medio: 'Nuevo medio de pago', tarjeta: 'Nueva tarjeta', prestamo: 'Nuevo préstamo', inversion: 'Nueva inversión', bien: 'Nuevo bien de uso (auto, casa…)', sub: 'Nueva categoría', editar: 'Modificar' };
+  const titulos = { 'rubro-gasto': 'Nuevo rubro de gasto', 'rubro-ingreso': 'Nuevo rubro de ingreso', medio: 'Nuevo medio de pago', tarjeta: 'Nueva tarjeta', prestamo: 'Nuevo préstamo', inversion: 'Nueva inversión', bien: 'Nuevo bien de uso (auto, casa…)', sub: 'Nueva categoría', editar: 'Modificar',
+    'grupo-activo': 'Nuevo rubro del Activo', 'grupo-pasivo': 'Nuevo rubro del Pasivo', 'sub-activo': 'Nueva cuenta en ' + nombreCuenta(codigo), 'sub-pasivo': 'Nueva cuenta en ' + nombreCuenta(codigo) };
   $('#cuenta-titulo').textContent = titulos[tipo];
   $('#cuenta-nombre').value = editando ? editando.nombre : '';
   $('#cuenta-cierre').value = editando ? editando.cierre || '' : '';
   $('#cuenta-venc').value = editando ? editando.vencimiento || '' : '';
   $('#cuenta-activa').checked = editando ? activa(editando) : true;
   $('#cuenta-campos-tarjeta').hidden = uso !== 'tarjeta';
+  // Cuenta dentro de un rubro nuevo del Activo o del Pasivo: se elige qué clase de cuenta es (define dónde aparece).
+  const eligeUso = tipo === 'sub-activo' || tipo === 'sub-pasivo';
+  $('#cuenta-campo-uso').hidden = !eligeUso;
+  if (eligeUso) {
+    $('#cuenta-uso').innerHTML = (tipo === 'sub-activo'
+      ? [['medio', 'Plata disponible (banco, efectivo, billetera)'], ['inversion', 'Inversión (plazo fijo, fondo, acciones)'], ['bien', 'Bien de uso (auto, casa)'], ['prestamo', 'Préstamo dado o crédito a cobrar']]
+      : [['prestamo', 'Préstamo o deuda'], ['tarjeta', 'Tarjeta de crédito']])
+      .map(([v, t]) => `<option value="${v}">${t}</option>`).join('');
+    $('#cuenta-uso').onchange = () => { $('#cuenta-campos-tarjeta').hidden = $('#cuenta-uso').value !== 'tarjeta'; };
+    $('#cuenta-uso').onchange();
+  }
   $('#cuenta-activa').parentElement.hidden = true;
   const esGasto = editando ? C.tipoDe(editando.codigo) === 'gasto' : tipo === 'rubro-gasto' || (tipo === 'sub' && C.tipoDe(codigo) === 'gasto');
   $('#cuenta-campo-fijo').hidden = !esGasto;
-  const admiteMoneda = editando ? ['activo', 'pasivo'].includes(C.tipoDe(editando.codigo)) && !!editando.uso : ['medio', 'prestamo', 'inversion'].includes(tipo);
+  const admiteMoneda = editando ? ['activo', 'pasivo'].includes(C.tipoDe(editando.codigo)) && !!editando.uso : ['medio', 'prestamo', 'inversion', 'sub-activo', 'sub-pasivo'].includes(tipo);
   $('#cuenta-campo-moneda').hidden = !admiteMoneda;
   $('#cuenta-moneda').value = editando ? editando.moneda || '' : '';
   $('#cuenta-fijo').checked = !!(editando && editando.fijo === 'si');
@@ -3276,6 +3293,7 @@ async function dialogoCuenta(tipo, codigo, opciones = {}) {
   if (tipo === 'medio' || tipo === 'inversion') padres = ['1'].concat(hijos('1').filter((c) => !c.uso && !esGrupoBienes(c)).map((c) => c.codigo));
   // Bienes: van dentro de "Bienes de uso"; si todavía no existe, se ofrece crearlo junto con el bien.
   if (tipo === 'bien') padres = (grupoBienes() ? [] : ['+bienes']).concat(hijos('1').filter((c) => !c.uso && activa(c)).map((c) => c.codigo), ['1']);
+  if (eligeUso) padres = [codigo];
   if (tipo === 'tarjeta') padres = ['2'].concat(hijos('2').filter((c) => !c.uso).map((c) => c.codigo));
   if (tipo === 'prestamo') padres = ['1', '2'].concat(hijos('1').concat(hijos('2')).filter((c) => !c.uso).map((c) => c.codigo));
   if (opciones.padre && padres.includes(opciones.padre)) padres = [opciones.padre].concat(hijos(opciones.padre).filter((c) => !c.uso).map((c) => c.codigo));
@@ -3308,7 +3326,7 @@ async function dialogoCuenta(tipo, codigo, opciones = {}) {
   if (admiteMoneda) datos.moneda = $('#cuenta-moneda').value;
   if (editando) datos.codigo = editando.codigo;
   else {
-    datos.padre = tipo === 'rubro-gasto' ? '5' : tipo === 'rubro-ingreso' ? '4' : tipo === 'sub' ? codigo : $('#cuenta-padre').value;
+    datos.padre = tipo === 'rubro-gasto' ? '5' : tipo === 'rubro-ingreso' ? '4' : tipo === 'grupo-activo' ? '1' : tipo === 'grupo-pasivo' ? '2' : tipo === 'sub' ? codigo : $('#cuenta-padre').value;
     if (datos.padre === '+bienes') {
       try {
         const g = await api('cuentaGuardar', { nombre: NOMBRE_BIENES, padre: '1', uso: '' });
@@ -3316,7 +3334,8 @@ async function dialogoCuenta(tipo, codigo, opciones = {}) {
       } catch (e) { toast(e.message, true); return; }
     }
     const madre = cuenta(datos.padre);
-    datos.uso = uso || (madre && madre.uso) || '';
+    datos.uso = eligeUso ? $('#cuenta-uso').value : tipo === 'grupo-activo' || tipo === 'grupo-pasivo' ? '' : uso || (madre && madre.uso) || '';
+    if (datos.uso === 'bien' && ((app.estado && app.estado.version) || 0) < 13) { toast('Para crear bienes hay que pegar el script nuevo de la planilla.', true); return; }
   }
   try {
     const r = await api('cuentaGuardar', datos);
