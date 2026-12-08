@@ -2,7 +2,7 @@
 // App web sin compilación: habla con un Apps Script pegado a una planilla de Google Sheets.
 'use strict';
 
-const VERSION = '2.16.0';
+const VERSION = '2.16.1';
 // Versión mínima del script que esta app necesita (la manda `estado`).
 const VERSION_SCRIPT = 15;
 const LS_CONFIG = 'hog.config';
@@ -883,7 +883,7 @@ function renderMayor() {
     $('#pie-mayor').innerHTML = '';
     return;
   }
-  const may = C.mayor(cod, app.estado.asientos, resumen, app.mes);
+  const may = C.mayor(cod, app.estado.asientos.concat(app.estado.formales || []), resumen, app.mes);
   const cerrado = mesCerrado(app.mes);
   $('#mayor-titulo').textContent = `${cod} ${nombreCuenta(cod)}`;
   $('#mayor-saldo').textContent = 'Saldo: ' + plata(may.final);
@@ -1875,10 +1875,12 @@ async function cerrarOReabrirEjercicio() {
   const cerrado = !!(app.estado.ejercicios || {})[anio];
   if (!cerrado && !mesCerrado(anio + '-12')) { toast(`Primero cerrá diciembre ${anio} (y los meses del año que sigan abiertos).`, true); return; }
   const r = app.estado.resumen;
-  const res = C.pesos(C.centavos(C.resultadoHasta(r, anio + '-12')) - C.centavos(C.resultadoHasta(r, (Number(anio) - 1) + '-12')));
+  let resC = 0;
+  for (let m = anio + '-01'; m <= anio + '-12'; m = C.mesSiguiente(m)) resC += C.centavos(C.resultado(r, m));
+  const res = C.pesos(resC);
   const pin = await pedirPin(cerrado ? `Reabrir el ejercicio ${anio}` : `Cerrar el ejercicio ${anio}`, cerrado
     ? `Se quitan la refundición y el asiento de cierre del 31/12/${anio} y la apertura del 1/1/${Number(anio) + 1}. Después podés reabrir los meses que haga falta. Queda registrado en el historial.`
-    : `Se cargan tres asientos: al 31/12/${anio} la refundición de resultados (ingresos y gastos del año contra "Resultados no asignados", ${res >= 0 ? 'ganancia' : 'pérdida'} de ${plata(Math.abs(res))}) y el asiento de cierre (activo, pasivo y patrimonio a cero), y al 1/1/${Number(anio) + 1} el asiento de apertura, que es el N.º 1 del ejercicio nuevo. Son asientos formales del Libro diario: los saldos y el Balance no cambian.`);
+    : `Se cargan tres asientos: al 31/12/${anio} la refundición de resultados (ingresos y gastos del año contra "Resultados no asignados", ${res >= 0 ? 'ganancia' : 'pérdida'} de ${plata(Math.abs(res))}) y el asiento de cierre (activo, pasivo y patrimonio a cero), y al 1/1/${Number(anio) + 1} el asiento de apertura, que es el N.º 1 del ejercicio nuevo. El Balance y los saldos de ${anio} se siguen viendo antes del cierre; desde enero las cuentas de resultado arrancan en cero y el resultado de ${anio} queda en Resultados no asignados.`);
   if (!pin) return;
   try {
     await api(cerrado ? 'ejercicioReabrir' : 'ejercicioCerrar', { anio, pin });
@@ -2030,7 +2032,8 @@ function renderPatrimonio() {
     <div class="fila-saldo"><span>Activo (lo que tienen)</span><span class="num">${plata(p.activo)}</span></div>
     <div class="fila-saldo"><span>Pasivo (lo que deben)</span><span class="num">${plata(p.pasivo)}</span></div>
     <div class="fila-saldo fuerte"><span>Patrimonio neto</span><span class="num">${plata(p.neto)}</span></div>
-    <div class="fila-saldo sub"><span>Saldos iniciales</span><span class="num">${plata(p.inicial)}</span></div>
+    <div class="fila-saldo sub"><span>Saldos iniciales</span><span class="num">${plata(p.iniciales)}</span></div>
+    ${C.centavos(p.noAsignados) ? `<div class="fila-saldo sub"><span>Resultados no asignados (ejercicios cerrados)</span><span class="num">${plata(p.noAsignados)}</span></div>` : ''}
     <div class="fila-saldo sub"><span>Resultados de meses anteriores</span><span class="num">${plata(p.anteriores)}</span></div>
     <div class="fila-saldo sub"><span>${res >= 0 ? 'Ganancia' : 'Pérdida'} del mes</span><span class="num ${res < 0 ? 'negativo' : ''}">${plata(res)}</span></div>
     <p class="nota">${p.cuadra ? '✓ Cuadra: activo − pasivo = saldos iniciales + resultados.' : '⚠ No cuadra: revisá el asiento de apertura.'}</p>`;
@@ -2644,14 +2647,17 @@ function tilePrestamos(tile, r, mes) {
 /** Lo prestado y lo devuelto de un préstamo (toda la historia), según el lado: debemos (pasivo) o nos deben (activo). */
 function movPrestamo(codigo) {
   const meses = (app.estado.resumen || {})[codigo] || {};
+  // Sin los asientos del cierre de ejercicio: el cierre y la apertura no son préstamos ni devoluciones.
+  const cierres = (app.estado.resumenCierres || {})[codigo] || {};
   let d = 0;
   let h = 0;
   let futuro = 0;
   const mesHoy = hoyIso().slice(0, 7);
   const debemos = C.tipoDe(codigo) === 'pasivo';
   Object.keys(meses).forEach((m) => {
-    d += C.centavos(meses[m][0]); h += C.centavos(meses[m][1]);
-    if (m > mesHoy) futuro += C.centavos(meses[m][debemos ? 0 : 1]);
+    const x = cierres[m] || [0, 0];
+    d += C.centavos(meses[m][0]) - C.centavos(x[0]); h += C.centavos(meses[m][1]) - C.centavos(x[1]);
+    if (m > mesHoy) futuro += C.centavos(meses[m][debemos ? 0 : 1]) - C.centavos(x[debemos ? 0 : 1]);
   });
   // futuro: devoluciones cargadas con fecha de un mes que todavía no llegó (cuotas cargadas por adelantado).
   return { prestado: C.pesos(debemos ? h : d), devuelto: C.pesos(debemos ? d : h), futuro: C.pesos(futuro) };

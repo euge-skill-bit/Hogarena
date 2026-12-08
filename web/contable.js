@@ -205,11 +205,14 @@
     const pasivo = saldoHasta(resumen, '2', mes);
     const inicial = saldoHasta(resumen, '3', mes);
     const resultadoMes = resultado(resumen, mes);
-    const anteriores = resultadoHasta(resumen, mesAnterior(mes));
+    // Resultados todavía no refundidos de los meses anteriores. Con el ejercicio anterior cerrado, la refundición
+    // (clave 'AAAA-12~') deja las cuentas de resultado en cero y lo de antes queda en el patrimonio (3.x).
+    const anteriores = pesos(centavos(resultadoHasta(resumen, mes)) - centavos(resultadoMes));
+    const iniciales = saldoHasta(resumen, '3.1', mes);
     return {
       activo, pasivo,
       neto: pesos(centavos(activo) - centavos(pasivo)),
-      inicial, anteriores, resultadoMes,
+      inicial, iniciales, noAsignados: pesos(centavos(inicial) - centavos(iniciales)), anteriores, resultadoMes,
       cuadra: centavos(activo) - centavos(pasivo) === centavos(inicial) + centavos(anteriores) + centavos(resultadoMes),
     };
   }
@@ -237,11 +240,20 @@
 
   /** Libro mayor de una cuenta en un mes: saldo inicial, cada línea con saldo corrido y saldo final. */
   function mayor(codigo, lineasMes, resumen, mes) {
-    const inicial = saldoHasta(resumen, codigo, mesAnterior(mes));
+    // Saldo inicial: todo lo anterior al mes, también el cierre del ejercicio anterior (clave 'AAAA-12~'): en enero de
+    // un ejercicio cerrado arranca en cero y la apertura aparece como primer movimiento.
+    let d0 = 0;
+    let h0 = 0;
+    Object.keys(resumen).forEach((c) => {
+      if (c !== codigo && !c.startsWith(codigo + '.')) return;
+      Object.keys(resumen[c]).forEach((m) => { if (m < mes) { d0 += centavos(resumen[c][m][0]); h0 += centavos(resumen[c][m][1]); } });
+    });
+    const inicial = saldoNatural(codigo, pesos(d0), pesos(h0));
     let saldo = centavos(inicial);
+    const orden = (a, b) => (a.nro && b.nro ? a.nro - b.nro : a.numero - b.numero);
     const movs = lineasMes
       .filter((l) => l.cuenta === codigo)
-      .sort((a, b) => (a.fecha < b.fecha ? -1 : a.fecha > b.fecha ? 1 : a.numero - b.numero || a.linea - b.linea))
+      .sort((a, b) => (a.fecha < b.fecha ? -1 : a.fecha > b.fecha ? 1 : orden(a, b) || a.linea - b.linea))
       .map((l) => {
         saldo += centavos(saldoNatural(codigo, l.debe, l.haber));
         return Object.assign({}, l, { saldo: pesos(saldo) });

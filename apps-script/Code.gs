@@ -90,12 +90,13 @@ const URL_IPC = 'https://apis.datos.gob.ar/series/api/series/?ids=148.3_INIVELNA
 const CARPETA_RESPALDO = 'Hogareña respaldos';
 
 // Cuentas que la app necesita siempre (el resto lo arma la familia en la bienvenida).
-// Asientos formales del cierre de ejercicio (script v15): refundición de resultados y cierre patrimonial (31/12) y
-// apertura del ejercicio siguiente (1/1). Quedan en el Libro diario con su número, pero no entran en los saldos ni en el
-// Balance: la app ya calcula el resultado acumulado a partir de los movimientos, y si entraran se contaría dos veces.
+// Asientos del cierre de ejercicio (script v15): refundición de resultados y cierre patrimonial (31/12) y apertura del
+// ejercicio siguiente (1/1). Son asientos reales y mueven los saldos, como en un estudio: en `resumen` la refundición y
+// el cierre van en la clave 'AAAA-12~' (después de diciembre y antes de enero), así el Balance y los saldos al 31/12
+// se ven antes del cierre y desde enero las cuentas de resultado arrancan en cero y el patrimonio sale de la apertura.
 const TIPOS_FORMALES = ['refundicion', 'cierre', 'reapertura'];
 const esFormal = (f) => TIPOS_FORMALES.indexOf(f.tipo) >= 0;
-/** Las líneas de asiento que forman los saldos (todo menos los asientos formales del cierre de ejercicio). */
+/** Movimientos sin los asientos del cierre de ejercicio (para valuar antes del cierre: revaluación, cálculo del cierre). */
 function leerMovimientos() { return leer('asientos').filter((f) => !esFormal(f)); }
 /** Años con el ejercicio cerrado (tienen asiento de cierre). */
 function ejerciciosCerrados(filas) {
@@ -767,8 +768,8 @@ function estado(mes) {
   const limpiar = (r) => { delete r._fila; return r; };
   const cuentas = leer('cuentas').map(limpiar).map((c) => Object.assign(c, { orden: num(c.orden) }));
   const todas = leer('asientos');
-  // Los saldos, el Balance y todo lo demás salen de los movimientos; los asientos formales del cierre de ejercicio
-  // van aparte (`formales`), solo para el Libro diario.
+  // `filas`: los movimientos (conceptos, usos, tarjetas…); los asientos del cierre de ejercicio entran en `resumen`
+  // (saldos) y van aparte en `formales` (Diario y Mayor).
   const filas = todas.filter((f) => !esFormal(f));
   mes = /^\d{4}-\d{2}$/.test(mes || '') ? mes : hoy().slice(0, 7);
 
@@ -779,12 +780,18 @@ function estado(mes) {
   const porId = {};
   // Usos: en cuántos asientos distintos aparece cada cuenta (para el chip de Ajustes).
   const usosIds = {};
-  filas.forEach((f) => {
-    const m = f.fecha.slice(0, 7);
-    const r = (resumen[f.cuenta] = resumen[f.cuenta] || {});
+  // `resumenCierres`: la parte del resumen que viene de los asientos del cierre de ejercicio (para restarla donde se
+  // miran solo los movimientos, como lo prestado y devuelto de un préstamo).
+  const resumenCierres = {};
+  const sumar = (dest, f) => {
+    const m = f.tipo === 'refundicion' || f.tipo === 'cierre' ? f.fecha.slice(0, 4) + '-12~' : f.fecha.slice(0, 7);
+    const r = (dest[f.cuenta] = dest[f.cuenta] || {});
     const x = (r[m] = r[m] || [0, 0]);
     x[0] = redondear(x[0] + num(f.debe));
     x[1] = redondear(x[1] + num(f.haber));
+  };
+  todas.forEach((f) => { sumar(resumen, f); if (esFormal(f)) sumar(resumenCierres, f); });
+  filas.forEach((f) => {
     (porId[f.id] = porId[f.id] || []).push(f);
     (usosIds[f.cuenta] = usosIds[f.cuenta] || {})[f.id] = 1;
   });
@@ -881,6 +888,7 @@ function estado(mes) {
     hayPin: !!PropertiesService.getScriptProperties().getProperty('ADMIN_PIN'),
     // La app usa este número para saber qué funciones tiene el script publicado.
     formales,
+    resumenCierres,
     anulados,
     ejercicios: ejerciciosCerrados(todas),
     version: 15,
