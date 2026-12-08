@@ -448,6 +448,16 @@ prueba('balance por cuota: la compra se saca del mes y se reparte en los resúme
   assert.strictEqual(Object.values(x).reduce((a, b) => a + b, 0), 0); // el total no cambia
 });
 
+prueba('ticket: importe del QR como texto con formato local', () => {
+  const T = require('../web/ticket.js');
+  const qr = (imp) => 'https://www.afip.gob.ar/fe/qr/?p=' + Buffer.from(JSON.stringify({ ver: 1, fecha: '2026-12-06', cuit: 30712345678, ptoVta: 1, tipoCmp: 6, nroCmp: 1, importe: imp, moneda: 'PES', ctz: 1 })).toString('base64');
+  assert.strictEqual(T.leerQr(qr(243368.28)).importe, 243368.28);
+  assert.strictEqual(T.leerQr(qr('243368.28')).importe, 243368.28);
+  assert.strictEqual(T.leerQr(qr('243.368,28')).importe, 243368.28);
+  assert.strictEqual(T.leerQr(qr('243,368.28')).importe, 243368.28);
+  assert.strictEqual(T.leerQr(qr('243368,28')).importe, 243368.28);
+});
+
 prueba('ticket: QR fiscal de ARCA', () => {
   const T = require('../web/ticket.js');
   const qr = (o, base = 'https://www.afip.gob.ar/fe/qr/?p=') => base + Buffer.from(JSON.stringify(o)).toString('base64');

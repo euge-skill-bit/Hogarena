@@ -603,3 +603,7 @@ body.cargando .marca img { animation: pulso 1s infinite alternate; }
 
 .prest-detalle summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; font-weight: 600; }
 .prest-detalle .fila-mal td { background: var(--aviso); }
+
+/* Títulos de sección del Balance (Ingresos, Gastos, Capital de préstamos): quedan a la vista con el scroll horizontal. */
+#tabla-balance .seccion td:first-child { position: static; }
+#tabla-balance .seccion .fija { position: sticky; left: 10px; display: inline-block; }

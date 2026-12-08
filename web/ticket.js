@@ -41,6 +41,22 @@
    * { fecha, cuit, comprobante: 'Factura B 0003-00012345', tipoCmp, importe, importeOriginal, moneda, cotizacion, notaCredito }
    * `importe` está siempre en pesos (si el ticket es en otra moneda, se multiplica por la cotización).
    */
+  /**
+   * El importe del QR tiene que venir como número JSON (243368.28), pero algunos sistemas lo mandan como texto y con
+   * formato local ("243.368,28" o "243,368.28"). Se acepta cualquiera de las formas; el último separador es el decimal.
+   */
+  function numero(v) {
+    if (typeof v === 'number') return v;
+    let s = String(v === undefined || v === null ? '' : v).replace(/[^\d,.-]/g, '');
+    const ultimo = Math.max(s.lastIndexOf(','), s.lastIndexOf('.'));
+    if (ultimo >= 0 && s.length - ultimo - 1 !== 3) {
+      s = s.slice(0, ultimo).replace(/[.,]/g, '') + '.' + s.slice(ultimo + 1);
+    } else if (ultimo >= 0 && (s.match(/[.,]/g) || []).length > 1) {
+      s = s.replace(/[.,]/g, ''); // solo separadores de miles
+    } else s = s.replace(',', '.');
+    return Number(s);
+  }
+
   function leerQr(texto) {
     const t = String(texto || '').trim();
     const m = t.match(/^https?:\/\/(?:www\.)?(?:afip|arca)\.gob\.ar\/fe\/qr\/?\?(?:.*&)?p=([^&#]+)/i);
@@ -54,7 +70,7 @@
     if (!d || typeof d !== 'object' || !d.fecha || d.importe === undefined) return null;
     const fecha = String(d.fecha).slice(0, 10);
     if (!/^\d{4}-\d{2}-\d{2}$/.test(fecha)) return null;
-    const original = Math.round(Number(d.importe) * 100) / 100;
+    const original = Math.round(numero(d.importe) * 100) / 100;
     if (!isFinite(original) || original <= 0) return null;
     const moneda = String(d.moneda || 'PES').toUpperCase();
     const ctz = Number(d.ctz) || 1;

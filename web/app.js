@@ -2,7 +2,7 @@
 // App web sin compilación: habla con un Apps Script pegado a una planilla de Google Sheets.
 'use strict';
 
-const VERSION = '2.4.0';
+const VERSION = '2.4.1';
 // Versión mínima del script que esta app necesita (la manda `estado`).
 const VERSION_SCRIPT = 11;
 const LS_CONFIG = 'hog.config';
@@ -1344,7 +1344,7 @@ async function cargarTicket() {
   abrirFormCelular();
   if (t.notaCredito) toast('Es una nota de crédito (una devolución): revisá si conviene cargarla como Ingreso › Reintegros.', true);
   else if (mesCerrado(t.fecha.slice(0, 7))) toast(`El ticket es de ${nombreMes(t.fecha.slice(0, 7))}, que está cerrado: cambiá la fecha a un mes abierto.`, true);
-  else toast(previo.concepto ? 'Leído del ticket: revisá los datos y tocá Agregar.' : 'Leído del ticket: escribí el concepto, elegí categoría y medio, y tocá Agregar.');
+  else toast(`El QR dice ${plata(t.importe)}: revisá que coincida con el total del ticket. ` + (previo.concepto ? 'Después tocá Agregar.' : 'Escribí el concepto, elegí categoría y medio, y tocá Agregar.'));
   (previo.concepto ? $('#btn-guardar') : $('#m-concepto')).focus();
 }
 
@@ -1443,7 +1443,7 @@ function filasCapitalPrestamos(meses, cols, filaTotal) {
     .map((c) => ({ c, vals: meses.map((m) => C.pesos(C.centavos(((r[c.codigo] || {})[m] || [0, 0])[0]))) }))
     .filter((x) => x.vals.some((v) => C.centavos(v)));
   if (!lista.length) return '';
-  return `<tr class="seccion"><td colspan="${cols}">Capital de préstamos pagado (no es gasto: baja la deuda)</td></tr>`
+  return `<tr class="seccion"><td colspan="${cols}"><span class="fija">Capital de préstamos pagado (no es gasto: baja la deuda)</span></td></tr>`
     + lista.map((x) => filaTotal(esc(x.c.nombre), x.vals, '')).join('');
 }
 
@@ -1521,10 +1521,10 @@ function renderBalance() {
   const cols = meses.length + 2;
   $('#tabla-balance').innerHTML = `<thead><tr><th>Rubro</th>${meses.map((m) => `<th class="num${m === app.mes ? ' mes-actual' : ''}">${nombreMes(m, true)}</th>`).join('')}<th class="num">Total</th></tr></thead>
     <tbody>
-      <tr class="seccion"><td colspan="${cols}">Ingresos</td></tr>
+      <tr class="seccion"><td colspan="${cols}"><span class="fija">Ingresos</span></td></tr>
       ${b.ingresos.map(fila).join('')}
       ${filaTotal('Total ingresos', b.totalIngresos, 'total')}
-      <tr class="seccion"><td colspan="${cols}">Gastos</td></tr>
+      <tr class="seccion"><td colspan="${cols}"><span class="fija">Gastos</span></td></tr>
       ${b.gastos.map(fila).join('')}
       ${filaTotal('Total gastos', b.totalGastos, 'total')}
       ${filaTotal('Resultado del mes (ganancia o pérdida)', b.saldoMensual, 'resultado')}
