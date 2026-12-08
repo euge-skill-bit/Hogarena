@@ -2,14 +2,15 @@
 // App web sin compilación: habla con un Apps Script pegado a una planilla de Google Sheets.
 'use strict';
 
-const VERSION = '2.9.0';
+const VERSION = '2.10.0';
 // Versión mínima del script que esta app necesita (la manda `estado`).
-const VERSION_SCRIPT = 11;
+const VERSION_SCRIPT = 12;
 const LS_CONFIG = 'hog.config';
 const LS_CACHE = 'hog.cache';
 const LS_COLA = 'hog.cola';
 const LS_ULTIMOS = 'hog.ultimos';
-/** Comercios ya cargados con ticket: { cuit: { concepto, categoria, medio } } (por dispositivo). */
+/** Comercios ya cargados con ticket: { cuit: { concepto, categoria, medio } }. Desde el script v12 viven en la planilla
+ * (hoja Comercios, `estado.comercios`); esto queda como respaldo con un script viejo y se sube solo una vez. */
 const LS_CUITS = 'hog.cuits';
 const SS_PIN = 'hog.pin';
 
@@ -187,7 +188,7 @@ function opcionesAgrupadas(lista, elegido, vacio) {
 // se ven al instante y se mandan en orden al volver la conexión. Cada una lleva un opId, así
 // el script no las aplica dos veces si la respuesta se perdió.
 
-const ENCOLABLES = new Set(['asientoGuardar', 'asientoBorrar', 'conciliar', 'atajoGuardar', 'atajoBorrar']);
+const ENCOLABLES = new Set(['asientoGuardar', 'asientoBorrar', 'conciliar', 'atajoGuardar', 'atajoBorrar', 'comercioGuardar']);
 class ErrorRed extends Error {}
 
 async function llamar(accion, datos, opId) {
@@ -315,7 +316,30 @@ function aplicarLocal(op) {
     e.atajos = e.atajos.filter((a) => a.id !== d.id).concat([d]);
   } else if (op.accion === 'atajoBorrar') {
     e.atajos = e.atajos.filter((a) => a.id !== d.id);
+  } else if (op.accion === 'comercioGuardar' && e.comercios) {
+    (d.lista || []).forEach((x) => {
+      const ya = e.comercios.find((c) => c.cuit === x.cuit);
+      if (ya && d.soloNuevos) return;
+      e.comercios = e.comercios.filter((c) => c.cuit !== x.cuit).concat([x]);
+    });
   }
+}
+
+/** Lo recordado de un comercio por CUIT: primero lo de la planilla (compartido), si no lo de este dispositivo. */
+function comercioDe(cuit) {
+  const c = ((app.estado && app.estado.comercios) || []).find((x) => x.cuit === cuit);
+  return c || leerLS(LS_CUITS, {})[cuit] || {};
+}
+
+/** Con el script v12, lo que este dispositivo aprendió de tickets antes se sube una vez a la planilla (sin pisar nada). */
+let comerciosSubidos = false;
+function subirComerciosLocales() {
+  if (comerciosSubidos || !app.estado || !app.estado.comercios) return;
+  comerciosSubidos = true;
+  const locales = leerLS(LS_CUITS, {});
+  const ya = new Set(app.estado.comercios.map((c) => c.cuit));
+  const lista = Object.keys(locales).filter((k) => !ya.has(k)).map((cuit) => Object.assign({ cuit }, locales[cuit]));
+  if (lista.length) api('comercioGuardar', { lista, soloNuevos: true }).catch(() => { comerciosSubidos = false; });
 }
 
 function sumarResumen(l, signo) {
@@ -357,6 +381,7 @@ function aplicarEstado(j) {
   avisarVersionScript();
   render();
   revisarBienvenida();
+  subirComerciosLocales();
 }
 
 function desdeCache(mes) {
@@ -1118,9 +1143,17 @@ async function guardarMovimiento(otro) {
   guardarLS(LS_ULTIMOS, ult);
   // Lo cargado con un ticket se recuerda por CUIT, para completar solo la próxima vez.
   if (datos.origen === 'ticket' && app.ticketCuit) {
+    const recordado = { concepto, categoria: m.categoria, medio: m.medio };
     const cuits = leerLS(LS_CUITS, {});
-    cuits[app.ticketCuit] = { concepto, categoria: m.categoria, medio: m.medio };
+    cuits[app.ticketCuit] = recordado;
     guardarLS(LS_CUITS, cuits);
+    // Con el script v12 se comparte en la planilla (sin conexión queda en la cola, como los movimientos).
+    if (app.estado && app.estado.comercios) {
+      const ya = app.estado.comercios.find((c) => c.cuit === app.ticketCuit) || {};
+      if (ya.concepto !== concepto || ya.categoria !== m.categoria || ya.medio !== m.medio) {
+        api('comercioGuardar', { lista: [Object.assign({ cuit: app.ticketCuit }, recordado)] }).catch(() => {});
+      }
+    }
   }
   limpiarForm(true);
   if (!otro) cerrarFormCelular();
@@ -1384,7 +1417,7 @@ async function cargarTicket() {
   if (app.editando) cancelarEdicion();
   app.tipo = 'gasto';
   renderForm();
-  const previo = leerLS(LS_CUITS, {})[t.cuit] || {};
+  const previo = comercioDe(t.cuit);
   $('#m-fecha').value = t.fecha;
   $('#m-monto').value = formato.format(t.importe);
   $('#m-concepto').value = previo.concepto || '';

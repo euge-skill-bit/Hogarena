@@ -58,6 +58,13 @@ const HOJAS = {
     cols: ['prestamo', 'cuota', 'vencimiento', 'monto', 'actualizado', 'usuario'],
     texto: ['prestamo', 'vencimiento'],
   },
+  // Comercios ya cargados con ticket (script v12): por CUIT, el concepto, la categoría y el medio de la última vez.
+  // Lo comparten las dos personas, para que el ticket complete solo aunque lo haya escaneado la otra.
+  comercios: {
+    nombre: 'Comercios',
+    cols: ['cuit', 'concepto', 'categoria', 'medio', 'actualizado', 'usuario'],
+    texto: ['cuit', 'categoria', 'medio'],
+  },
   historial: {
     nombre: 'Historial',
     cols: ['fecha', 'accion', 'usuario', 'detalle'],
@@ -479,6 +486,35 @@ const ACCIONES = {
     return { cuotas: cuotas.length };
   },
 
+  /**
+   * Recordar comercios de tickets: { lista: [{ cuit, concepto, categoria, medio }], soloNuevos }.
+   * Actualiza la fila de cada CUIT (o la agrega). Con soloNuevos no toca los que ya están (para subir lo que
+   * cada dispositivo tenía guardado antes de la v12). Nunca toca asientos.
+   */
+  comercioGuardar: (d, usuario) => {
+    const lista = (d.lista || []).slice(0, 500);
+    const filas = leer('comercios');
+    const porCuit = {};
+    filas.forEach((r) => { porCuit[r.cuit] = r; });
+    const nuevas = [];
+    lista.forEach((x) => {
+      const cuit = String(x.cuit || '').replace(/\D/g, '');
+      if (cuit.length !== 11) return;
+      const fila = {
+        cuit, concepto: String(x.concepto || '').slice(0, 100), categoria: String(x.categoria || ''), medio: String(x.medio || ''),
+        actualizado: ahoraIso(), usuario,
+      };
+      const ya = porCuit[cuit];
+      if (ya) {
+        if (d.soloNuevos) return;
+        fila._fila = ya._fila;
+        escribir('comercios', fila);
+      } else if (!nuevas.some((n) => n.cuit === cuit)) nuevas.push(fila);
+    });
+    if (nuevas.length) insertarVarias('comercios', nuevas);
+    return { guardados: nuevas.length };
+  },
+
   /** Cotizaciones del día (DolarAPI), con caché de 30 minutos. Si la fuente falla, devuelve la última guardada. */
   cotizaciones: () => ({ cotizaciones: cotizacionesAlDia(true) }),
 
@@ -674,6 +710,7 @@ function estado(mes) {
     inversiones,
     resumenes: leer('resumenes').map((r) => ({ tarjeta: r.tarjeta, mes: r.mes, cierre: r.cierre, vencimiento: r.vencimiento })),
     cronogramas: leer('cronogramas').map((r) => ({ prestamo: r.prestamo, cuota: num(r.cuota), vencimiento: r.vencimiento, monto: num(r.monto) })),
+    comercios: leer('comercios').map((r) => ({ cuit: r.cuit, concepto: r.concepto, categoria: r.categoria, medio: r.medio })),
     cotizaciones: cotizacionesAlDia(false),
     ipc: ipcAlDia(false),
     config: configFamilia(),
@@ -685,7 +722,7 @@ function estado(mes) {
     ultimaFecha: ultimo,
     hayPin: !!PropertiesService.getScriptProperties().getProperty('ADMIN_PIN'),
     // La app usa este número para saber qué funciones tiene el script publicado.
-    version: 11,
+    version: 12,
   };
 }
 
