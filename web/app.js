@@ -2,7 +2,7 @@
 // App web sin compilación: habla con un Apps Script pegado a una planilla de Google Sheets.
 'use strict';
 
-const VERSION = '2.8.3';
+const VERSION = '2.9.0';
 // Versión mínima del script que esta app necesita (la manda `estado`).
 const VERSION_SCRIPT = 11;
 const LS_CONFIG = 'hog.config';
@@ -2369,12 +2369,12 @@ function renderCuotasMes() {
     total += suma;
     return `<div class="tarj-bloque"><div class="tarj-cabeza"><b>${esc(c.nombre)}</b><span class="num">${plata(C.pesos(suma))}</span></div>
       <ul class="lista-simple">${items.map((i) => `<li><span>${fechaCorta(i.fecha)} · ${esc(i.concepto || '')} <span class="etiqueta">cuota ${i.cuota}</span>${i.fecha >= inicio ? ' <span class="etiqueta">compra de este mes</span>' : ''}</span><span class="num">${plata(i.monto)}</span></li>`).join('')}</ul>
-      ${r ? `<p class="nota">Resumen ${nombreMes(r.mes, true)}: ${textoFechasResumen(r)}</p>` : ''}</div>`;
+      ${r ? `<p class="nota">${nombreResumen(r)}: ${textoFechasResumen(r)}</p>` : ''}</div>`;
   }).join('');
   sec.hidden = !bloques;
   if (!bloques) return;
   $('#cuotas-mes-total').textContent = `· ${plata(C.pesos(total))}`;
-  $('#cuotas-mes-nota').textContent = `Cuotas que entran en los resúmenes de ${nombreMes(app.mes)}, igual que en Indicadores › Tarjetas a pagar. Son informativas: cada compra ya se contó completa el mes en que se hizo (las de este mes están en la lista de arriba).`;
+  $('#cuotas-mes-nota').textContent = `Cuotas de los resúmenes que cierran en ${nombreMes(app.mes)} (se pagan cuando vencen, abajo dice cuándo), igual que en Indicadores › Tarjetas a pagar. Son informativas: cada compra ya se contó completa el mes en que se hizo (las de este mes están en la lista de arriba).`;
   $('#cuotas-mes-lista').innerHTML = bloques;
 }
 
@@ -2407,6 +2407,14 @@ function fechaDMA(iso) {
 }
 
 /** "cierra 28/12/26 · vence 08/01/27", con "(estimado)" en lo que sale del día fijo y no de la fecha real. */
+/**
+ * Cada resumen se nombra por el mes en que se paga (pedido de la usuaria): "A pagar en ene 27".
+ * Sin vencimiento conocido queda el mes de cierre.
+ */
+function nombreResumen(x, largo) {
+  return x.vence ? `A pagar en ${nombreMes(x.vence.slice(0, 7), !largo)}` : `Resumen ${nombreMes(x.mes, !largo)}`;
+}
+
 function textoFechasResumen(x) {
   const est = '<small class="estimado">(estimado)</small>';
   if (!x.cierre) return '';
@@ -2598,7 +2606,7 @@ async function pagarResumen(codigo, mes) {
   // Confirmación por si se tocó sin querer (pedido de la usuaria).
   const si = await pedir({
     titulo: 'Registrar pago del resumen',
-    texto: `¿Querés registrar el pago del resumen de ${nombreMes(mes)} de ${c.nombre} por ${plata(x.pendiente)}? Se completa el formulario para que lo revises; no se guarda hasta que toques Agregar.`,
+    texto: `¿Querés registrar el pago de ${c.nombre} ${nombreResumen(x, true).replace('A pagar', 'que vence')}${x.cierre ? ` (cerró el ${fechaDMA(x.cierre)})` : ''} por ${plata(x.pendiente)}? Se completa el formulario para que lo revises; no se guarda hasta que toques Agregar.`,
     boton: 'Sí, completar el pago',
     destructivo: true,
   });
@@ -2608,7 +2616,7 @@ async function pagarResumen(codigo, mes) {
   renderForm();
   $('#m-fecha').value = x.vence || hoyIso();
   $('#m-destino').value = codigo;
-  $('#m-concepto').value = `Pago resumen ${nombreMes(mes, true)} ${c.nombre}`.slice(0, 100);
+  $('#m-concepto').value = `Pago ${c.nombre}${x.vence ? ' vto ' + fechaDMA(x.vence) : ' resumen ' + nombreMes(mes, true)}`.slice(0, 100);
   $('#m-monto').value = formato.format(x.pendiente);
   $('#m-impuestos').value = '';
   const ult = (leerLS(LS_ULTIMOS, {}).pago_tarjeta || {}).medio;
@@ -2617,7 +2625,7 @@ async function pagarResumen(codigo, mes) {
   actualizarPrevia();
   irA('movimientos');
   abrirFormCelular();
-  avisoPrecarga(`Pago del resumen de ${nombreMes(mes)} de ${c.nombre}: todavía no se guardó. Revisá la fecha (dice la del vencimiento), la cuenta de la que sale y el monto, y tocá Agregar. Después vas a poder deshacerlo.`);
+  avisoPrecarga(`Pago de ${c.nombre}, ${nombreResumen(x, true).toLowerCase()}: todavía no se guardó. Revisá la fecha (dice la del vencimiento), la cuenta de la que sale y el monto, y tocá Agregar. Después vas a poder deshacerlo.`);
   $('#m-fecha').focus();
 }
 
@@ -2744,7 +2752,7 @@ function renderTarjetasAPagar() {
     const t = datosTarjeta(c);
     const sinDias = (!Number(c.cierre) || !Number(c.vencimiento)) && !Object.keys(t.fechas).length;
     const filas = pendientes.map((x) => `<details class="resumen-tarj estado-${x.estado.replace(' ', '-')}">
-      <summary><span class="r-mes">Resumen ${nombreMes(x.mes, true)}</span>
+      <summary><span class="r-mes">${nombreResumen(x)}</span>
         ${sinDias ? '<span class="r-fechas">compras del mes</span>' : `<span class="r-fechas">${textoFechasResumen(x)}</span>`}
         <span class="etiqueta r-estado">${ESTADOS_RESUMEN[x.estado]}</span>
         <span class="num r-monto">${plata(x.pendiente)}</span></summary>
