@@ -2,7 +2,7 @@
 // App web sin compilación: habla con un Apps Script pegado a una planilla de Google Sheets.
 'use strict';
 
-const VERSION = '2.3.4';
+const VERSION = '2.3.5';
 // Versión mínima del script que esta app necesita (la manda `estado`).
 const VERSION_SCRIPT = 10;
 const LS_CONFIG = 'hog.config';
@@ -1432,6 +1432,20 @@ function exportarCsvDiario() {
 
 // ───────────────────────── Balance ─────────────────────────
 
+/**
+ * Capital de préstamos devuelto por mes: no es gasto (baja la deuda), pero sale plata. Se muestra aparte, debajo
+ * del resultado, para ver el pago completo de la cuota (los intereses ya están en gastos). Solo préstamos que debemos.
+ */
+function filasCapitalPrestamos(meses, cols, filaTotal) {
+  const r = app.estado.resumen || {};
+  const lista = prestamos().filter((c) => C.tipoDe(c.codigo) === 'pasivo')
+    .map((c) => ({ c, vals: meses.map((m) => C.pesos(C.centavos(((r[c.codigo] || {})[m] || [0, 0])[0]))) }))
+    .filter((x) => x.vals.some((v) => C.centavos(v)));
+  if (!lista.length) return '';
+  return `<tr class="seccion"><td colspan="${cols}">Capital de préstamos pagado (no es gasto: baja la deuda)</td></tr>`
+    + lista.map((x) => filaTotal(esc(x.c.nombre), x.vals, '')).join('');
+}
+
 function renderBalance() {
   const e = app.estado;
   const meses = C.mesesHasta(app.mes, app.balanceMeses);
@@ -1474,6 +1488,7 @@ function renderBalance() {
       ${filaTotal('Total gastos', b.totalGastos, 'total')}
       ${filaTotal('Resultado del mes (ganancia o pérdida)', b.saldoMensual, 'resultado')}
       ${real ? '' : filaTotal('Resultado acumulado', b.acumulado, '')}
+      ${real ? '' : filasCapitalPrestamos(meses, cols, filaTotal)}
     </tbody>`;
   renderSaldos();
   renderPatrimonio();
@@ -2266,12 +2281,39 @@ function renderPrestamos() {
     return `<div class="prest-tarjeta"><h3>${esc(c.nombre)}</h3>
       <p>${debemos ? 'Falta pagar' : 'Nos deben'}: <strong>${plata(p.pendiente)}</strong> <small class="nota">de ${plata(p.prestado)} (capital)</small></p>
       ${p.crono.length ? `<p class="nota">${p.crono.length} cuotas por ${plata(p.totalCuotas)} = capital ${plata(p.prestado)} + intereses y gastos <strong>${plata(p.intereses)}</strong></p>` : ''}
-      ${prox}${avisoPrestamo(p, debemos)}
+      ${prox}${avisoPrestamo(p, debemos)}${detallePrestamo(c.codigo, p, debemos)}
       <div class="botones">
         ${hayScript ? `<button type="button" class="secundario" data-cronograma="${c.codigo}">📅 Cronograma</button>` : ''}
         ${debemos && q ? `<button type="button" class="primario" data-pagar-cuota="${c.codigo}">Pagar cuota ${q.cuota}</button>` : ''}
       </div></div>`;
   }).join('') + (hayScript ? '' : '<p class="nota">Para cargar el cronograma de cuotas hay que actualizar el script de la planilla (versión 10).</p>');
+}
+
+/**
+ * Mes por mes: lo que entró del préstamo, el capital devuelto según lo cargado y el capital que dice el cronograma.
+ * Sirve para encontrar cuotas cargadas de más, en otro mes o sin separar los intereses (⚠ donde no coincide).
+ */
+function detallePrestamo(codigo, p, debemos) {
+  const meses = (app.estado.resumen || {})[codigo] || {};
+  const esperado = {};
+  p.tabla.forEach((q) => { const m = (q.vencimiento || '').slice(0, 7); if (m) esperado[m] = (esperado[m] || 0) + C.centavos(q.capital); });
+  const lista = [...new Set([...Object.keys(meses), ...Object.keys(esperado)])].sort();
+  if (!lista.length) return '';
+  const mesHoy = hoyIso().slice(0, 7);
+  let malos = 0;
+  const filas = lista.map((m) => {
+    const x = meses[m] || [0, 0];
+    const entro = C.centavos(debemos ? x[1] : x[0]);
+    const pago = C.centavos(debemos ? x[0] : x[1]);
+    const esp = esperado[m] || 0;
+    const mal = p.crono.length && (m <= mesHoy || pago) && Math.abs(pago - esp) > 100;
+    if (mal) malos++;
+    return `<tr${mal ? ' class="fila-mal"' : ''}><td>${nombreMes(m, true)}</td><td class="num">${entro ? plata(C.pesos(entro)) : ''}</td>
+      <td class="num">${pago ? plata(C.pesos(pago)) : ''}</td><td class="num">${esp ? plata(C.pesos(esp)) : ''}</td><td>${mal ? '⚠' : ''}</td></tr>`;
+  }).join('');
+  return `<details class="prest-detalle"${malos ? ' open' : ''}><summary>Mes por mes${malos ? ` · ${malos} ${malos === 1 ? 'mes no coincide' : 'meses no coinciden'} con el cronograma` : ''}</summary>
+    <p class="nota">"Devuelto" es lo que bajó la deuda según los movimientos (capital). Tiene que coincidir con el capital del cronograma de ese mes. Donde no coincide (⚠), revisá los movimientos de ese mes: puede haber una cuota de más, en otro mes o con los intereses adentro.</p>
+    <div class="tabla-caja"><table class="tabla"><thead><tr><th>Mes</th><th class="num">${debemos ? 'Recibido' : 'Prestado'}</th><th class="num">Devuelto</th><th class="num">Capital del cronograma</th><th></th></tr></thead><tbody>${filas}</tbody></table></div></details>`;
 }
 
 /** Avisos de un préstamo cuando lo cargado no cierra: devoluciones con fecha futura o más devuelto que el capital. */

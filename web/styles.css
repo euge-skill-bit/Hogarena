@@ -600,3 +600,6 @@ body.cargando .marca img { animation: pulso 1s infinite alternate; }
 .prest-tarjeta .botones { display: flex; gap: 8px; flex-wrap: wrap; }
 .prest-tarjeta .botones button { min-height: 44px; }
 @media (max-width: 760px) { .cro-armar { grid-template-columns: 1fr 1fr; } .cro-armar button { grid-column: 1 / -1; } }
+
+.prest-detalle summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; font-weight: 600; }
+.prest-detalle .fila-mal td { background: var(--aviso); }
