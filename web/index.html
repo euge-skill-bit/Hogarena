@@ -81,7 +81,7 @@
 
       <!-- Carga: arranca contraída. En la PC se abre con "＋ Nuevo movimiento" (o N); en el celular con "+" como pantalla completa. -->
       <div id="barra-nuevo" class="barra-nuevo solo-pc">
-        <button type="button" id="btn-abrir-form" class="primario">＋ Nuevo movimiento <kbd>N</kbd></button>
+        <button type="button" id="btn-abrir-form" class="primario" aria-expanded="false" aria-controls="form-mov">＋ Nuevo movimiento <kbd>N</kbd></button>
         <button type="button" id="btn-ticket-barra" class="dictar" title="Leer el QR fiscal de un ticket"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h2v2h-2zM18 14h2v2h-2zM14 18h2v2h-2zM18 18h2v2h-2zM16 16h2v2h-2z"/></svg>Ticket</button>
         <button type="button" id="btn-dictar-barra" class="dictar" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>Dictar</button>
       </div>
@@ -403,7 +403,7 @@
               <li>Elegí el tipo: Gasto, Ingreso, Pago de tarjeta, Transferencia o Préstamo.</li>
               <li>En Préstamo elegís "¿Qué pasó?": pedimos un préstamo (entra plata), pagamos una cuota o devolvimos, le prestamos plata a alguien o nos devolvieron. Si el préstamo todavía no existe, elegí "＋ Nuevo préstamo…" en la lista y se crea ahí mismo. Al pagar una cuota poné en Capital lo que baja la deuda y en "Intereses de la cuota" los intereses, comisiones e impuestos (eso es gasto); en Cuotas, cuál pagás (ej. 3/12). Más en el tema "Préstamos y cronograma".</li>
               <li>Cuando "Pagar cuota" o "💳 Registrar pago" completan el formulario, arriba aparece un aviso amarillo: todavía no se guardó nada. Revisá y tocá Agregar, o "Descartar" para dejarlo sin cargar.</li>
-              <li>Para que la lista se vea limpia, el formulario de carga arranca cerrado. En la PC tocá "＋ Nuevo movimiento" (o la tecla N): Tab pasa de campo y Enter agrega. La × o Esc lo cierran sin guardar nada. En el celular tocá "+". Ticket y Dictar están al lado del botón. En Diario y Mayor no aparece: tocá N o volvé a Planilla.</li>
+              <li>Para que la lista se vea limpia, el formulario de carga arranca cerrado. En la PC tocá "＋ Nuevo movimiento" (o la tecla N): Tab pasa de campo y Enter agrega. Para cerrarlo sin cargar nada, tocá el mismo botón (pasa a decir "✕ Cerrar el formulario"), la × o Esc: no se guarda nada. En el celular tocá "+". Ticket y Dictar están al lado del botón. En Diario y Mayor no aparece: tocá N o volvé a Planilla.</li>
               <li>Agregar guarda y cierra el formulario. "Guardar y otro" guarda y lo deja abierto, vacío, con el mismo tipo y la misma fecha, para cargar varios seguidos.</li>
               <li>Para editar, hacé doble clic en el movimiento (en el celular, tocalo): se abre el formulario con sus datos.</li>
               <li>Al escribir el concepto, Hogareña completa la categoría y el medio de pago de la última vez.</li>

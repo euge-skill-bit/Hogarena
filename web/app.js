@@ -2,7 +2,7 @@
 // App web sin compilación: habla con un Apps Script pegado a una planilla de Google Sheets.
 'use strict';
 
-const VERSION = '2.8.0';
+const VERSION = '2.8.1';
 // Versión mínima del script que esta app necesita (la manda `estado`).
 const VERSION_SCRIPT = 11;
 const LS_CONFIG = 'hog.config';
@@ -644,7 +644,7 @@ function renderMovimientos() {
   $('#sub-mayor').hidden = app.sub !== 'mayor';
   $('#filtros').hidden = app.sub === 'mayor';
   if (app.sub !== 'planilla' && !app.editando) cerrarFormCelular();
-  $('#barra-nuevo').hidden = app.sub !== 'planilla' || $('#form-mov').classList.contains('abierto');
+  $('#barra-nuevo').hidden = app.sub !== 'planilla' && !$('#form-mov').classList.contains('abierto');
   $('#chips-filtros').hidden = app.sub === 'mayor';
   const vb = $('#volver-balance');
   vb.hidden = !app.desdeBalance;
@@ -1241,13 +1241,27 @@ function esCelular() {
 /** Abre el formulario de carga: en la PC se despliega en su lugar; en el celular es pantalla completa. */
 function abrirFormCelular() {
   $('#form-mov').classList.add('abierto');
-  $('#barra-nuevo').hidden = true;
+  botonNuevo(true);
   if (esCelular()) document.body.style.overflow = 'hidden';
+}
+/** El botón de la barra abre y cierra el formulario (pedido de la usuaria: tocarlo de nuevo lo cierra). */
+function botonNuevo(abierto) {
+  const b = $('#btn-abrir-form');
+  b.innerHTML = abierto ? '✕ Cerrar el formulario <kbd>Esc</kbd>' : '＋ Nuevo movimiento <kbd>N</kbd>';
+  b.classList.toggle('primario', !abierto);
+  b.classList.toggle('secundario', abierto);
+  b.setAttribute('aria-expanded', String(abierto));
+  $('#barra-nuevo').classList.toggle('con-form', abierto);
+}
+function alternarForm() {
+  if (!$('#form-mov').classList.contains('abierto')) return nuevoMovimiento();
+  if (app.editando) cancelarEdicion(); else cerrarFormCelular();
 }
 /** Lo cierra (sin borrar lo escrito: si se vuelve a abrir, sigue ahí). */
 function cerrarFormCelular() {
   const estabaAbierto = $('#form-mov').classList.contains('abierto');
   $('#form-mov').classList.remove('abierto');
+  botonNuevo(false);
   $('#barra-nuevo').hidden = app.sub !== 'planilla';
   document.body.style.overflow = '';
   if (estabaAbierto && !esCelular() && $('#form-mov').contains(document.activeElement)) $('#btn-abrir-form').focus();
@@ -3675,7 +3689,7 @@ function conectarEventos() {
   });
 
   $('#fab-nuevo').addEventListener('click', nuevoMovimiento);
-  $('#btn-abrir-form').addEventListener('click', nuevoMovimiento);
+  $('#btn-abrir-form').addEventListener('click', alternarForm);
   $('#btn-ticket-barra').addEventListener('click', cargarTicket);
   $('#btn-dictar-barra').addEventListener('click', abrirVoz);
   $('#fab-voz').addEventListener('click', abrirVoz);

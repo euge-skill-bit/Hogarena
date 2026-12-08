@@ -179,7 +179,10 @@ main { max-width: 1280px; margin: 0 auto; padding: 8px 28px 40px; }
 .form-mov:not(.abierto) { display: none; }
 .barra-nuevo { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .barra-nuevo[hidden] { display: none !important; }
-.barra-nuevo .primario { min-height: 44px; padding: 0 18px; font-size: 15px; }
+.barra-nuevo #btn-abrir-form { min-height: 44px; padding: 0 18px; font-size: 15px; }
+/* Con el formulario abierto, Ticket y Dictar ya están en su cabecera. */
+.barra-nuevo.con-form .dictar { display: none; }
+.barra-nuevo .secundario kbd { border-color: var(--borde-fuerte); }
 .barra-nuevo kbd { font: inherit; font-size: 12px; border: 1px solid rgba(255, 255, 255, .6); border-radius: 4px; padding: 0 5px; margin-left: 6px; opacity: .85; }
 .dictar { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--borde-fuerte); background: #fff; border-radius: 999px; min-height: 36px; padding: 0 14px; font-weight: 600; color: var(--acento); }
 .form-campos { display: grid; grid-template-columns: 140px minmax(160px, 2fr) 130px repeat(auto-fit, minmax(140px, 1fr)); gap: 8px; align-items: end; }
