@@ -252,6 +252,7 @@
               <button id="btn-arqueo" class="secundario">Hacer arqueo</button>
               <button id="btn-revaluar" class="secundario" hidden>Revaluar US$ y €</button>
               <button id="btn-cerrar-mes" class="oscuro">Cerrar mes</button>
+              <button id="btn-ejercicio" class="secundario" hidden>Cerrar el ejercicio</button>
             </div>
           </section>
         </aside>
@@ -495,7 +496,13 @@
               <li>En Indicadores › Gastos fijos y variables ves cuánto del gasto del mes es fijo y cuánto variable, con el detalle de los fijos.</li></ul></details>
             <details><summary>Cierre de mes</summary><ul>
               <li>Cuando el mes está completo y conciliado, se cierra con el PIN desde Balance o Ajustes. Un mes cerrado no se puede editar ni borrar.</li>
-              <li>Para corregir algo de un mes cerrado se carga un movimiento de ajuste en el mes abierto. Reabrir un mes también necesita el PIN y queda registrado.</li></ul></details>
+              <li>En un mes abierto, borrar es corregir un borrador: el movimiento se borra y queda anotado en el historial de cambios.</li>
+              <li>En un mes cerrado no se borra ni se cambia nada. Para dejar sin efecto un movimiento, tocá ⊘ "Anular" (o 🗑 o ✎ sobre él): se carga con fecha de hoy un contraasiento, con las mismas cuentas y el Debe y el Haber invertidos, y el original queda marcado "anulado". El efecto se ve en el mes de hoy, que es donde se registra la corrección. Si había que corregirlo, después cargá el movimiento correcto. Así no hace falta reabrir el mes. Reabrir un mes sigue siendo posible con el PIN y queda registrado.</li></ul></details>
+            <details><summary>Cierre del ejercicio</summary><ul>
+              <li>El ejercicio es el año calendario. Cuando cerraste diciembre (y todos los meses del año con movimientos), en Balance, mirando diciembre, tocá "Cerrar el ejercicio" con el PIN.</li>
+              <li>Se cargan tres asientos: al 31/12 la refundición de resultados (cada cuenta de ingreso y de gasto con su saldo del año, contra "Resultados no asignados" en 3 Patrimonio) y el asiento de cierre (activo, pasivo y patrimonio a cero), y al 1/1 del año siguiente el asiento de apertura, que es el N.º 1 del ejercicio nuevo.</li>
+              <li>Son asientos formales: se ven en el Libro diario y en el Diario descargado, pero no cambian los saldos ni el Balance, que Hogareña ya calcula con todos los movimientos (si no, el resultado se contaría dos veces). Por eso el Balance de diciembre sigue mostrando la ganancia o pérdida del mes.</li>
+              <li>Con el ejercicio cerrado no se pueden reabrir sus meses. Para corregir, "Reabrir el ejercicio" (con el PIN) quita esos tres asientos; después reabrís el mes, corregís y volvés a cerrar.</li></ul></details>
             <details><summary>Descargar (Excel, CSV y compensaciones)</summary><ul>
               <li>En Movimientos tocá "⬇ Descargar…" (también está en Ajustes › Datos). Elegís Desde y Hasta para bajar uno o varios meses (hasta 36), y qué querés: "Planilla" (los movimientos con las mismas columnas que ves en pantalla: fecha, rubro, categoría, concepto, monto con signo, medio, cuotas, notas y quién) o "Libro diario" (cada asiento con sus líneas, Debe y Haber). El formato puede ser Excel (.xlsx) o CSV. Si hay filtros puestos, podés bajar solo lo que coincide.</li>
               <li>La opción "Compensaciones" arma un archivo con los impuestos y servicios pagados en el mes elegido (rubro Imp-Serv): tres columnas, "Vencimiento", "IMPUESTOS / SERVICIOS" y "Valor factura".</li>

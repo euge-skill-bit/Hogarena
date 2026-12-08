@@ -22,11 +22,12 @@ const HOJAS = {
   asientos: {
     nombre: 'Asientos',
     cols: ['id', 'numero', 'linea', 'fecha', 'concepto', 'cuenta', 'debe', 'haber', 'tipo', 'cuotas',
-      'notas', 'usuario', 'conciliado', 'origen', 'creado', 'actualizado', 'vencimiento', 'moneda', 'montoOrig', 'cotizacion'],
+      'notas', 'usuario', 'conciliado', 'origen', 'creado', 'actualizado', 'vencimiento', 'moneda', 'montoOrig', 'cotizacion', 'anula'],
     // `vencimiento`: fecha de vencimiento de la factura (impuestos y servicios), para las compensaciones.
     // `moneda`, `montoOrig`, `cotizacion` (script v5): en las líneas de cuentas en moneda extranjera, el monto en esa
     // moneda y la cotización usada. `debe`/`haber` siguen siempre en pesos (la partida doble se hace en pesos).
-    texto: ['id', 'fecha', 'concepto', 'cuenta', 'tipo', 'cuotas', 'notas', 'usuario', 'conciliado', 'origen', 'vencimiento', 'moneda'],
+    // `anula` (script v15): en un contraasiento, el id del asiento que deja sin efecto (el original no se toca).
+    texto: ['id', 'fecha', 'concepto', 'cuenta', 'tipo', 'cuotas', 'notas', 'usuario', 'conciliado', 'origen', 'vencimiento', 'moneda', 'anula'],
   },
   cierres: {
     nombre: 'Cierres',
@@ -89,6 +90,20 @@ const URL_IPC = 'https://apis.datos.gob.ar/series/api/series/?ids=148.3_INIVELNA
 const CARPETA_RESPALDO = 'Hogareña respaldos';
 
 // Cuentas que la app necesita siempre (el resto lo arma la familia en la bienvenida).
+// Asientos formales del cierre de ejercicio (script v15): refundición de resultados y cierre patrimonial (31/12) y
+// apertura del ejercicio siguiente (1/1). Quedan en el Libro diario con su número, pero no entran en los saldos ni en el
+// Balance: la app ya calcula el resultado acumulado a partir de los movimientos, y si entraran se contaría dos veces.
+const TIPOS_FORMALES = ['refundicion', 'cierre', 'reapertura'];
+const esFormal = (f) => TIPOS_FORMALES.indexOf(f.tipo) >= 0;
+/** Las líneas de asiento que forman los saldos (todo menos los asientos formales del cierre de ejercicio). */
+function leerMovimientos() { return leer('asientos').filter((f) => !esFormal(f)); }
+/** Años con el ejercicio cerrado (tienen asiento de cierre). */
+function ejerciciosCerrados(filas) {
+  const r = {};
+  (filas || leer('asientos')).forEach((f) => { if (f.tipo === 'cierre') r[String(f.fecha).slice(0, 4)] = true; });
+  return r;
+}
+
 const CUENTAS_BASE = [
   ['1', 'Activo', ''], ['2', 'Pasivo', ''], ['3', 'Patrimonio', ''], ['4', 'Ingresos', ''], ['5', 'Gastos', ''],
   ['3.1', 'Saldos iniciales', ''],
@@ -287,8 +302,9 @@ const ACCIONES = {
     const id = texto(d.id, 40);
     const lineas = leer('asientos').filter((f) => f.id === id);
     if (!lineas.length) return { borrado: false };
+    if (esFormal(lineas[0])) throw new Error('Los asientos del cierre de ejercicio se quitan reabriendo el ejercicio (con el PIN).');
     if (mesesCerrados().has(lineas[0].fecha.slice(0, 7))) {
-      throw new Error('Ese asiento es de un mes cerrado y no se puede borrar. Cargá un ajuste.');
+      throw new Error('Ese asiento es de un mes cerrado y no se puede borrar: anulalo con un contraasiento.');
     }
     if (lineas[0].tipo === 'apertura') exigirPin(d.pin);
     insertar('historial', {
@@ -296,6 +312,135 @@ const ACCIONES = {
     });
     borrarFilas('asientos', lineas);
     return { borrado: true };
+  },
+
+  /**
+   * Anula un asiento con un contraasiento (script v15): mismas cuentas con Debe y Haber invertidos, con fecha de un mes
+   * abierto (hoy, por defecto). El original no se toca: queda "anulado" porque otro asiento lo referencia en `anula`.
+   */
+  asientoAnular: (d, usuario) => {
+    const id = texto(d.id, 40);
+    const filas = leer('asientos');
+    const lineas = filas.filter((f) => f.id === id).sort((a, b) => num(a.linea) - num(b.linea));
+    if (!lineas.length) throw new Error('No se encontró el asiento (puede que lo hayan borrado)');
+    const o = lineas[0];
+    if (esFormal(o)) throw new Error('Los asientos del cierre de ejercicio se quitan reabriendo el ejercicio.');
+    if (o.tipo === 'apertura') throw new Error('El asiento de apertura no se anula: corregilo con un ajuste.');
+    if (o.anula) throw new Error('Ese asiento ya es una anulación.');
+    if (filas.some((f) => f.anula === id)) throw new Error('Ese asiento ya fue anulado.');
+    const fecha = /^\d{4}-\d{2}-\d{2}$/.test(String(d.fecha || '')) ? String(d.fecha) : hoy();
+    if (mesesCerrados().has(fecha.slice(0, 7))) throw new Error('El mes ' + fecha.slice(0, 7) + ' está cerrado: la anulación va con fecha de un mes abierto.');
+    if (fecha < o.fecha) throw new Error('La anulación no puede tener fecha anterior al asiento que anula.');
+    if (ejerciciosCerrados(filas)[fecha.slice(0, 4)]) throw new Error('El ejercicio ' + fecha.slice(0, 4) + ' está cerrado.');
+    const numero = filas.reduce((m, f) => Math.max(m, num(f.numero)), 0) + 1;
+    const ahora = ahoraIso();
+    const dd = o.fecha.split('-').reverse().join('/');
+    const nuevo = 'an-' + nuevoId();
+    const nuevas = lineas.map((l, i) => ({
+      id: nuevo, numero, linea: i + 1, fecha, concepto: ('Anulación: ' + o.concepto).slice(0, 100), cuenta: l.cuenta,
+      debe: num(l.haber) || '', haber: num(l.debe) || '', tipo: 'ajuste', cuotas: '',
+      notas: ('Contraasiento del asiento del ' + dd + ' (N.º interno ' + o.numero + ')').slice(0, 200),
+      usuario, conciliado: '', origen: 'sistema', creado: ahora, actualizado: ahora, vencimiento: '',
+      moneda: l.moneda || '', montoOrig: l.moneda ? l.montoOrig : '', cotizacion: l.moneda ? l.cotizacion : '', anula: id,
+    }));
+    insertarVarias('asientos', nuevas);
+    insertar('historial', { fecha: ahora, accion: 'asiento anulado', usuario, detalle: 'N.º ' + o.numero + ' anulado por el N.º ' + numero + ': ' + describir(lineas) });
+    return { id: nuevo, numero };
+  },
+
+  /**
+   * Cierre del ejercicio `anio` (script v15, con PIN): refundición de resultados (ingresos y gastos del año contra
+   * Resultados no asignados) y asiento de cierre al 31/12, y asiento de apertura al 1/1 del año siguiente.
+   * Exige que estén cerrados diciembre y todos los meses del año con movimientos.
+   */
+  ejercicioCerrar: (d, usuario) => {
+    exigirPin(d.pin);
+    const anio = String(d.anio || '');
+    if (!/^\d{4}$/.test(anio)) throw new Error('Año inválido');
+    const todas = leer('asientos');
+    const ej = ejerciciosCerrados(todas);
+    if (ej[anio]) throw new Error('El ejercicio ' + anio + ' ya está cerrado.');
+    const movs = todas.filter((f) => !esFormal(f));
+    const anterior = movs.filter((f) => f.fecha < anio + '-01-01').reduce((m, f) => (f.fecha > m ? f.fecha : m), '');
+    if (anterior && !ej[anterior.slice(0, 4)]) throw new Error('Primero cerrá el ejercicio ' + anterior.slice(0, 4) + '.');
+    const cerrados = mesesCerrados();
+    const meses = {};
+    movs.forEach((f) => { if (f.fecha.slice(0, 4) === anio) meses[f.fecha.slice(0, 7)] = true; });
+    meses[anio + '-12'] = true;
+    const abiertos = Object.keys(meses).filter((m) => !cerrados.has(m)).sort();
+    if (abiertos.length) throw new Error('Para cerrar el ejercicio primero cerrá estos meses: ' + abiertos.join(', ') + '.');
+    const fin = anio + '-12-31';
+    const saldo = {};
+    const delAnio = {};
+    movs.forEach((f) => {
+      if (f.fecha > fin) return;
+      const v = Math.round(num(f.debe) * 100) - Math.round(num(f.haber) * 100);
+      saldo[f.cuenta] = (saldo[f.cuenta] || 0) + v;
+      if (f.fecha >= anio + '-01-01') delAnio[f.cuenta] = (delAnio[f.cuenta] || 0) + v;
+    });
+    const orden = (a, b) => a.localeCompare(b, 'es', { numeric: true });
+    const res = cuentaResultadosNoAsignados(usuario);
+    const linea = (cuenta, v, alReves) => ((v > 0) !== !!alReves ? { cuenta, debe: Math.abs(v) / 100, haber: '' } : { cuenta, debe: '', haber: Math.abs(v) / 100 });
+    // Refundición: cada cuenta de ingreso y gasto con su saldo del año, al revés; la diferencia es el resultado.
+    const refundicion = [];
+    let resultado = 0;
+    Object.keys(delAnio).sort(orden).forEach((c) => {
+      const v = delAnio[c];
+      if (!v || (c.charAt(0) !== '4' && c.charAt(0) !== '5')) return;
+      refundicion.push(linea(c, v, true));
+      resultado -= v;
+    });
+    if (resultado) refundicion.push(linea(res, -resultado));
+    // Cierre: activo, pasivo y patrimonio con su saldo al 31/12, al revés; los resultados acumulados quedan en `res`.
+    const pat = {};
+    Object.keys(saldo).forEach((c) => {
+      const raiz = c.charAt(0) === '4' || c.charAt(0) === '5' ? res : c;
+      pat[raiz] = (pat[raiz] || 0) + saldo[c];
+    });
+    const cierre = [];
+    const apertura = [];
+    Object.keys(pat).sort(orden).forEach((c) => {
+      if (!pat[c]) return;
+      cierre.push(linea(c, pat[c], true));
+      apertura.push(linea(c, pat[c]));
+    });
+    const siguiente = String(Number(anio) + 1);
+    let numero = todas.reduce((m, f) => Math.max(m, num(f.numero)), 0);
+    const ahora = ahoraIso();
+    const filasNuevas = [];
+    const agregar = (tipo, fecha, concepto, lineas) => {
+      if (lineas.length < 2) return;
+      numero++;
+      const id = 'ej-' + tipo + '-' + nuevoId();
+      lineas.forEach((l, i) => filasNuevas.push({
+        id, numero, linea: i + 1, fecha, concepto, cuenta: l.cuenta, debe: l.debe, haber: l.haber, tipo, cuotas: '',
+        notas: 'Cierre del ejercicio ' + anio, usuario, conciliado: '', origen: 'sistema', creado: ahora, actualizado: ahora,
+        vencimiento: '', moneda: '', montoOrig: '', cotizacion: '', anula: '',
+      }));
+    };
+    agregar('refundicion', fin, 'Refundición de resultados del ejercicio ' + anio, refundicion);
+    agregar('cierre', fin, 'Asiento de cierre del ejercicio ' + anio, cierre);
+    agregar('reapertura', siguiente + '-01-01', 'Asiento de apertura del ejercicio ' + siguiente, apertura);
+    if (!filasNuevas.some((f) => f.tipo === 'cierre')) throw new Error('El ejercicio ' + anio + ' no tiene saldos para cerrar.');
+    insertarVarias('asientos', filasNuevas);
+    insertar('historial', { fecha: ahora, accion: 'ejercicio cerrado', usuario, detalle: anio + ' · resultado ' + (resultado / 100) });
+    return { resultado: resultado / 100 };
+  },
+
+  /** Reabre el ejercicio (con PIN): quita sus asientos de refundición, cierre y la apertura del año siguiente. */
+  ejercicioReabrir: (d, usuario) => {
+    exigirPin(d.pin);
+    const anio = String(d.anio || '');
+    if (!/^\d{4}$/.test(anio)) throw new Error('Año inválido');
+    const todas = leer('asientos');
+    const siguiente = String(Number(anio) + 1);
+    if (ejerciciosCerrados(todas)[siguiente]) throw new Error('Primero reabrí el ejercicio ' + siguiente + '.');
+    const quitar = todas.filter((f) => ((f.tipo === 'refundicion' || f.tipo === 'cierre') && f.fecha.slice(0, 4) === anio)
+      || (f.tipo === 'reapertura' && f.fecha === siguiente + '-01-01'));
+    if (!quitar.length) throw new Error('El ejercicio ' + anio + ' no está cerrado.');
+    insertar('historial', { fecha: ahoraIso(), accion: 'ejercicio reabierto', usuario, detalle: anio + ': ' + describir(quitar).slice(0, 400) });
+    borrarFilas('asientos', quitar);
+    return {};
   },
 
   /** Marca o desmarca una línea como conciliada con el resumen del banco o la tarjeta. */
@@ -529,7 +674,7 @@ const ACCIONES = {
     if (mesesCerrados().has(fecha.slice(0, 7))) throw new Error('El mes ' + fecha.slice(0, 7) + ' está cerrado: revaluá en un mes abierto.');
     const cot = d.cotizaciones || {};
     const cuentas = leer('cuentas').filter((c) => c.moneda && (c.tipo === 'activo' || c.tipo === 'pasivo'));
-    const filas = leer('asientos').filter((f) => f.fecha <= fecha);
+    const filas = leerMovimientos().filter((f) => f.fecha <= fecha);
     const lineas = [];
     const detalle = [];
     let neto = 0;
@@ -603,6 +748,7 @@ const ACCIONES = {
   mesReabrir: (d, usuario) => {
     exigirPin(d.pin);
     const mes = validarMes(d.mes);
+    if (ejerciciosCerrados()[mes.slice(0, 4)]) throw new Error('El ejercicio ' + mes.slice(0, 4) + ' está cerrado: para reabrir un mes, primero reabrí el ejercicio.');
     const fila = leer('cierres').find((c) => c.mes === mes);
     if (fila) { fila.cerrado = 'no'; fila.usuario = usuario; fila.fecha = ahoraIso(); escribir('cierres', fila); }
     insertar('historial', { fecha: ahoraIso(), accion: 'mes reabierto', usuario, detalle: mes });
@@ -620,7 +766,10 @@ const ACCIONES = {
 function estado(mes) {
   const limpiar = (r) => { delete r._fila; return r; };
   const cuentas = leer('cuentas').map(limpiar).map((c) => Object.assign(c, { orden: num(c.orden) }));
-  const filas = leer('asientos');
+  const todas = leer('asientos');
+  // Los saldos, el Balance y todo lo demás salen de los movimientos; los asientos formales del cierre de ejercicio
+  // van aparte (`formales`), solo para el Libro diario.
+  const filas = todas.filter((f) => !esFormal(f));
   mes = /^\d{4}-\d{2}$/.test(mes || '') ? mes : hoy().slice(0, 7);
 
   // Resumen: debe y haber por cuenta y por mes, de toda la historia (es chico).
@@ -657,9 +806,14 @@ function estado(mes) {
   // Número de asiento del ejercicio (script v14): correlativo por año calendario, en orden de fecha y sin huecos
   // (la apertura primero). Se calcula al leer: no se escribe en la planilla. `numero` sigue siendo el número
   // interno de registro, el que figura en Historial.
-  const nro = numerosEjercicio(filas, mes.slice(0, 4));
+  const nro = numerosEjercicio(todas, mes.slice(0, 4));
   const asientos = filas.filter((f) => f.fecha.slice(0, 7) === mes).map(limpiar)
     .map((f) => Object.assign(f, { numero: num(f.numero), linea: num(f.linea), debe: num(f.debe), haber: num(f.haber), nro: nro[f.id] || 0 }));
+  const formales = todas.filter((f) => esFormal(f) && f.fecha.slice(0, 7) === mes).map(limpiar)
+    .map((f) => Object.assign(f, { numero: num(f.numero), linea: num(f.linea), debe: num(f.debe), haber: num(f.haber), nro: nro[f.id] || 0 }));
+  // Anulados (script v15): { id del original: id del contraasiento }.
+  const anulados = {};
+  filas.forEach((f) => { if (f.anula) anulados[f.anula] = f.id; });
   const ultimo = filas.reduce((m, f) => (f.fecha > m ? f.fecha : m), '');
   // Tarjetas: las líneas de los últimos 18 meses, para armar los resúmenes y las cuotas en la app.
   // Lo anterior llega resumido como saldo (la app lo calcula con `resumen`).
@@ -726,7 +880,10 @@ function estado(mes) {
     ultimaFecha: ultimo,
     hayPin: !!PropertiesService.getScriptProperties().getProperty('ADMIN_PIN'),
     // La app usa este número para saber qué funciones tiene el script publicado.
-    version: 14,
+    formales,
+    anulados,
+    ejercicios: ejerciciosCerrados(todas),
+    version: 15,
   };
 }
 
@@ -735,7 +892,7 @@ function numerosEjercicio(filas, anio) {
   const datos = {};
   filas.forEach((f) => {
     if (String(f.fecha).slice(0, 4) !== anio || datos[f.id]) return;
-    datos[f.id] = { fecha: String(f.fecha), ap: f.tipo === 'apertura' ? 0 : 1, numero: num(f.numero) };
+    datos[f.id] = { fecha: String(f.fecha), ap: { apertura: 0, reapertura: 0, refundicion: 2, cierre: 3 }[f.tipo] === undefined ? 1 : { apertura: 0, reapertura: 0, refundicion: 2, cierre: 3 }[f.tipo], numero: num(f.numero) };
   });
   const ids = Object.keys(datos).sort((a, b) => {
     const x = datos[a];
@@ -745,6 +902,15 @@ function numerosEjercicio(filas, anio) {
   const r = {};
   ids.forEach((id, i) => { r[id] = i + 1; });
   return r;
+}
+
+/** Cuenta de patrimonio donde se acumulan los resultados de cada ejercicio; la crea si no existe. */
+function cuentaResultadosNoAsignados(usuario) {
+  const cuentas = leer('cuentas');
+  const hoja = (c) => !cuentas.some((x) => x.padre === c.codigo);
+  const c = cuentas.find((x) => x.padre === '3' && x.codigo !== '3.1' && /resultado/i.test(x.nombre) && hoja(x));
+  if (c) return c.codigo;
+  return guardarCuenta({ nombre: 'Resultados no asignados', padre: '3' }, usuario).codigo;
 }
 
 /** Alta o edición de una cuenta del plan. Sin código, se le asigna el siguiente libre bajo `padre`. */

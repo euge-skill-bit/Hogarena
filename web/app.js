@@ -2,9 +2,9 @@
 // App web sin compilación: habla con un Apps Script pegado a una planilla de Google Sheets.
 'use strict';
 
-const VERSION = '2.15.0';
+const VERSION = '2.16.0';
 // Versión mínima del script que esta app necesita (la manda `estado`).
-const VERSION_SCRIPT = 14;
+const VERSION_SCRIPT = 15;
 const LS_CONFIG = 'hog.config';
 const LS_CACHE = 'hog.cache';
 const LS_COLA = 'hog.cola';
@@ -23,6 +23,7 @@ const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', '
 const TIPOS_MOV = {
   gasto: 'Gasto', ingreso: 'Ingreso', pago_tarjeta: 'Pago de tarjeta', transferencia: 'Transferencia', prestamo: 'Préstamo',
   apertura: 'Apertura', ajuste: 'Ajuste', arqueo: 'Arqueo',
+  refundicion: 'Refundición de resultados', cierre: 'Cierre del ejercicio', reapertura: 'Apertura del ejercicio',
 };
 
 const app = {
@@ -170,6 +171,11 @@ const inversiones = () => ordenar(cuentas().filter((c) => c.uso === 'inversion' 
  */
 const nroAsiento = (x) => (x.nro || (((app.estado && app.estado.version) || 0) < 14 ? x.numero : 0)) || '…';
 const ordenAsiento = (x) => x.nro || x.numero || 1e9;
+/** Etiquetas de anulación (2.16.0): el original "anulado" y el contraasiento "anulación". */
+const etiquetaAnulado = (a) => (((app.estado && app.estado.anulados) || {})[a.id] ? ' <span class="etiqueta">anulado</span>'
+  : a.lineas && a.lineas[0] && a.lineas[0].anula ? ' <span class="etiqueta">anulación</span>' : '');
+const anulable = (a) => !(a.lineas && a.lineas[0] && a.lineas[0].anula) && !((app.estado && app.estado.anulados) || {})[a.id]
+  && !['apertura', 'refundicion', 'cierre', 'reapertura'].includes(a.tipo);
 const bienes = () => ordenar(cuentas().filter((c) => c.uso === 'bien' && activa(c) && esHoja(c.codigo)));
 /** Grupo "Bienes de uso" (2.12.0): cuenta de segundo nivel de Activo, sin uso, donde van los bienes (1.2 → 1.2.1 Auto). */
 const NOMBRE_BIENES = 'Bienes de uso';
@@ -777,14 +783,14 @@ function renderPlanilla(lista) {
       <td>${fechaCorta(a.fecha)}</td>
       <td>${esc(d.rubro)}</td>
       <td>${esc(d.categoria)}</td>
-      <td class="c-concepto">${esc(a.concepto)}${a.origen === 'voz' ? '<span class="etiqueta">voz</span>' : ''}${pend ? '<span class="etiqueta">sin enviar</span>' : ''}</td>
+      <td class="c-concepto">${esc(a.concepto)}${a.origen === 'voz' ? '<span class="etiqueta">voz</span>' : ''}${pend ? '<span class="etiqueta">sin enviar</span>' : ''}${etiquetaAnulado(a)}</td>
       <td class="num c-monto">${signoMonto(d)}</td>
       <td>${esc(d.medio)}</td>
       <td>${esc(a.cuotas || '')}</td>
       <td class="notas" title="${esc(a.notas)}">${esc(a.notas)}</td>
       <td>${esc(a.usuario || '')}</td>
       <td class="c-detalle">${esc(detalle)}</td>
-      <td class="acciones">${editable ? '<button class="icono" data-editar aria-label="Editar">✎</button>' : ''}${!cerrado ? '<button class="icono" data-borrar aria-label="Borrar">🗑</button>' : ''}</td>
+      <td class="acciones">${editable ? '<button class="icono" data-editar aria-label="Editar">✎</button>' : ''}${!cerrado ? '<button class="icono" data-borrar aria-label="Borrar">🗑</button>' : anulable(a) && (app.estado.version || 0) >= 15 ? '<button class="icono" data-anular aria-label="Anular con contraasiento" title="Anular con contraasiento">⊘</button>' : ''}</td>
     </tr>`;
   }).join('');
   let gastos = 0;
@@ -804,8 +810,17 @@ function renderPlanilla(lista) {
     : `Todavía no hay movimientos en ${nombreMes(app.mes)}. Cargá el primero en la fila de arriba${Voz.disponible() ? ' o dictalo' : ''}.`;
 }
 
+/** Orden del Libro diario: por número del ejercicio si lo hay; si no, por fecha y número interno. */
+function compararAsientos(x, y) {
+  if (x.nro && y.nro && x.fecha.slice(0, 4) === y.fecha.slice(0, 4)) return x.nro - y.nro;
+  return x.fecha < y.fecha ? -1 : x.fecha > y.fecha ? 1 : ordenAsiento(x) - ordenAsiento(y);
+}
+
 function renderDiario(lista) {
-  const asientos = lista.map((d) => d.a).sort((x, y) => (x.fecha < y.fecha ? -1 : x.fecha > y.fecha ? 1 : ordenAsiento(x) - ordenAsiento(y)));
+  // Los asientos del cierre de ejercicio (refundición, cierre y apertura) se ven en el Diario, salvo que haya filtros.
+  const conFiltros = Object.values(app.filtros || {}).some(Boolean);
+  const formales = conFiltros ? [] : C.agrupar(app.estado.formales || []);
+  const asientos = lista.map((d) => d.a).concat(formales).sort(compararAsientos);
   let debe = 0;
   let haber = 0;
   $('#lista-diario').innerHTML = asientos.map((a) => {
@@ -818,7 +833,7 @@ function renderDiario(lista) {
         <td class="${enHaber ? 'haber-cuenta' : ''}">${enHaber ? 'a ' : ''}${esc(l.cuenta)} ${esc(nombreCuenta(l.cuenta))}</td>
         <td class="num">${C.centavos(l.debe) ? plata(l.debe).slice(2) : ''}</td><td class="num">${C.centavos(l.haber) ? plata(l.haber).slice(2) : ''}</td></tr>`;
     }).join('');
-    return filas + `<tr><td></td><td></td><td class="nota" colspan="3">${esc(a.concepto)}${a.notas ? ' · ' + esc(a.notas) : ''}</td></tr>`;
+    return filas + `<tr><td></td><td></td><td class="nota" colspan="3">${esc(a.concepto)}${a.notas ? ' · ' + esc(a.notas) : ''}${etiquetaAnulado(a)}</td></tr>`;
   }).join('') || '<tr><td colspan="5" class="vacio">No hay asientos para mostrar.</td></tr>';
   $('#diario-debe').textContent = plata(C.pesos(debe)).slice(2);
   $('#diario-haber').textContent = plata(C.pesos(haber)).slice(2);
@@ -1261,7 +1276,7 @@ function asientoPorId(id) {
 function editar(id) {
   const a = asientoPorId(id);
   if (!a) return;
-  if (mesCerrado(a.fecha.slice(0, 7))) { toast('Ese mes está cerrado. Cargá un ajuste en un mes abierto.', true); return; }
+  if (mesCerrado(a.fecha.slice(0, 7))) { anular(id); return; }
   if (!ETIQUETAS[a.tipo]) { toast('Los asientos de apertura, ajuste y arqueo no se editan: borralo y volvé a cargarlo.', true); return; }
   const m = C.leerLineas(a.tipo, a.lineas, esPrestamo);
   app.tipo = a.tipo;
@@ -1296,9 +1311,35 @@ function cancelarEdicion() {
   cerrarFormCelular();
 }
 
+/**
+ * Anular con contraasiento (2.16.0, criterio contable): en un mes cerrado no se borra ni se edita; se carga con fecha
+ * de hoy un asiento con Debe y Haber invertidos que deja sin efecto al original, y el original queda marcado "anulado".
+ */
+async function anular(id) {
+  const a = asientoPorId(id);
+  if (!a) return;
+  if ((app.estado.version || 0) < 15) { toast('Ese mes está cerrado. Para anular con contraasiento hay que pegar el script nuevo de la planilla (versión 15).', true); return; }
+  if (!anulable(a)) { toast(((app.estado.anulados || {})[a.id]) ? 'Ese asiento ya está anulado.' : 'Ese asiento no se anula.', true); return; }
+  const hoy = hoyIso();
+  if (mesCerrado(hoy.slice(0, 7))) { toast(`${nombreMes(hoy.slice(0, 7))} está cerrado: la anulación va con fecha de hoy, en un mes abierto.`, true); return; }
+  const ok = await pedir({
+    titulo: 'Anular con contraasiento',
+    texto: `${nombreMes(a.fecha.slice(0, 7))} está cerrado, así que "${a.concepto}" del ${fechaCorta(a.fecha)} no se borra ni se cambia. Se carga hoy (${fechaCorta(hoy)}) un contraasiento con las mismas cuentas y el Debe y el Haber invertidos, que lo deja sin efecto, y el original queda marcado como anulado. El efecto se ve en ${nombreMes(hoy.slice(0, 7))}. Si había que corregirlo, después cargá el movimiento correcto.`,
+    boton: 'Anular',
+    destructivo: true,
+  });
+  if (!ok) return;
+  try {
+    const r = await api('asientoAnular', { id, fecha: hoy });
+    await cargar();
+    ofrecerDeshacer('Anulado con contraasiento ✓', () => api('asientoBorrar', { id: r.id }).then(() => cargar()));
+  } catch (e) { toast(e.message, true); }
+}
+
 async function borrar(id) {
   const a = asientoPorId(id);
   if (!a) return;
+  if (mesCerrado(a.fecha.slice(0, 7))) return anular(id);
   const ok = await pedir({ titulo: 'Borrar movimiento', texto: `¿Borrar "${a.concepto}" del ${fechaCorta(a.fecha)}? Se puede deshacer enseguida.`, boton: 'Borrar', destructivo: true });
   if (!ok) return;
   let pin;
@@ -1580,13 +1621,14 @@ function formaDescargar() {
 }
 
 /** Las líneas de asiento de cada mes del rango (el mes que se mira ya está en memoria; los otros se piden). */
-async function lineasDeMeses(desde, hasta, avance) {
+async function lineasDeMeses(desde, hasta, avance, conFormales) {
   const lineas = [];
   let i = 0;
   for (let m = desde; m <= hasta; m = C.mesSiguiente(m)) {
     avance(m, ++i);
     const j = m === app.mes ? app.estado : await llamar('estado', { mes: m });
     lineas.push(...(j.asientos || []));
+    if (conFormales) lineas.push(...(j.formales || []));
   }
   return lineas;
 }
@@ -1611,9 +1653,9 @@ async function descargarAsientos(e) {
   $('#dsc-ok').disabled = true;
   ocupado(1);
   try {
-    const lineas = await lineasDeMeses(desde, hasta, (m, i) => { $('#dsc-nota').textContent = `Trayendo ${nombreMes(m)} (${i} de ${n})…`; });
+    const lineas = await lineasDeMeses(desde, hasta, (m, i) => { $('#dsc-nota').textContent = `Trayendo ${nombreMes(m)} (${i} de ${n})…`; }, que === 'diario' && !conFiltros);
     // Del más viejo al más nuevo, y dentro del día por número de asiento.
-    const asientos = C.agrupar(lineas).sort((a, b) => (a.fecha < b.fecha ? -1 : a.fecha > b.fecha ? 1 : ordenAsiento(a) - ordenAsiento(b)));
+    const asientos = C.agrupar(lineas).sort(compararAsientos);
     let filas;
     let moneda;
     let anchos;
@@ -1820,6 +1862,29 @@ function renderBalance() {
   $('#btn-revaluar').hidden = !cuentasEnMoneda().length;
   const cerrado = mesCerrado(app.mes);
   $('#btn-cerrar-mes').textContent = cerrado ? 'Reabrir mes' : 'Cerrar mes';
+  // Cierre del ejercicio (2.16.0): se ofrece en diciembre, con el script v15.
+  const anio = app.mes.slice(0, 4);
+  const ej = app.mes.endsWith('-12') && (app.estado.version || 0) >= 15;
+  $('#btn-ejercicio').hidden = !ej;
+  if (ej) $('#btn-ejercicio').textContent = (app.estado.ejercicios || {})[anio] ? `Reabrir el ejercicio ${anio}` : `Cerrar el ejercicio ${anio}`;
+}
+
+/** Cierra o reabre el ejercicio del año que se mira (con PIN). Los asientos los arma el script. */
+async function cerrarOReabrirEjercicio() {
+  const anio = app.mes.slice(0, 4);
+  const cerrado = !!(app.estado.ejercicios || {})[anio];
+  if (!cerrado && !mesCerrado(anio + '-12')) { toast(`Primero cerrá diciembre ${anio} (y los meses del año que sigan abiertos).`, true); return; }
+  const r = app.estado.resumen;
+  const res = C.pesos(C.centavos(C.resultadoHasta(r, anio + '-12')) - C.centavos(C.resultadoHasta(r, (Number(anio) - 1) + '-12')));
+  const pin = await pedirPin(cerrado ? `Reabrir el ejercicio ${anio}` : `Cerrar el ejercicio ${anio}`, cerrado
+    ? `Se quitan la refundición y el asiento de cierre del 31/12/${anio} y la apertura del 1/1/${Number(anio) + 1}. Después podés reabrir los meses que haga falta. Queda registrado en el historial.`
+    : `Se cargan tres asientos: al 31/12/${anio} la refundición de resultados (ingresos y gastos del año contra "Resultados no asignados", ${res >= 0 ? 'ganancia' : 'pérdida'} de ${plata(Math.abs(res))}) y el asiento de cierre (activo, pasivo y patrimonio a cero), y al 1/1/${Number(anio) + 1} el asiento de apertura, que es el N.º 1 del ejercicio nuevo. Son asientos formales del Libro diario: los saldos y el Balance no cambian.`);
+  if (!pin) return;
+  try {
+    await api(cerrado ? 'ejercicioReabrir' : 'ejercicioCerrar', { anio, pin });
+    toast(cerrado ? `Ejercicio ${anio} reabierto` : `Ejercicio ${anio} cerrado ✓`);
+    await cargar();
+  } catch (e) { toast(e.message, true); }
 }
 
 function renderSaldos() {
@@ -3814,6 +3879,7 @@ function conectarEventos() {
     const tr = e.target.closest('tr[data-id]');
     if (!tr) return;
     if (e.target.closest('[data-borrar]')) return borrar(tr.dataset.id);
+    if (e.target.closest('[data-anular]')) return anular(tr.dataset.id);
     if (e.target.closest('[data-editar]') || esCelular()) return editar(tr.dataset.id);
   });
   $('#lista-mov').addEventListener('dblclick', (e) => { const tr = e.target.closest('tr[data-id]'); if (tr) editar(tr.dataset.id); });
@@ -3877,6 +3943,7 @@ function conectarEventos() {
     if (td) irAMovimientosFiltrados(td.dataset.rubro, td.dataset.mes || app.mes);
   });
   $('#btn-cerrar-mes').addEventListener('click', () => cerrarOReabrirMes());
+  $('#btn-ejercicio').addEventListener('click', () => cerrarOReabrirEjercicio());
   $('#btn-arqueo').addEventListener('click', abrirArqueo);
   $('#btn-revaluar').addEventListener('click', abrirRevaluar);
   $('#ind-tarjetas').addEventListener('click', (e) => { const b = e.target.closest('[data-pagar-resumen]'); if (b) pagarResumen(b.dataset.pagarResumen, b.dataset.mes); });
