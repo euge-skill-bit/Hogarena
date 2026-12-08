@@ -201,13 +201,12 @@ main { max-width: 1280px; margin: 0 auto; padding: 8px 28px 40px; }
 .tabla-diario tr.asiento-inicio td { border-top: 2px solid var(--borde); }
 .tabla-diario td.haber-cuenta { padding-left: 34px; }
 
-.mayor { display: grid; grid-template-columns: 260px 1fr; gap: 14px; align-items: start; }
+.mayor { display: grid; grid-template-columns: 340px 1fr; gap: 14px; align-items: start; }
 .mayor-cuentas { display: flex; flex-direction: column; gap: 8px; }
-#mayor-lista { display: flex; flex-direction: column; gap: 2px; max-height: 70vh; overflow: auto; }
-#mayor-lista .grupo { font-size: 12px; color: var(--suave); font-weight: 600; padding: 8px 8px 2px; }
-#mayor-lista button { display: flex; justify-content: space-between; gap: 8px; text-align: left; border: 0; background: none; min-height: 38px; padding: 0 10px; border-radius: 8px; }
-#mayor-lista button:hover { background: #EEF0F3; }
-#mayor-lista button.activa { background: var(--acento); color: #fff; }
+#mayor-lista { display: flex; flex-direction: column; gap: 6px; max-height: 72vh; overflow: auto; }
+
+
+
 .mayor-cabeza { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; flex-wrap: wrap; }
 .mayor-cabeza h2 { margin: 0; }
 #mayor-saldo { font-weight: 600; }
@@ -566,10 +565,7 @@ mark.r-fecha { background: #EDE4FA; }
   .tabla-mov tfoot td { display: block; background: none; }
   .tabla-mov tfoot td:empty { display: none; }
   .mayor { grid-template-columns: 1fr; }
-  #mayor-lista { flex-direction: row; overflow-x: auto; max-height: none; }
-  #mayor-lista .grupo { display: none; }
-  #mayor-lista button { white-space: nowrap; border: 1px solid var(--borde-fuerte); background: #fff; border-radius: 999px; }
-  #mayor-lista button span + span { display: none; }
+  #mayor-lista { max-height: 50vh; }
   .balance, .ind-arriba, .ind-abajo, .ajustes, .ayuda { grid-template-columns: 1fr; }
   .balance-lateral { position: static; grid-column: auto; grid-row: auto; }
   #presupuesto-sec { grid-column: auto; }
@@ -654,3 +650,41 @@ body.cargando .marca img { animation: pulso 1s infinite alternate; }
   /* Que los botones flotantes (Ticket, Dictar, +) no tapen lo último de la lista. */
   .vista { padding-bottom: 190px; }
 }
+
+/* ── Mayor (2.7.0): lista de cuentas como árbol, sin encimarse ── */
+.may-grupo { background: #fff; border: 1px solid var(--borde); border-radius: 10px; }
+.may-grupo > summary { list-style: none; display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 12px; cursor: pointer;
+  font-weight: 700; position: sticky; top: 0; background: #fff; border-radius: 10px; z-index: 1; }
+.may-grupo > summary::-webkit-details-marker { display: none; }
+.may-grupo > summary::before { content: '▸'; color: var(--suave); width: 10px; }
+.may-grupo[open] > summary::before { content: '▾'; }
+.may-grupo[open] > summary { border-bottom: 1px solid var(--borde); border-radius: 10px 10px 0 0; }
+.may-grupo > summary .nom { flex: 1; }
+.may-grupo .contador { font-weight: 400; color: var(--suave); font-size: 13px; }
+.may-grupo .cod { color: var(--suave); font-size: 12.5px; font-variant-numeric: tabular-nums; min-width: 34px; }
+.may-rubro { display: flex; gap: 8px; align-items: center; padding: 10px 12px 4px; font-size: 12.5px; font-weight: 700; color: var(--suave); text-transform: uppercase; letter-spacing: .3px; }
+.may-cuenta { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 8px; align-items: center; width: 100%; text-align: left;
+  border: 0; background: none; min-height: 44px; padding: 4px 12px; font: inherit; font-size: 14px; color: var(--texto); cursor: pointer; border-top: 1px solid #F1F3F5; }
+.may-cuenta.sub { padding-left: 22px; }
+.may-cuenta .nom { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.may-cuenta .num { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.may-cuenta .num.cero { color: #6B7480; }
+.may-cuenta:hover { background: #F3F6F8; }
+.may-cuenta.activa { background: var(--acento-suave); box-shadow: inset 3px 0 0 var(--acento); font-weight: 600; }
+.may-cuenta:last-child { border-radius: 0 0 10px 10px; }
+/* Diálogo Descargar asientos */
+.fila-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.fila-2 label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--suave); }
+.opciones-radio { border: 0; padding: 0; margin: 4px 0; display: flex; flex-direction: column; gap: 6px; }
+.opciones-radio legend { font-weight: 700; font-size: 14px; margin-bottom: 4px; }
+.opciones-radio label { display: flex; gap: 10px; align-items: flex-start; border: 1px solid var(--borde); border-radius: 10px; padding: 10px 12px; cursor: pointer; }
+.opciones-radio label:has(input:checked) { border-color: var(--acento); background: var(--acento-suave); }
+.opciones-radio input { margin-top: 3px; width: 18px; height: 18px; min-height: 0; }
+.opciones-radio span { display: flex; flex-direction: column; gap: 2px; }
+.opciones-radio small { color: var(--suave); font-size: 13px; }
+label.check { display: flex; gap: 8px; align-items: center; min-height: 44px; font-size: 14px; }
+label.check input { width: 18px; height: 18px; min-height: 0; }
+.mayor > * { min-width: 0; }
+
+.form-precarga { margin-bottom: 10px; justify-content: space-between; }
+.form-precarga[hidden] { display: none; }

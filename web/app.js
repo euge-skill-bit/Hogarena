@@ -2,7 +2,7 @@
 // App web sin compilación: habla con un Apps Script pegado a una planilla de Google Sheets.
 'use strict';
 
-const VERSION = '2.6.0';
+const VERSION = '2.7.0';
 // Versión mínima del script que esta app necesita (la manda `estado`).
 const VERSION_SCRIPT = 11;
 const LS_CONFIG = 'hog.config';
@@ -783,12 +783,37 @@ function renderMayor() {
   const grupos = [['1', 'Activo'], ['2', 'Pasivo'], ['3', 'Patrimonio'], ['4', 'Ingresos'], ['5', 'Gastos']];
   const resumen = app.estado.resumen;
   if (!app.mayorCuenta) app.mayorCuenta = (medios()[0] || {}).codigo || '';
+  const actual = app.mayorCuenta || '';
+  app.mayorAbiertos = app.mayorAbiertos || new Set([actual.charAt(0) || '1']);
+  const boton = (c, sub) => {
+    const v = C.saldoHasta(resumen, c.codigo, app.mes);
+    return `<button type="button" data-mayor="${c.codigo}" class="may-cuenta${sub ? ' sub' : ''}${c.codigo === actual ? ' activa' : ''}" title="${esc(c.codigo + ' ' + c.nombre)}">
+      <span class="cod">${c.codigo}</span><span class="nom">${esc(c.nombre)}</span><span class="num${C.centavos(v) ? '' : ' cero'}">${plata(v)}</span></button>`;
+  };
   $('#mayor-lista').innerHTML = grupos.map(([raiz, titulo]) => {
     const cs = hojas(raiz).filter((c) => !filtro || sinAcentos(c.nombre + ' ' + c.codigo).includes(filtro));
     if (!cs.length) return '';
-    return `<div class="grupo">${titulo}</div>` + cs.map((c) => `<button type="button" data-mayor="${c.codigo}" class="${c.codigo === app.mayorCuenta ? 'activa' : ''}">
-      <span>${esc(c.nombre)}</span><span class="num">${plata(C.saldoHasta(resumen, c.codigo, app.mes))}</span></button>`).join('');
-  }).join('');
+    // Agrupadas por rubro (segundo nivel): el rubro va como subtítulo y sus cuentas debajo, con sangría.
+    const porRubro = [];
+    cs.forEach((c) => {
+      const rub = c.codigo.split('.').slice(0, 2).join('.');
+      let g = porRubro.find((x) => x.rub === rub);
+      if (!g) porRubro.push((g = { rub, cs: [] }));
+      g.cs.push(c);
+    });
+    const cuerpo = porRubro.map((g) => {
+      const r = cuenta(g.rub);
+      const solo = g.cs.length === 1 && g.cs[0].codigo === g.rub;
+      if (solo || !r) return g.cs.map((c) => boton(c, false)).join('');
+      return `<div class="may-rubro"><span class="cod">${g.rub}</span><span>${esc(r.nombre)}</span></div>` + g.cs.map((c) => boton(c, true)).join('');
+    }).join('');
+    const abierto = filtro || app.mayorAbiertos.has(raiz);
+    return `<details class="may-grupo" data-raiz="${raiz}"${abierto ? ' open' : ''}><summary><span class="cod">${raiz}</span><span class="nom">${titulo}</span><span class="contador">${cs.length}</span></summary>${cuerpo}</details>`;
+  }).join('') || '<p class="nota">No hay cuentas con ese nombre o código.</p>';
+  $$('#mayor-lista .may-grupo').forEach((d) => d.addEventListener('toggle', () => {
+    if (filtro) return;
+    if (d.open) app.mayorAbiertos.add(d.dataset.raiz); else app.mayorAbiertos.delete(d.dataset.raiz);
+  }));
   const cod = app.mayorCuenta;
   if (!cod || !cuenta(cod)) {
     $('#mayor-titulo').textContent = 'Elegí una cuenta';
@@ -1037,7 +1062,14 @@ function completarConcepto() {
  * Deja el formulario listo para cargar otro: vacía todos los campos y las cuentas elegidas.
  * Se conservan el tipo y (con `mantenerFecha`) la fecha, para cargar varios del mismo día seguidos.
  */
+/** Aviso arriba del formulario cuando lo completó un botón (Pagar cuota, Registrar pago): nada se guardó todavía. */
+function avisoPrecarga(texto) {
+  $('#form-precarga').hidden = !texto;
+  $('#form-precarga-txt').textContent = texto || '';
+}
+
 function limpiarForm(mantenerFecha) {
+  avisoPrecarga('');
   const fecha = $('#m-fecha').value;
   ['#m-concepto', '#m-monto', '#m-impuestos', '#m-cuotas', '#m-notas', '#m-vencimiento', '#m-montoorig', '#m-cotiz',
     '#m-categoria', '#m-medio', '#m-destino', '#m-prestamo'].forEach((id) => { $(id).value = ''; });
@@ -1413,6 +1445,87 @@ function descargarCompensaciones() {
     .concat(d.filas.map((f) => [fechaLarga(f.vencimiento), f.nombre, f.valor || '']));
   descargar(`compensaciones-${app.mes}.xlsx`, Xlsx.crear(nombreMes(app.mes), filas, { anchos: [14, 36, 18], moneda: [2] }));
   $('#dlg-compensaciones').close();
+}
+
+// ─── Descargar asientos: uno o varios meses, como Planilla o Libro diario, en .xlsx o CSV ───
+
+const MAX_MESES_DESCARGA = 36;
+
+function abrirDescargar() {
+  if (!app.estado) return;
+  $('#dsc-desde').value = app.mes;
+  $('#dsc-hasta').value = app.mes;
+  const hayFiltros = chipsTexto().length > 0;
+  $('#dsc-filtros').checked = hayFiltros;
+  $('#dsc-filtros').closest('label').hidden = !hayFiltros;
+  $('#dsc-nota').textContent = '';
+  $('#dlg-descargar').showModal();
+}
+
+/** Las líneas de asiento de cada mes del rango (el mes que se mira ya está en memoria; los otros se piden). */
+async function lineasDeMeses(desde, hasta, avance) {
+  const lineas = [];
+  let i = 0;
+  for (let m = desde; m <= hasta; m = C.mesSiguiente(m)) {
+    avance(m, ++i);
+    const j = m === app.mes ? app.estado : await llamar('estado', { mes: m });
+    lineas.push(...(j.asientos || []));
+  }
+  return lineas;
+}
+
+async function descargarAsientos(e) {
+  e.preventDefault();
+  const desde = $('#dsc-desde').value;
+  const hasta = $('#dsc-hasta').value;
+  if (!desde || !hasta) return;
+  if (desde > hasta) { $('#dsc-nota').textContent = '"Desde" tiene que ser antes que "Hasta".'; return; }
+  let n = 0;
+  for (let m = desde; m <= hasta; m = C.mesSiguiente(m)) n++;
+  if (n > MAX_MESES_DESCARGA) { $('#dsc-nota').textContent = `Como máximo ${MAX_MESES_DESCARGA} meses por descarga.`; return; }
+  const que = $('input[name="dsc-que"]:checked').value;
+  const formato = $('input[name="dsc-formato"]:checked').value;
+  const conFiltros = $('#dsc-filtros').checked && !$('#dsc-filtros').closest('label').hidden;
+  $('#dsc-ok').disabled = true;
+  ocupado(1);
+  try {
+    const lineas = await lineasDeMeses(desde, hasta, (m, i) => { $('#dsc-nota').textContent = `Trayendo ${nombreMes(m)} (${i} de ${n})…`; });
+    // Del más viejo al más nuevo, y dentro del día por número de asiento.
+    const asientos = C.agrupar(lineas).sort((a, b) => (a.fecha < b.fecha ? -1 : a.fecha > b.fecha ? 1 : (a.numero || 0) - (b.numero || 0)));
+    let filas;
+    let moneda;
+    let anchos;
+    if (que === 'planilla') {
+      filas = [['Fecha', 'Rubro', 'Categoría', 'Concepto', 'Monto', 'Medio de pago', 'Cuotas', 'Notas', 'Quién', 'Tipo', 'N.º asiento']];
+      asientos.map(describirAsiento).filter((d) => !conFiltros || pasaFiltros(d)).forEach((d) => {
+        const a = d.a;
+        const signo = d.signo === 'gasto' ? -1 : 1;
+        filas.push([fechaLarga(a.fecha), d.rubro, d.categoria, a.concepto, signo * d.monto, d.medio, a.cuotas || '', a.notas || '', a.usuario || '', TIPOS_MOV[a.tipo] || a.tipo, a.numero || '']);
+      });
+      moneda = [4];
+      anchos = [12, 18, 24, 32, 16, 22, 8, 24, 12, 16, 10];
+    } else {
+      filas = [['N.º', 'Fecha', 'Concepto', 'Código', 'Cuenta', 'Debe', 'Haber', 'Tipo', 'Notas', 'Quién', 'Conciliado']];
+      asientos.filter((a) => !conFiltros || pasaFiltros(describirAsiento(a))).forEach((a) => a.lineas.forEach((l) => {
+        filas.push([a.numero || '', fechaLarga(a.fecha), a.concepto, l.cuenta, nombreCuenta(l.cuenta), Number(l.debe) || '', Number(l.haber) || '', TIPOS_MOV[a.tipo] || a.tipo, a.notas || '', a.usuario || '', l.conciliado ? 'sí' : '']);
+      }));
+      moneda = [5, 6];
+      anchos = [8, 12, 32, 10, 28, 16, 16, 16, 24, 12, 10];
+    }
+    const nombre = `${que === 'planilla' ? 'movimientos' : 'diario'}-${desde}${hasta !== desde ? '-a-' + hasta : ''}`;
+    if (formato === 'xlsx') {
+      descargar(nombre + '.xlsx', Xlsx.crear(que === 'planilla' ? 'Movimientos' : 'Libro diario', filas, { anchos, moneda }));
+    } else {
+      descargar(nombre + '.csv', csv(filas));
+    }
+    $('#dlg-descargar').close();
+    toast(`Descargado: ${filas.length - 1} ${que === 'planilla' ? 'movimientos' : 'líneas'} de ${desde === hasta ? nombreMes(desde) : nombreMes(desde) + ' a ' + nombreMes(hasta)}.`);
+  } catch (err) {
+    $('#dsc-nota').textContent = err.message;
+  } finally {
+    ocupado(-1);
+    $('#dsc-ok').disabled = false;
+  }
 }
 
 function exportarCsvFiltrado() {
@@ -2453,7 +2566,7 @@ function pagarResumen(codigo, mes) {
   actualizarPrevia();
   irA('movimientos');
   abrirFormCelular();
-  toast('Revisá la fecha de pago (dice la del vencimiento), la cuenta de la que sale y el monto, y tocá Agregar.');
+  avisoPrecarga(`Pago del resumen de ${nombreMes(mes)} de ${c.nombre}: todavía no se guardó. Revisá la fecha (dice la del vencimiento), la cuenta de la que sale y el monto, y tocá Agregar. Después vas a poder deshacerlo.`);
   $('#m-fecha').focus();
 }
 
@@ -2477,7 +2590,7 @@ function pagarCuota(codigo) {
   actualizarPrevia();
   irA('movimientos');
   abrirFormCelular();
-  toast('Revisá la fecha, la cuenta de la que sale y la de intereses, y tocá Agregar.');
+  avisoPrecarga(`Cuota ${q.cuota}/${p.tabla.length} de ${nombreCuenta(codigo)}: todavía no se guardó. Revisá la fecha, la cuenta de la que sale y la de intereses, y tocá Agregar. Después vas a poder deshacerlo.`);
   $('#m-fecha').focus();
 }
 
@@ -3463,7 +3576,9 @@ function conectarEventos() {
   $('#btn-volver-balance').addEventListener('click', volverAlBalance);
   $('#btn-compensaciones').addEventListener('click', abrirCompensaciones);
   $('#comp-descargar').addEventListener('click', descargarCompensaciones);
-  $('#btn-csv').addEventListener('click', exportarCsvFiltrado);
+  $('#btn-csv').addEventListener('click', abrirDescargar);
+  $('#btn-descartar-precarga').addEventListener('click', () => { limpiarForm(false); toast('Descartado: no se guardó nada.'); });
+  $('#form-descargar').addEventListener('submit', descargarAsientos);
   $('#atajos').addEventListener('click', (e) => { const b = e.target.closest('[data-atajo]'); if (b) usarAtajo(b.dataset.atajo); });
 
   $$('#tipos button').forEach((b) => b.addEventListener('click', () => {
@@ -3502,7 +3617,14 @@ function conectarEventos() {
   $('#lista-mov').addEventListener('dblclick', (e) => { const tr = e.target.closest('tr[data-id]'); if (tr) editar(tr.dataset.id); });
 
   $('#mayor-buscar').addEventListener('input', renderMayor);
-  $('#mayor-lista').addEventListener('click', (e) => { const b = e.target.closest('[data-mayor]'); if (b) { app.mayorCuenta = b.dataset.mayor; renderMayor(); } });
+  $('#mayor-lista').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-mayor]');
+    if (!b) return;
+    app.mayorCuenta = b.dataset.mayor;
+    renderMayor();
+    // En el celular la lista queda arriba: se baja sola hasta los movimientos de la cuenta elegida.
+    if (matchMedia('(max-width: 760px)').matches) $('.mayor-detalle').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  });
   $('#lista-mayor').addEventListener('change', async (e) => {
     const c = e.target.closest('[data-conciliar]');
     if (!c) return;
@@ -3655,7 +3777,7 @@ function conectarEventos() {
   $('#btn-respaldar').addEventListener('click', async () => {
     try { const j = await api('respaldar'); toast('Respaldo creado en Drive: ' + j.respaldo); } catch (err) { toast(err.message, true); }
   });
-  $('#btn-csv-todo').addEventListener('click', () => { if (app.estado) exportarCsvDiario(); });
+  $('#btn-csv-todo').addEventListener('click', abrirDescargar);
   $('#btn-bienvenida').addEventListener('click', () => { if (app.estado) abrirBienvenida(); else toast('Primero completá la conexión', true); });
 
   // Instructivo

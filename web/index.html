@@ -76,12 +76,16 @@
         <select id="f-quien" aria-label="Quién"></select>
         <button type="submit" class="primario">Buscar</button>
         <button type="button" id="btn-compensaciones" class="secundario">Compensaciones .xlsx</button>
-        <button type="button" id="btn-csv" class="secundario">Exportar CSV</button>
+        <button type="button" id="btn-csv" class="secundario">Descargar asientos</button>
       </form>
       <div id="chips-filtros" class="chips-filtros" aria-label="Filtros aplicados"></div>
 
       <!-- Carga: en la PC es la primera fila; en el celular se abre con "+" como pantalla completa -->
       <form id="form-mov" class="form-mov" autocomplete="off">
+        <div class="aviso aviso-amarillo form-precarga" id="form-precarga" role="status" hidden>
+          <span id="form-precarga-txt"></span>
+          <button type="button" class="secundario" id="btn-descartar-precarga">Descartar</button>
+        </div>
         <div class="form-cabeza">
           <button type="button" class="icono cerrar-form" id="cerrar-form" aria-label="Cerrar">×</button>
           <strong id="form-titulo">Nuevo</strong>
@@ -370,7 +374,7 @@
             <p>La planilla se copia sola a la carpeta "Hogareña respaldos" de Drive el día 1 de cada mes.</p>
             <div class="botones">
               <button id="btn-respaldar" class="secundario">Respaldar ahora</button>
-              <button id="btn-csv-todo" class="secundario">Exportar el mes en CSV</button>
+              <button id="btn-csv-todo" class="secundario">Descargar asientos…</button>
               <button id="btn-bienvenida" class="secundario">Abrir la bienvenida</button>
             </div>
           </details>
@@ -507,6 +511,27 @@
       <div class="tabla-caja"><table class="tabla"><thead><tr><th>Vencimiento</th><th>IMPUESTOS / SERVICIOS</th><th class="num">Valor factura</th></tr></thead><tbody id="lista-comp"></tbody></table></div>
       <p id="comp-aviso" class="aviso aviso-amarillo" hidden></p>
       <div class="botones fin"><button type="button" data-cerrar class="secundario">Cancelar</button><button type="button" id="comp-descargar" class="primario">Descargar .xlsx</button></div>
+    </form>
+  </dialog>
+
+  <dialog id="dlg-descargar" class="dialogo">
+    <form method="dialog" class="dlg-cuerpo" id="form-descargar">
+      <div class="dlg-cabeza"><h2>Descargar asientos</h2><button type="button" class="icono" data-cerrar aria-label="Cerrar">×</button></div>
+      <div class="fila-2">
+        <label>Desde <input type="month" id="dsc-desde" required></label>
+        <label>Hasta <input type="month" id="dsc-hasta" required></label>
+      </div>
+      <fieldset class="opciones-radio"><legend>Qué descargar</legend>
+        <label><input type="radio" name="dsc-que" value="planilla" checked> <span><b>Planilla</b><small>Una fila por movimiento, con las mismas columnas que ves en Movimientos (fecha, rubro, categoría, concepto, monto, medio, cuotas, notas y quién).</small></span></label>
+        <label><input type="radio" name="dsc-que" value="diario"> <span><b>Libro diario</b><small>Cada asiento con todas sus líneas: cuenta, Debe y Haber.</small></span></label>
+      </fieldset>
+      <fieldset class="opciones-radio"><legend>Formato</legend>
+        <label><input type="radio" name="dsc-formato" value="xlsx" checked> <span><b>Excel (.xlsx)</b><small>Se abre con las columnas y los montos listos.</small></span></label>
+        <label><input type="radio" name="dsc-formato" value="csv"> <span><b>CSV</b><small>Texto separado por punto y coma.</small></span></label>
+      </fieldset>
+      <label class="check"><input type="checkbox" id="dsc-filtros"> Solo lo que coincide con los filtros de arriba</label>
+      <p class="nota" id="dsc-nota"></p>
+      <div class="botones fin"><button type="button" data-cerrar class="secundario">Cancelar</button><button type="submit" class="primario" value="ok" id="dsc-ok">Descargar</button></div>
     </form>
   </dialog>
 

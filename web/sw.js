@@ -1,6 +1,6 @@
 // Service worker: guarda la app en el dispositivo para que abra rápido y sin conexión.
 // Al cambiar cualquier archivo de la app, subí este número para que se actualice.
-const CACHE = 'hogarena-v44';
+const CACHE = 'hogarena-v45';
 const ARCHIVOS = [
   './',
   'index.html',
@@ -17,7 +17,8 @@ const ARCHIVOS = [
 ];
 
 self.addEventListener('install', (e) => {
-  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(ARCHIVOS)).then(() => self.skipWaiting()));
+  // cache: 'reload' para no guardar una copia vieja que el navegador tenga de antes (GitHub Pages cachea 10 minutos).
+  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(ARCHIVOS.map((a) => new Request(a, { cache: 'reload' })))).then(() => self.skipWaiting()));
 });
 
 self.addEventListener('activate', (e) => {
@@ -34,7 +35,8 @@ self.addEventListener('fetch', (e) => {
   if (e.request.method !== 'GET' || url.origin !== location.origin) return;
   // Red primero (para recibir actualizaciones), y si no hay conexión, lo guardado.
   e.respondWith(
-    fetch(e.request)
+    // no-cache: el navegador pregunta siempre si hay versión nueva (si no cambió, la respuesta es mínima).
+    fetch(e.request, { cache: 'no-cache' })
       .then((r) => {
         if (r.ok) {
           const copia = r.clone();
