@@ -632,3 +632,5 @@ body.cargando .marca img { animation: pulso 1s infinite alternate; }
   .bal-tile:last-child { grid-column: 1 / -1; }
   .bal-tile strong { font-size: 17px; }
 }
+
+.bal-ipc { flex-basis: 100%; margin: 0; font-size: 12.5px; }

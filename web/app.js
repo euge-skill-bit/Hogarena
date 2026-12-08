@@ -2,7 +2,7 @@
 // App web sin compilación: habla con un Apps Script pegado a una planilla de Google Sheets.
 'use strict';
 
-const VERSION = '2.5.0';
+const VERSION = '2.5.1';
 // Versión mínima del script que esta app necesita (la manda `estado`).
 const VERSION_SCRIPT = 11;
 const LS_CONFIG = 'hog.config';
@@ -1514,8 +1514,17 @@ function renderBalance() {
   const base = mesBaseInflacion(idx);
   const real = app.balanceReal && !!base;
   $$('#balance-real button').forEach((x) => x.setAttribute('aria-pressed', String((x.dataset.real === '1') === real)));
-  $('#btn-balance-real').textContent = base ? `Pesos de ${nombreMes(base, true)}` : 'Pesos de hoy';
+  // El IPC del INDEC sale con unas semanas de atraso: si el mes que se mira todavía no tiene índice, se usa el último
+  // publicado y se dice cuál es, para que no parezca un error.
+  const atrasado = base && base !== app.mes;
+  $('#btn-balance-real').textContent = base ? `Pesos de ${nombreMes(base, true)}${atrasado ? ' (último IPC)' : ''}` : 'Pesos de hoy';
+  $('#btn-balance-real').title = !base ? 'Todavía no hay datos de inflación.'
+    : atrasado ? `El INDEC publicó la inflación hasta ${nombreMes(base)}. ${nombreMes(app.mes)} todavía no tiene índice: podés cargarlo a mano en Ajustes › Inflación.`
+      : `Lleva cada mes a pesos de ${nombreMes(base)} con la inflación del INDEC.`;
   $('#btn-balance-real').disabled = !base;
+  $('#balance-ipc-nota').hidden = !atrasado;
+  $('#balance-ipc-nota').textContent = atrasado
+    ? `"Pesos de ${nombreMes(base, true)}": es el último mes con inflación publicada por el INDEC. Cuando salga la de ${nombreMes(app.mes, true)} (o si la cargás a mano en Ajustes › Inflación) va a decir ${nombreMes(app.mes, true)}.` : '';
   const sinIndice = new Set();
   if (real) {
     const conv = (vals) => vals.map((v, i) => { const x = C.enPesosDe(v, meses[i], base, idx); if (x === null) { sinIndice.add(meses[i]); return v; } return x; });
