@@ -583,6 +583,88 @@ function renderFlujo() {
     <p class="nota">${C.centavos(f.final) < 0 ? '⚠ No alcanza: van a necesitar plata de una inversión, un ahorro o un préstamo, o postergar algún pago. ' : ''}Cuenta los movimientos que se repiten (con monto) que todavía no cargaste, los resúmenes de tarjeta y las cuotas de préstamos que vencen este mes. Los gastos que no se repiten no están: sumá un margen.</p>`;
 }
 
+// ───────────────────────── Empezar a registrar desde un mes ─────────────────────────
+// Para arrancar en un mes sin cargar la historia: se pone el saldo real de cada cuenta al último día del mes
+// anterior y la app carga un asiento de apertura (día 1) por la diferencia con lo que ya tiene, contra
+// 3.1 Saldos iniciales. Lo cargado antes queda como está (y sus cuotas siguen a la vista); desde ese mes los
+// saldos son los reales y el resultado del mes es solo lo del mes.
+
+const cuentasArranque = () => cuentas().filter((c) => esHoja(c.codigo) && activaSola(c) && !c.moneda
+  && (C.tipoDe(c.codigo) === 'activo' || C.tipoDe(c.codigo) === 'pasivo') && (c.uso || c.regulariza)).sort(porCodigo);
+
+function renderArranque() {
+  const mes = $('#arr-mes').value;
+  if (!mes) return;
+  const ant = C.mesAnterior(mes);
+  $('#arr-fecha-txt').textContent = ultimoDia(ant).split('-').reverse().join('/');
+  const previo = new Map($$('#arr-filas input').map((i) => [i.dataset.arr, i.value]));
+  $('#arr-filas').innerHTML = cuentasArranque().map((c) => {
+    const libros = C.saldoHasta(app.estado.resumen, c.codigo, ant);
+    const pas = C.tipoDe(c.codigo) === 'pasivo';
+    return `<tr><td>${esc(c.nombre)}${pas ? ' <span class="etiqueta">a pagar</span>' : ''}</td><td class="num" data-libros="${libros}">${plata(libros)}</td>
+      <td><input inputmode="decimal" data-arr="${c.codigo}" value="${esc(previo.get(c.codigo) || '')}" placeholder="igual" aria-label="Saldo real de ${esc(c.nombre)}"></td><td class="num arr-dif"></td></tr>`;
+  }).join('') || '<tr><td colspan="4" class="vacio">No hay cuentas de activo o pasivo.</td></tr>';
+  difArranque();
+}
+
+function lineasArranque() {
+  const lineas = [];
+  let neto = 0; // centavos que suben el patrimonio
+  $$('#arr-filas input').forEach((i) => {
+    if (!i.value.trim()) return;
+    const tr = i.closest('tr');
+    const libros = Number(tr.querySelector('[data-libros]').dataset.libros);
+    const dif = C.centavos(leerMonto(i.value)) - C.centavos(libros);
+    if (!dif) return;
+    const v = C.pesos(Math.abs(dif));
+    const pas = C.tipoDe(i.dataset.arr) === 'pasivo';
+    const alDebe = pas ? dif < 0 : dif > 0;
+    lineas.push(alDebe ? { cuenta: i.dataset.arr, debe: v, haber: 0 } : { cuenta: i.dataset.arr, debe: 0, haber: v });
+    neto += pas ? -dif : dif;
+  });
+  if (neto > 0) lineas.push({ cuenta: '3.1', debe: 0, haber: C.pesos(neto) });
+  else if (neto < 0) lineas.push({ cuenta: '3.1', debe: C.pesos(-neto), haber: 0 });
+  return { lineas, neto: C.pesos(neto) };
+}
+
+function difArranque() {
+  $$('#arr-filas tr').forEach((tr) => {
+    const i = tr.querySelector('input');
+    const td = tr.querySelector('.arr-dif');
+    if (!i || !td) return;
+    const libros = Number(tr.querySelector('[data-libros]').dataset.libros);
+    const dif = i.value.trim() ? C.pesos(C.centavos(leerMonto(i.value)) - C.centavos(libros)) : 0;
+    td.textContent = C.centavos(dif) ? (dif > 0 ? '+ ' : '− ') + plata(Math.abs(dif)) : '';
+  });
+  const { lineas, neto } = lineasArranque();
+  $('#arr-resumen').textContent = lineas.length
+    ? `Se carga un asiento de apertura con ${lineas.length - 1} ${lineas.length === 2 ? 'cuenta' : 'cuentas'}: el patrimonio inicial ${C.centavos(neto) >= 0 ? 'sube' : 'baja'} ${plata(Math.abs(neto))} (3.1 Saldos iniciales).`
+    : 'Poné el saldo real de las cuentas que no coinciden. Las que dejes vacías quedan como están.';
+}
+
+async function abrirArranque() {
+  const dlg = $('#dlg-arranque');
+  $('#arr-mes').value = app.mes;
+  $('#arr-filas').innerHTML = '';
+  renderArranque();
+  dlg.returnValue = '';
+  dlg.showModal();
+  const ok = await new Promise((res) => dlg.addEventListener('close', () => res(dlg.returnValue === 'ok'), { once: true }));
+  if (!ok) return;
+  const mes = $('#arr-mes').value;
+  const { lineas } = lineasArranque();
+  if (!lineas.length) { toast('No hay diferencias: no hace falta cargar nada'); return; }
+  if (mesCerrado(mes)) { toast(`${nombreMes(mes)} está cerrado: reabrilo para cargar los saldos.`, true); return; }
+  const pin = await pedirPin('Saldos al empezar', `Se carga un asiento de apertura al 1/${mes.slice(5)}/${mes.slice(0, 4)} con los saldos reales contra 3.1 Saldos iniciales. Lo ya cargado no se toca.`);
+  if (!pin) return;
+  const id = nuevoId();
+  try {
+    await api('asientoGuardar', { id, fecha: mes + '-01', concepto: `Saldos al empezar a registrar (${MESES[Number(mes.slice(5)) - 1]} ${mes.slice(0, 4)})`, tipo: 'apertura', cuotas: '', notas: 'Diferencia entre el saldo real y el que tenía la app al ' + ultimoDia(C.mesAnterior(mes)).split('-').reverse().join('/'), origen: 'manual', vencimiento: '', lineas, pin });
+    await cargar();
+    toast('Saldos cargados ✓', false, { texto: 'Deshacer', hacer: async () => { try { await api('asientoBorrar', { id, pin }); await cargar(); toast('Deshecho'); } catch (e) { toast(e.message, true); } } });
+  } catch (e) { toast(e.message, true); }
+}
+
 // ───────────────────────── Asiento manual (libre, con PIN) ─────────────────────────
 // Para lo que no entra en ningún tipo (reclasificaciones, correcciones entre cuentas, ajustes de ejercicios
 // anteriores contra 3.x). Se elige cada cuenta y su Debe o Haber; tiene que balancear. Va con tipo "ajuste".
@@ -702,6 +784,9 @@ document.addEventListener('DOMContentLoaded', () => {
   $('#recurrentes-lista').addEventListener('click', (e) => { const b = e.target.closest('[data-recurrente]'); if (b) cargarRecurrente(b.dataset.recurrente); });
   $('#lista-atajos').addEventListener('click', (e) => { const b = e.target.closest('[data-editar-atajo]'); if (b) editarAtajo(b.dataset.editarAtajo); });
   $('#btn-asiento-libre').addEventListener('click', abrirAsientoLibre);
+  $('#btn-arranque').addEventListener('click', abrirArranque);
+  $('#arr-mes').addEventListener('change', renderArranque);
+  $('#arr-filas').addEventListener('input', difArranque);
   $('#lib-agregar').addEventListener('click', () => { $('#lib-lineas').insertAdjacentHTML('beforeend', filaLibre()); totalesLibre(); });
   $('#lib-lineas').addEventListener('input', totalesLibre);
   $('#lib-lineas').addEventListener('change', totalesLibre);

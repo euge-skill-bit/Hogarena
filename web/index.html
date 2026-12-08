@@ -412,6 +412,7 @@
               <button id="btn-respaldar" class="secundario">Respaldar ahora</button>
               <button id="btn-csv-todo" class="secundario">Descargar asientos…</button>
               <button id="btn-bienvenida" class="secundario">Abrir la bienvenida</button>
+              <button id="btn-arranque" class="secundario">Empezar a registrar desde un mes…</button>
             </div>
           </details>
           <details class="tarjeta" id="det-salud">
@@ -488,6 +489,12 @@
               <li><b>Amortización.</b> Un bien de uso se gasta con los años: contablemente esa pérdida de valor es un gasto de cada mes, la amortización. Al crear o modificar el bien poné su "Vida útil (años)" (por ejemplo 5 para un auto, 50 para una casa; un terreno no se amortiza: dejalo vacío).</li>
               <li>Cada mes, en Balance › "Amortizar bienes de uso", la app calcula por el método lineal (valor de origen ÷ vida útil en meses, el mes de alta completo) y carga al último día del mes un asiento: Amortizaciones (gasto, D) / Amort. acum. del bien (H). La amortización acumulada es una cuenta regularizadora del Activo: se crea sola al lado del bien y resta su valor, así en Saldos y en el Estado patrimonial el bien queda a su valor residual (origen − amortizado). Nunca amortiza más que el valor de origen. "Cerrar mes" y Avisos te recuerdan si falta.</li>
               <li>Para un bien que ya tenían antes de empezar a usar Hogareña, cargá su valor con "⊕ Saldo inicial" (menú ⋯ del bien). Si ya venía amortizado, cargá también el saldo inicial de su "Amort. acum." (aparece cuando amortizás por primera vez).</li></ul></details>
+            <details><summary>Empezar a registrar desde un mes</summary><ul>
+              <li>Para arrancar en un mes sin cargar la historia (por ejemplo, desde diciembre): Ajustes › Datos y respaldo › "Empezar a registrar desde un mes…". Elegís el mes y ponés el saldo real de cada cuenta al último día del mes anterior.</li>
+              <li>Qué saldo va: en bancos, billeteras y efectivo, lo que había. En cada tarjeta, la deuda total: el saldo del último resumen más las cuotas que faltan de compras anteriores y lo comprado después del cierre (sin las devoluciones que faltan acreditar). En préstamos, el capital que falta pagar.</li>
+              <li>La app carga el día 1 un único asiento de apertura por la diferencia entre ese saldo real y el que ya tenía (por lo cargado antes), contra 3.1 Saldos iniciales. Lo ya cargado no se toca y sus cuotas se siguen viendo. Así ese mes arranca con los saldos reales y su resultado es solo lo del mes: lo de antes queda en el patrimonio inicial.</li>
+              <li>Desde ahí, no cargues nada con fecha anterior. Del primer resumen de tarjeta solo se carga el pago: las compras ya están en la deuda inicial. Las compras nuevas se cargan completas en su fecha, con sus cuotas.</li>
+              <li>Pide el PIN y se puede deshacer. Las cuentas en dólares o euros van con "⊕ Saldo inicial".</li></ul></details>
             <details><summary>Cuentas que se agregan después (saldo inicial)</summary><ul>
               <li>Si agregás una cuenta que ya tenía plata o deuda antes del día en que empezaste a registrarla (una caja de ahorro vieja, un auto, una deuda), no la cargues como ingreso ni como gasto: no es resultado de ese mes.</li>
               <li>En Ajustes, menú ⋯ de la cuenta › "⊕ Saldo inicial": poné la fecha y el saldo. Se carga un asiento de apertura contra 3.1 Saldos iniciales (activo al Debe, pasivo al Haber), así el patrimonio sube o baja sin tocar el resultado. Si el saldo era al revés (un descubierto, un saldo a favor en una deuda), ponelo con signo menos.</li>
@@ -775,6 +782,17 @@
       <p class="nota" id="imp-resumen" role="status"></p>
       <div class="tabla-caja" id="imp-tabla" hidden><table class="tabla"><thead><tr><th><span class="oculto">Incluir</span></th><th>Fecha</th><th>Concepto</th><th class="num">Importe</th><th>Cuenta</th></tr></thead><tbody id="imp-filas"></tbody></table></div>
       <div class="botones fin"><button type="button" data-cerrar class="secundario">Cancelar</button><button id="imp-ok" class="primario" disabled>Importar</button></div>
+    </form>
+  </dialog>
+
+  <dialog id="dlg-arranque" class="dialogo ancho">
+    <form method="dialog" class="dlg-cuerpo">
+      <div class="dlg-cabeza"><h2>Empezar a registrar desde un mes</h2><button type="button" class="icono" data-cerrar aria-label="Cerrar">×</button></div>
+      <p class="nota">Para arrancar sin cargar la historia. Poné el saldo real de cada cuenta al <b id="arr-fecha-txt"></b> (lo que había en el banco, la deuda total de cada tarjeta con las cuotas que faltan, lo que falta pagar de cada préstamo). La app carga el día 1 un asiento de apertura por la diferencia con lo que ya tiene, contra 3.1 Saldos iniciales: así ese mes arranca con los saldos reales y su resultado es solo lo del mes. Lo ya cargado no se toca. Las cuentas en dólares o euros se cargan con "⊕ Saldo inicial".</p>
+      <label>Empezar en<input type="month" id="arr-mes" required></label>
+      <div class="tabla-caja"><table class="tabla"><thead><tr><th>Cuenta</th><th class="num">Según la app</th><th>Saldo real</th><th class="num">Diferencia</th></tr></thead><tbody id="arr-filas"></tbody></table></div>
+      <p class="nota" id="arr-resumen" role="status"></p>
+      <div class="botones fin"><button type="button" data-cerrar class="secundario">Cancelar</button><button value="ok" class="primario">Cargar los saldos</button></div>
     </form>
   </dialog>
 
