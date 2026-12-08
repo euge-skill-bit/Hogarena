@@ -2,7 +2,7 @@
 // App web sin compilación: habla con un Apps Script pegado a una planilla de Google Sheets.
 'use strict';
 
-const VERSION = '2.22.1';
+const VERSION = '2.22.2';
 // Versión mínima del script que esta app necesita (la manda `estado`).
 const VERSION_SCRIPT = 16;
 const LS_CONFIG = 'hog.config';
@@ -836,7 +836,13 @@ function renderDiario(lista) {
         <td class="${enHaber ? 'haber-cuenta' : ''}">${enHaber ? 'a ' : ''}${esc(l.cuenta)} ${esc(nombreCuenta(l.cuenta))}</td>
         <td class="num">${C.centavos(l.debe) ? plata(l.debe).slice(2) : ''}</td><td class="num">${C.centavos(l.haber) ? plata(l.haber).slice(2) : ''}</td></tr>`;
     }).join('');
-    return filas + `<tr><td></td><td></td><td class="nota" colspan="3">${esc(a.concepto)}${a.notas ? ' · ' + esc(a.notas) : ''}${etiquetaAnulado(a)}</td></tr>`;
+    // 🗑 (o ⊘ en un mes cerrado) también desde el Diario; los asientos del cierre de ejercicio se quitan reabriendo el ejercicio.
+    const formal = ['refundicion', 'cierre', 'reapertura'].includes(a.tipo);
+    const cerrado = mesCerrado(a.fecha.slice(0, 7));
+    const accion = formal || a.lineas.some((l) => l.pendiente) ? ''
+      : !cerrado ? '<button class="icono" data-borrar aria-label="Borrar asiento" title="Borrar asiento">🗑</button>'
+      : anulable(a) && (app.estado.version || 0) >= 15 ? '<button class="icono" data-anular aria-label="Anular con contraasiento" title="Anular con contraasiento">⊘</button>' : '';
+    return filas + `<tr data-id="${esc(a.id)}"><td></td><td></td><td class="nota" colspan="2">${esc(a.concepto)}${a.notas ? ' · ' + esc(a.notas) : ''}${etiquetaAnulado(a)}</td><td class="acciones num">${accion}</td></tr>`;
   }).join('') || '<tr><td colspan="5" class="vacio">No hay asientos para mostrar.</td></tr>';
   $('#diario-debe').textContent = plata(C.pesos(debe)).slice(2);
   $('#diario-haber').textContent = plata(C.pesos(haber)).slice(2);
@@ -3922,7 +3928,13 @@ function conectarEventos() {
     if (e.target.closest('[data-anular]')) return anular(tr.dataset.id);
     if (e.target.closest('[data-editar]') || esCelular()) return editar(tr.dataset.id);
   });
-  $('#lista-mov').addEventListener('dblclick', (e) => { const tr = e.target.closest('tr[data-id]'); if (tr) editar(tr.dataset.id); });
+  $('#lista-diario').addEventListener('click', (e) => {
+    const tr = e.target.closest('tr[data-id]');
+    if (!tr) return;
+    if (e.target.closest('[data-borrar]')) return borrar(tr.dataset.id);
+    if (e.target.closest('[data-anular]')) return anular(tr.dataset.id);
+  });
+  $('#lista-mov').addEventListener('dblclick',(e) => { const tr = e.target.closest('tr[data-id]'); if (tr) editar(tr.dataset.id); });
 
   $('#mayor-buscar').addEventListener('input', renderMayor);
   $('#mayor-lista').addEventListener('click', (e) => {
