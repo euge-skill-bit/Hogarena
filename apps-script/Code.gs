@@ -722,7 +722,7 @@ function estado(mes) {
     ultimaFecha: ultimo,
     hayPin: !!PropertiesService.getScriptProperties().getProperty('ADMIN_PIN'),
     // La app usa este número para saber qué funciones tiene el script publicado.
-    version: 12,
+    version: 13,
   };
 }
 
@@ -921,8 +921,8 @@ function padreDe(codigo) {
 
 function validarUso(uso, tipo) {
   const u = String(uso || '');
-  // `inversion` (script v7): plazos fijos, fondos y acciones.
-  if (tipo === 'activo' && (u === 'medio' || u === 'prestamo' || u === 'inversion')) return u;
+  // `inversion` (script v7): plazos fijos, fondos y acciones. `bien` (script v13): auto, casa (activo que no es plata disponible).
+  if (tipo === 'activo' && (u === 'medio' || u === 'prestamo' || u === 'inversion' || u === 'bien')) return u;
   if (tipo === 'pasivo' && (u === 'tarjeta' || u === 'prestamo')) return u;
   return '';
 }
