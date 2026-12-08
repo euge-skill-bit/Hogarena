@@ -174,7 +174,13 @@ main { max-width: 1280px; margin: 0 auto; padding: 8px 28px 40px; }
 .form-mov.editando { border-color: var(--ingreso); background: #F7FAFE; }
 .form-cabeza { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 .form-cabeza strong { font-size: 14px; }
-.cerrar-form { display: none; }
+.cerrar-form { display: inline-grid; margin-left: auto; order: 9; }
+/* El formulario arranca contraído: se ve solo con .abierto (PC y celular). */
+.form-mov:not(.abierto) { display: none; }
+.barra-nuevo { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.barra-nuevo[hidden] { display: none !important; }
+.barra-nuevo .primario { min-height: 44px; padding: 0 18px; font-size: 15px; }
+.barra-nuevo kbd { font: inherit; font-size: 12px; border: 1px solid rgba(255, 255, 255, .6); border-radius: 4px; padding: 0 5px; margin-left: 6px; opacity: .85; }
 .dictar { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--borde-fuerte); background: #fff; border-radius: 999px; min-height: 36px; padding: 0 14px; font-weight: 600; color: var(--acento); }
 .form-campos { display: grid; grid-template-columns: 140px minmax(160px, 2fr) 130px repeat(auto-fit, minmax(140px, 1fr)); gap: 8px; align-items: end; }
 .asiento-previo { margin: 0; font-size: 12.5px; color: var(--suave); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; min-height: 18px; }
@@ -356,7 +362,8 @@ details.tarjeta[open] > summary { margin-bottom: 10px; }
 .camara-pie .secundario { background: rgba(255, 255, 255, .18); color: #fff; border-color: rgba(255, 255, 255, .4); }
 .boton-foto { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 0 16px; border-radius: 10px; border: 1px solid; cursor: pointer; font-weight: 600; font-size: 14px; }
 .dictar svg, .fab-chico svg { fill: currentColor; stroke: none; }
-#btn-dictar svg, #fab-voz svg { fill: none; stroke: currentColor; }
+#btn-dictar svg, #fab-voz svg, #btn-dictar-barra svg { fill: none; stroke: currentColor; }
+.barra-nuevo .dictar { margin-left: 0; }
 #btn-ticket + #btn-dictar { margin-left: 8px; }
 
 
@@ -544,7 +551,7 @@ mark.r-fecha { background: #EDE4FA; }
     display: flex; position: fixed; inset: 0; z-index: 40; border: 0; border-radius: 0; overflow: auto;
     padding: calc(12px + env(safe-area-inset-top)) 14px calc(16px + env(safe-area-inset-bottom));
   }
-  .cerrar-form { display: inline-grid; }
+  .cerrar-form { display: inline-grid; margin-left: 0; order: 0; }
   .form-cabeza .tipos { order: 3; width: 100%; }
   .form-cabeza .tipos button { flex: 1 1 30%; font-size: 12.5px; padding: 0 6px; }
   .form-campos { grid-template-columns: 1fr 1fr; }

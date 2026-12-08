@@ -79,14 +79,19 @@
       </form>
       <div id="chips-filtros" class="chips-filtros" aria-label="Filtros aplicados"></div>
 
-      <!-- Carga: en la PC es la primera fila; en el celular se abre con "+" como pantalla completa -->
+      <!-- Carga: arranca contraída. En la PC se abre con "＋ Nuevo movimiento" (o N); en el celular con "+" como pantalla completa. -->
+      <div id="barra-nuevo" class="barra-nuevo solo-pc">
+        <button type="button" id="btn-abrir-form" class="primario">＋ Nuevo movimiento <kbd>N</kbd></button>
+        <button type="button" id="btn-ticket-barra" class="dictar" title="Leer el QR fiscal de un ticket"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h2v2h-2zM18 14h2v2h-2zM14 18h2v2h-2zM18 18h2v2h-2zM16 16h2v2h-2z"/></svg>Ticket</button>
+        <button type="button" id="btn-dictar-barra" class="dictar" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>Dictar</button>
+      </div>
       <form id="form-mov" class="form-mov" autocomplete="off">
         <div class="aviso aviso-amarillo form-precarga" id="form-precarga" role="status" hidden>
           <span id="form-precarga-txt"></span>
           <button type="button" class="secundario" id="btn-descartar-precarga">Descartar</button>
         </div>
         <div class="form-cabeza">
-          <button type="button" class="icono cerrar-form" id="cerrar-form" aria-label="Cerrar">×</button>
+          <button type="button" class="icono cerrar-form" id="cerrar-form" aria-label="Cerrar el formulario (Esc)" title="Cerrar (Esc)">×</button>
           <strong id="form-titulo">Nuevo</strong>
           <div class="segmentado tipos" id="tipos" role="radiogroup" aria-label="Tipo de movimiento">
             <button type="button" data-tipo="gasto" aria-checked="true" role="radio">Gasto</button>
@@ -125,7 +130,7 @@
           <button type="button" id="btn-atajo" class="enlace">+ Guardar como atajo</button>
           <span class="espacio"></span>
           <button type="button" id="btn-cancelar-edicion" class="secundario" hidden>Cancelar</button>
-          <button type="button" id="btn-guardar-otro" class="secundario solo-celular">Guardar y otro</button>
+          <button type="button" id="btn-guardar-otro" class="secundario" title="Guarda y deja el formulario abierto para cargar otro">Guardar y otro</button>
           <button type="submit" class="primario" id="btn-guardar">Agregar ⏎</button>
         </div>
       </form>
@@ -145,7 +150,7 @@
           <p class="nota" id="cuotas-mes-nota"></p>
           <div id="cuotas-mes-lista" class="cuotas-mes-grilla"></div>
         </details>
-        <p class="ayuda-teclado solo-pc">Teclado: <b>N</b> nuevo · <b>/</b> buscar · <b>Enter</b> agrega · <b>Ctrl+Z</b> deshace · doble clic edita · en los carteles <b>Enter</b> acepta y <b>Esc</b> cancela. Montos: <span class="m-gasto">− gasto</span>, <span class="m-ingreso">+ ingreso</span>, ⇄ entre cuentas.</p>
+        <p class="ayuda-teclado solo-pc">Teclado: <b>N</b> nuevo · <b>Esc</b> cierra el formulario · <b>/</b> buscar · <b>Enter</b> agrega · <b>Ctrl+Z</b> deshace · doble clic edita · en los carteles <b>Enter</b> acepta y <b>Esc</b> cancela. Montos: <span class="m-gasto">− gasto</span>, <span class="m-ingreso">+ ingreso</span>, ⇄ entre cuentas.</p>
       </div>
 
       <div id="sub-diario" class="sub" hidden>
@@ -398,8 +403,9 @@
               <li>Elegí el tipo: Gasto, Ingreso, Pago de tarjeta, Transferencia o Préstamo.</li>
               <li>En Préstamo elegís "¿Qué pasó?": pedimos un préstamo (entra plata), pagamos una cuota o devolvimos, le prestamos plata a alguien o nos devolvieron. Si el préstamo todavía no existe, elegí "＋ Nuevo préstamo…" en la lista y se crea ahí mismo. Al pagar una cuota poné en Capital lo que baja la deuda y en "Intereses de la cuota" los intereses, comisiones e impuestos (eso es gasto); en Cuotas, cuál pagás (ej. 3/12). Más en el tema "Préstamos y cronograma".</li>
               <li>Cuando "Pagar cuota" o "💳 Registrar pago" completan el formulario, arriba aparece un aviso amarillo: todavía no se guardó nada. Revisá y tocá Agregar, o "Descartar" para dejarlo sin cargar.</li>
-              <li>En la PC completá la fila de carga: Tab pasa de campo y Enter agrega. En el celular tocá "+".</li>
-              <li>Después de agregar, los campos quedan vacíos para cargar el siguiente; se mantienen el tipo y la fecha, así cargás varios del mismo día seguidos.</li>
+              <li>Para que la lista se vea limpia, el formulario de carga arranca cerrado. En la PC tocá "＋ Nuevo movimiento" (o la tecla N): Tab pasa de campo y Enter agrega. La × o Esc lo cierran sin guardar nada. En el celular tocá "+". Ticket y Dictar están al lado del botón. En Diario y Mayor no aparece: tocá N o volvé a Planilla.</li>
+              <li>Agregar guarda y cierra el formulario. "Guardar y otro" guarda y lo deja abierto, vacío, con el mismo tipo y la misma fecha, para cargar varios seguidos.</li>
+              <li>Para editar, hacé doble clic en el movimiento (en el celular, tocalo): se abre el formulario con sus datos.</li>
               <li>Al escribir el concepto, Hogareña completa la categoría y el medio de pago de la última vez.</li>
               <li>Devoluciones: en Gasto o Ingreso podés poner el monto en negativo, tal como figura en el resumen (por ejemplo −25.209,30). Hogareña invierte el asiento: la devolución de un gasto baja ese gasto y vuelve la plata (o baja la deuda de la tarjeta). En la lista se ve con + y la palabra "devolución".</li>
               <li>Para cambiar de mes, tocá el nombre del mes arriba: se abre un calendario con el año y los 12 meses (los que tienen movimientos llevan un punto y los cerrados un candado). "Ir a este mes" vuelve al actual. También podés usar las flechas ‹ › o, en la PC, Alt + ← y Alt + →.</li>

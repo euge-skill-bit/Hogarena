@@ -2,7 +2,7 @@
 // App web sin compilación: habla con un Apps Script pegado a una planilla de Google Sheets.
 'use strict';
 
-const VERSION = '2.7.3';
+const VERSION = '2.8.0';
 // Versión mínima del script que esta app necesita (la manda `estado`).
 const VERSION_SCRIPT = 11;
 const LS_CONFIG = 'hog.config';
@@ -470,10 +470,11 @@ function irA(vista) {
     contraerPlan();
     $$('#v-ajustes details.tarjeta').forEach((d) => { d.open = d.id === 'aj-conexion' && !app.estado; });
   }
+  const vistaAnterior = app.vista;
   app.vista = vista;
   $$('.vista').forEach((v) => v.classList.toggle('activa', v.id === 'v-' + vista));
   $$('[data-vista]').forEach((b) => b.classList.toggle('activa', b.dataset.vista === vista));
-  if (vista !== 'movimientos') cerrarFormCelular();
+  if (vista !== vistaAnterior) { if (app.editando) cancelarEdicion(); else cerrarFormCelular(); }
   render();
   window.scrollTo(0, 0);
 }
@@ -642,6 +643,8 @@ function renderMovimientos() {
   $('#sub-diario').hidden = app.sub !== 'diario';
   $('#sub-mayor').hidden = app.sub !== 'mayor';
   $('#filtros').hidden = app.sub === 'mayor';
+  if (app.sub !== 'planilla' && !app.editando) cerrarFormCelular();
+  $('#barra-nuevo').hidden = app.sub !== 'planilla' || $('#form-mov').classList.contains('abierto');
   $('#chips-filtros').hidden = app.sub === 'mayor';
   const vb = $('#volver-balance');
   vb.hidden = !app.desdeBalance;
@@ -651,6 +654,7 @@ function renderMovimientos() {
   if (app.sub === 'mayor') renderMayor();
   $('#fab-voz').hidden = !Voz.disponible();
   $('#btn-dictar').hidden = !Voz.disponible();
+  $('#btn-dictar-barra').hidden = !Voz.disponible();
 }
 
 function renderFiltros() {
@@ -1234,18 +1238,23 @@ async function borrar(id) {
 function esCelular() {
   return window.matchMedia('(max-width: 760px)').matches;
 }
+/** Abre el formulario de carga: en la PC se despliega en su lugar; en el celular es pantalla completa. */
 function abrirFormCelular() {
-  if (!esCelular()) return;
   $('#form-mov').classList.add('abierto');
-  document.body.style.overflow = 'hidden';
+  $('#barra-nuevo').hidden = true;
+  if (esCelular()) document.body.style.overflow = 'hidden';
 }
+/** Lo cierra (sin borrar lo escrito: si se vuelve a abrir, sigue ahí). */
 function cerrarFormCelular() {
+  const estabaAbierto = $('#form-mov').classList.contains('abierto');
   $('#form-mov').classList.remove('abierto');
+  $('#barra-nuevo').hidden = app.sub !== 'planilla';
   document.body.style.overflow = '';
+  if (estabaAbierto && !esCelular() && $('#form-mov').contains(document.activeElement)) $('#btn-abrir-form').focus();
 }
 function nuevoMovimiento() {
   if (app.vista !== 'movimientos') irA('movimientos');
-  if (app.sub === 'mayor') { app.sub = 'planilla'; renderMovimientos(); }
+  if (app.sub !== 'planilla') { app.sub = 'planilla'; renderMovimientos(); }
   abrirFormCelular();
   $('#m-concepto').focus();
 }
@@ -3666,6 +3675,9 @@ function conectarEventos() {
   });
 
   $('#fab-nuevo').addEventListener('click', nuevoMovimiento);
+  $('#btn-abrir-form').addEventListener('click', nuevoMovimiento);
+  $('#btn-ticket-barra').addEventListener('click', cargarTicket);
+  $('#btn-dictar-barra').addEventListener('click', abrirVoz);
   $('#fab-voz').addEventListener('click', abrirVoz);
   $('#btn-dictar').addEventListener('click', abrirVoz);
   $('#btn-ticket').addEventListener('click', cargarTicket);
@@ -3842,7 +3854,11 @@ function conectarEventos() {
     if (e.key === 'n' || e.key === 'N') { e.preventDefault(); nuevoMovimiento(); }
     if (e.key === '/') { e.preventDefault(); if (app.vista !== 'movimientos') irA('movimientos'); $('#f-buscar').focus(); }
   });
-  $('#form-mov').addEventListener('keydown', (e) => { if (e.key === 'Escape' && app.editando) cancelarEdicion(); });
+  $('#form-mov').addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape' || document.querySelector('dialog[open]')) return;
+    e.preventDefault();
+    if (app.editando) cancelarEdicion(); else cerrarFormCelular();
+  });
 
   window.addEventListener('online', () => { marcarRed(true); if (cola.length) enviarCola(); else cargar(true); });
   window.addEventListener('offline', () => marcarRed(false));
