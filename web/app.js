@@ -2,7 +2,7 @@
 // App web sin compilación: habla con un Apps Script pegado a una planilla de Google Sheets.
 'use strict';
 
-const VERSION = '2.18.0';
+const VERSION = '2.19.0';
 // Versión mínima del script que esta app necesita (la manda `estado`).
 const VERSION_SCRIPT = 16;
 const LS_CONFIG = 'hog.config';
@@ -700,7 +700,7 @@ function renderMovimientos() {
   const vb = $('#volver-balance');
   vb.hidden = !app.desdeBalance;
   if (app.desdeBalance) $('#volver-balance-txt').textContent = `Mostrando ${chipsTexto().join(' · ')} de ${nombreMes(app.mes)}`;
-  if (app.sub === 'planilla') { renderPlanilla(lista); renderCuotasMes(); }
+  if (app.sub === 'planilla') { renderPlanilla(lista); renderCuotasMes(); renderRecurrentes(); }
   if (app.sub === 'diario') renderDiario(lista);
   if (app.sub === 'mayor') renderMayor();
   $('#fab-voz').hidden = !Voz.disponible();
@@ -1429,16 +1429,17 @@ async function guardarAtajo() {
   const m = datosForm();
   const concepto = $('#m-concepto').value.trim();
   if (!concepto && !m.categoria) { toast('Completá al menos el concepto o la categoría', true); return; }
-  const nombre = await pedir({ titulo: 'Guardar como atajo', texto: 'Aparece arriba como un botón: con un toque completa tipo, cuentas y concepto.', campo: 'texto', etiqueta: 'Nombre del atajo', valor: concepto, boton: 'Guardar' });
-  if (!nombre) return;
-  const datos = {
-    id: nuevoId(), nombre: nombre.slice(0, 40), tipo: app.tipo,
+  const datos = await dialogoAtajo({
+    id: '', nombre: concepto, tipo: app.tipo,
     categoria: app.tipo === 'gasto' || app.tipo === 'ingreso' ? m.categoria : m.destino, medio: m.medio, concepto,
-    orden: ((app.estado && app.estado.atajos) || []).length,
-  };
+    orden: ((app.estado && app.estado.atajos) || []).length, monto: m.monto > 0 ? m.monto : '', dia: '',
+  });
+  if (!datos) return;
+  datos.id = nuevoId();
   try {
     await api('atajoGuardar', datos);
     renderAtajos();
+    renderRecurrentes();
     toast('Atajo guardado ✓');
   } catch (e) { toast(e.message, true); }
 }
@@ -2223,6 +2224,7 @@ function renderIndicadores() {
     + tile('Gastos del mes', plata(gas), varGasto === null ? '' : `${varGasto > 0 ? '▲' : '▼'} ${Math.abs(varGasto)}% vs. mes anterior`)
     + tile('Disponible', plata(disponible), 'efectivo, bancos y billeteras')
     + tile('Deuda en tarjetas', plata(deuda), proximoVencimientoTexto() || 'a pagar en los próximos resúmenes')
+    + tileFlujo(tile)
     + tilePrestamos(tile, r, mes)
     + tilePresupuesto(tile)
     + tile('Gasto promedio', conGasto.length ? plata(promGasto) : '—', conGasto.length ? `meses anteriores (${conGasto.length} con datos)` : 'todavía no hay meses anteriores');
@@ -2233,6 +2235,7 @@ function renderIndicadores() {
   renderInversiones();
   renderPrestamos();
   renderInflacion();
+  renderFlujo();
   // Gastos por rubro del mes.
   const porRubro = rubros('5').map((c) => ({ c, v: C.saldoDelMes(r, c.codigo, mes) })).filter((x) => x.v > 0).sort((a, b) => b.v - a.v);
   const max = porRubro.length ? porRubro[0].v : 1;
@@ -2981,6 +2984,7 @@ function renderAvisos() {
   }
   if (!mesCerrado(mes) && !amortizadoEn(mes) && calculoAmortizacion(mes).length) avisos.push(['🚗', `Antes de cerrar ${nombreMes(mes)}, cargá la amortización de los bienes de uso (Balance › Amortizar bienes de uso).`]);
   deudas().forEach((c) => { const v = C.saldoHasta(r, c.codigo, '9999-12'); if (C.centavos(v) > 0) avisos.push(['🧾', `${c.nombre}: quedan ${plata(v)} a pagar.`]); });
+  avisosRecurrentes(avisos);
   if (cuentasEnMoneda().length && !mesCerrado(mes) && !revaluadoEn(mes)) {
     avisos.push(['💱', `Antes de cerrar ${nombreMes(mes)}, revaluá las cuentas en dólares y euros (Balance › Revaluar US$ y €).`]);
   }
@@ -3018,8 +3022,8 @@ function renderAjustes() {
   renderClasificadores();
   renderCotizacion();
   renderIpcAjustes();
-  $('#lista-atajos').innerHTML = (e.atajos || []).map((a) => `<div class="fila-lista"><span>${esc(a.nombre)} <span class="nota">${esc(TIPOS_MOV[a.tipo] || '')} · ${esc(nombreCuenta(a.categoria))}</span></span>
-    <button class="icono" data-borrar-atajo="${esc(a.id)}" aria-label="Borrar atajo">🗑</button></div>`).join('') || '<p class="nota">No hay atajos.</p>';
+  $('#lista-atajos').innerHTML = (e.atajos || []).map((a) => `<div class="fila-lista"><span>${esc(a.nombre)} <span class="nota">${esc(TIPOS_MOV[a.tipo] || '')} · ${esc(nombreCuenta(a.categoria))}${Number(a.dia) ? ` · 🔁 todos los meses el día ${Number(a.dia)}${Number(a.monto) ? ', ' + plata(a.monto) : ''}` : ''}</span></span>
+    <button class="icono" data-editar-atajo="${esc(a.id)}" aria-label="Modificar atajo">✎</button><button class="icono" data-borrar-atajo="${esc(a.id)}" aria-label="Borrar atajo">🗑</button></div>`).join('') || '<p class="nota">No hay atajos.</p>';
   const meses = C.mesesHasta(hoyIso().slice(0, 7), 12).reverse();
   $('#lista-cierres').innerHTML = meses.map((m) => `<div class="fila-lista"><span>${nombreMes(m)} ${mesCerrado(m) ? '🔒 cerrado' : '<span class="nota">abierto</span>'}</span>
     <button class="secundario" data-cierre="${m}">${mesCerrado(m) ? 'Reabrir' : 'Cerrar'}</button></div>`).join('');

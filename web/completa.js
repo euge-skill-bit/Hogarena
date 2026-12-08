@@ -418,6 +418,170 @@ function actualizarBotonConciliacion() {
   b.hidden = !c || !(c.uso === 'medio' || c.uso === 'tarjeta');
 }
 
+
+// ───────────────────────── Movimientos que se repiten (atajos con día) ─────────────────────────
+// Un atajo con "día" es un movimiento que se repite todos los meses (alquiler, sueldo, expensas): la app lo muestra
+// en "Para confirmar este mes" hasta que se carga. Nunca se carga solo: siempre se completa el formulario y se revisa.
+
+const recurrentes = () => ((app.estado && app.estado.atajos) || []).filter((a) => Number(a.dia) > 0)
+  .sort((a, b) => Number(a.dia) - Number(b.dia));
+
+function fechaRecurrente(a, mes) {
+  const ult = Number(ultimoDia(mes).slice(8));
+  return mes + '-' + String(Math.min(Number(a.dia), ult)).padStart(2, '0');
+}
+
+/** ¿Ya hay en el mes en pantalla un movimiento del mismo tipo, con las mismas cuentas y un concepto con la misma primera palabra? */
+function cargadoEnMes(a) {
+  const porId = {};
+  (app.estado.asientos || []).forEach((l) => { (porId[l.id] = porId[l.id] || []).push(l); });
+  const clave = sinAcentos(String(a.concepto || a.nombre || '')).split(/\s+/).find((w) => w.length >= 3) || '';
+  return Object.values(porId).some((ls) => ls[0].tipo === a.tipo
+    && (!clave || sinAcentos(String(ls[0].concepto || '')).includes(clave))
+    && (!a.categoria || ls.some((l) => l.cuenta === a.categoria))
+    && (!a.medio || ls.some((l) => l.cuenta === a.medio)));
+}
+
+function renderRecurrentes() {
+  const sec = $('#recurrentes-mes');
+  if (!sec) return;
+  const lista = recurrentes();
+  sec.hidden = !lista.length || mesCerrado(app.mes);
+  if (sec.hidden) return;
+  const pend = lista.filter((a) => !cargadoEnMes(a));
+  $('#recurrentes-total').textContent = pend.length ? `${pend.length} sin cargar` : 'todo cargado ✓';
+  $('#recurrentes-lista').innerHTML = lista.map((a) => {
+    const ok = !pend.includes(a);
+    const signo = a.tipo === 'ingreso' ? '+' : a.tipo === 'gasto' ? '−' : '⇄';
+    return `<div class="rec-fila${ok ? ' hecho' : ''}"><span class="rec-dia">día ${Number(a.dia)}</span><span class="rec-nom">${esc(a.nombre)}</span>
+      <span class="num">${Number(a.monto) ? signo + ' ' + plata(a.monto) : ''}</span>
+      ${ok ? '<span class="etiqueta">cargado</span>' : `<button type="button" class="secundario" data-recurrente="${esc(a.id)}">Cargar</button>`}</div>`;
+  }).join('');
+}
+
+/** Completa el formulario con el atajo, el monto previsto y la fecha del mes; no guarda. */
+function cargarRecurrente(id) {
+  const a = recurrentes().find((x) => x.id === id);
+  if (!a) return;
+  usarAtajo(id);
+  $('#m-fecha').value = fechaRecurrente(a, app.mes);
+  if (Number(a.monto)) $('#m-monto').value = formato.format(Number(a.monto));
+  actualizarPrevia();
+  avisoPrecarga(`${a.nombre} de ${nombreMes(app.mes)}: todavía no se guardó. Revisá el monto (el de este mes puede ser distinto) y la fecha, y tocá Agregar.`);
+  $('#m-monto').focus();
+  $('#m-monto').select();
+}
+
+/** Avisos: lo que se repite y vence en 3 días o ya pasó, si es el mes de hoy. */
+function avisosRecurrentes(avisos) {
+  const hoy = hoyIso();
+  if (app.mes !== hoy.slice(0, 7) || mesCerrado(app.mes)) return;
+  recurrentes().filter((a) => !cargadoEnMes(a)).forEach((a) => {
+    const f = fechaRecurrente(a, app.mes);
+    const n = Math.round((new Date(f + 'T00:00') - new Date(hoy + 'T00:00')) / 86400000);
+    if (n < 0) avisos.push(['🔁', `${a.nombre}: era el día ${Number(a.dia)} y todavía no está cargado (Movimientos › Para confirmar este mes).`]);
+    else if (n <= 3) avisos.push(['🔁', `${a.nombre} ${n === 0 ? 'es hoy' : `es en ${n} ${n === 1 ? 'día' : 'días'}`}${Number(a.monto) ? ` (${plata(a.monto)})` : ''}.`]);
+  });
+}
+
+/** Diálogo de atajo: nombre y, si se repite, monto previsto y día del mes. */
+async function dialogoAtajo(base) {
+  const dlg = $('#dlg-atajo');
+  const v16 = ((app.estado && app.estado.version) || 0) >= 16;
+  $('#at-titulo').textContent = base.id ? 'Modificar atajo' : 'Guardar como atajo';
+  $('#at-nombre').value = base.nombre || '';
+  $('#at-repite').checked = Number(base.dia) > 0;
+  $('#at-repite').disabled = !v16;
+  $('#at-nota-v16').hidden = v16;
+  $('#at-monto').value = Number(base.monto) ? formato.format(Number(base.monto)) : '';
+  $('#at-dia').value = Number(base.dia) || '';
+  const sync = () => { $('#at-campos-rep').hidden = !$('#at-repite').checked; };
+  sync();
+  $('#at-repite').onchange = sync;
+  dlg.returnValue = '';
+  dlg.showModal();
+  setTimeout(() => $('#at-nombre').focus(), 50);
+  const ok = await new Promise((res) => dlg.addEventListener('close', () => res(dlg.returnValue === 'ok'), { once: true }));
+  if (!ok) return null;
+  const nombre = $('#at-nombre').value.trim();
+  if (!nombre) { toast('Falta el nombre del atajo', true); return null; }
+  const rep = $('#at-repite').checked;
+  const dia = rep ? Math.round(leerMonto($('#at-dia').value)) : 0;
+  if (rep && !(dia >= 1 && dia <= 31)) { toast('El día tiene que ser de 1 a 31', true); return null; }
+  return Object.assign({}, base, { nombre: nombre.slice(0, 40), dia: rep ? dia : '', monto: rep ? leerMonto($('#at-monto').value) || '' : '' });
+}
+
+async function editarAtajo(id) {
+  const a = ((app.estado && app.estado.atajos) || []).find((x) => x.id === id);
+  if (!a) return;
+  const datos = await dialogoAtajo(a);
+  if (!datos) return;
+  try {
+    await api('atajoGuardar', datos);
+    renderAjustes(); renderAtajos(); renderRecurrentes();
+    toast('Atajo guardado ✓');
+  } catch (e) { toast(e.message, true); }
+}
+
+// ───────────────────────── Flujo de fondos: ¿llegamos a fin de mes? ─────────────────────────
+
+/**
+ * Proyección del disponible al fin del mes de hoy: lo que hay en medios de pago (con lo cargado del mes) más lo que
+ * falta cobrar y menos lo que falta pagar: movimientos que se repiten sin cargar, resúmenes de tarjeta que vencen
+ * este mes y cuotas de préstamos con vencimiento este mes. Es un presupuesto financiero (lo percibido), no el resultado.
+ */
+function flujoFondos() {
+  const mes = hoyIso().slice(0, 7);
+  if (app.mes !== mes) return null;
+  const r = app.estado.resumen;
+  const fin = ultimoDia(mes);
+  const disponible = C.pesos(medios().reduce((s, c) => s + C.centavos(C.saldoHasta(r, c.codigo, mes)), 0));
+  const entradas = [];
+  const salidas = [];
+  recurrentes().filter((a) => !cargadoEnMes(a) && Number(a.monto) && (a.tipo === 'ingreso' || a.tipo === 'gasto')).forEach((a) => {
+    const medio = cuenta(a.medio);
+    if (a.tipo === 'gasto' && medio && medio.uso === 'tarjeta') return; // va al resumen, no sale plata este mes
+    (a.tipo === 'ingreso' ? entradas : salidas).push({ t: `${a.nombre} (día ${Number(a.dia)})`, v: Number(a.monto) });
+  });
+  if (app.estado.tarjetas) {
+    tarjetas().forEach((c) => resumenesDe(c).resumenes.forEach((x) => {
+      if (x.pendiente > 0 && x.vence && x.vence <= fin && ['a pagar', 'vencido', 'abierto'].includes(x.estado)) {
+        salidas.push({ t: `${c.nombre}, resumen que vence el ${fechaDMA(x.vence)}`, v: x.pendiente });
+      }
+    }));
+  }
+  prestamos().filter((c) => C.tipoDe(c.codigo) === 'pasivo' && cronogramaDe(c.codigo).length).forEach((c) => {
+    const q = datosPrestamo(c.codigo).proxima;
+    if (q && q.vencimiento && q.vencimiento <= fin) salidas.push({ t: `${c.nombre}, cuota ${q.cuota} (${fechaDMA(q.vencimiento)})`, v: q.monto });
+  });
+  const suma = (xs) => C.pesos(xs.reduce((s, x) => s + C.centavos(x.v), 0));
+  const tEnt = suma(entradas);
+  const tSal = suma(salidas);
+  return { mes, disponible, entradas, salidas, tEnt, tSal, final: C.pesos(C.centavos(disponible) + C.centavos(tEnt) - C.centavos(tSal)) };
+}
+
+function tileFlujo(tile) {
+  const f = flujoFondos();
+  if (!f) return '';
+  return tile('¿Llegamos a fin de mes?', `<span class="${C.centavos(f.final) < 0 ? 'negativo' : ''}">${plata(f.final)}</span>`,
+    `disponible ${plata(f.disponible)} + a cobrar ${plata(f.tEnt)} − a pagar ${plata(f.tSal)}`);
+}
+
+function renderFlujo() {
+  const sec = $('#ind-flujo-sec');
+  if (!sec) return;
+  const f = flujoFondos();
+  sec.hidden = !f;
+  if (!f) return;
+  const lista = (xs) => xs.length ? xs.map((x) => `<div class="conc-fila"><span>${esc(x.t)}</span><span class="num">${plata(x.v)}</span></div>`).join('') : '<p class="nota">Nada.</p>';
+  $('#ind-flujo').innerHTML = `<div class="conc">
+    <div class="conc-fila fuerte"><span>Disponible hoy (efectivo, bancos y billeteras)</span><span class="num">${plata(f.disponible)}</span></div>
+    <h3>Falta cobrar</h3>${lista(f.entradas)}
+    <h3>Falta pagar</h3>${lista(f.salidas)}
+    <div class="conc-fila fuerte ${C.centavos(f.final) < 0 ? 'negativo' : ''}"><span>Quedaría a fin de ${MESES[Number(f.mes.slice(5)) - 1]}</span><span class="num">${plata(f.final)}</span></div></div>
+    <p class="nota">${C.centavos(f.final) < 0 ? '⚠ No alcanza: van a necesitar plata de una inversión, un ahorro o un préstamo, o postergar algún pago. ' : ''}Cuenta los movimientos que se repiten (con monto) que todavía no cargaste, los resúmenes de tarjeta y las cuotas de préstamos que vencen este mes. Los gastos que no se repiten no están: sumá un margen.</p>`;
+}
+
 // ───────────────────────── Eventos ─────────────────────────
 
 document.addEventListener('DOMContentLoaded', () => {
@@ -428,6 +592,8 @@ document.addEventListener('DOMContentLoaded', () => {
   $('#btn-conciliacion').addEventListener('click', abrirConciliacion);
   $('#conc-extracto').addEventListener('input', renderConciliacion);
   $('#btn-conc-descargar').addEventListener('click', descargarConciliacion);
+  $('#recurrentes-lista').addEventListener('click', (e) => { const b = e.target.closest('[data-recurrente]'); if (b) cargarRecurrente(b.dataset.recurrente); });
+  $('#lista-atajos').addEventListener('click', (e) => { const b = e.target.closest('[data-editar-atajo]'); if (b) editarAtajo(b.dataset.editarAtajo); });
   document.addEventListener('click', (e) => {
     const s = e.target.closest('[data-saldo-inicial]');
     if (s) { cerrarMenuCuenta(); abrirSaldoInicial(s.dataset.saldoInicial); }

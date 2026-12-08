@@ -712,3 +712,7 @@ label.check input { width: 18px; height: 18px; min-height: 0; }
 .conc-fila.fuerte { font-weight: 700; }
 .conc-lista { list-style: none; margin: 0; padding: 0; }
 .conc-lista li { display: flex; justify-content: space-between; gap: 12px; padding: 4px 0 4px 12px; font-size: 14px; }
+.rec-lista { display: grid; gap: 4px; }
+.rec-fila { display: grid; grid-template-columns: 64px 1fr auto auto; gap: 10px; align-items: center; min-height: 44px; border-bottom: 1px solid var(--borde); }
+.rec-fila.hecho { color: var(--suave); }
+.rec-dia { color: var(--suave); font-size: 13px; }

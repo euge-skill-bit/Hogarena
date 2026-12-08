@@ -138,6 +138,11 @@
       <datalist id="lista-conceptos"></datalist>
 
       <div id="sub-planilla" class="sub">
+        <details class="tarjeta cuotas-mes" id="recurrentes-mes" hidden open>
+          <summary>Para confirmar este mes <small id="recurrentes-total"></small></summary>
+          <div id="recurrentes-lista" class="rec-lista"></div>
+          <p class="nota">Lo que se repite todos los meses (atajos con día). "Cargar" completa el formulario para que lo revises: nunca se guarda solo.</p>
+        </details>
         <div class="tabla-caja">
           <table class="tabla tabla-mov">
             <thead><tr><th>Fecha</th><th>Rubro</th><th>Categoría</th><th>Concepto</th><th class="num">Monto</th><th>Medio de pago</th><th>Cuotas</th><th>Notas</th><th>Quién</th><th><span class="oculto">Acciones</span></th></tr></thead>
@@ -292,6 +297,10 @@
         </div>
         <div id="ind-grafico" class="grafico"></div>
       </section>
+      <section class="tarjeta" id="ind-flujo-sec" hidden>
+        <div class="tarjeta-cabeza"><h2>¿Llegamos a fin de mes?</h2></div>
+        <div id="ind-flujo"></div>
+      </section>
       <section class="tarjeta" id="ind-tarjetas-sec" hidden>
         <div class="tarjeta-cabeza"><h2>Tarjetas a pagar</h2></div>
         <p class="nota">Cada compra entra en el resumen según el día de cierre; las compras en cuotas se reparten en los resúmenes siguientes. Tocá un resumen para ver el detalle.</p>
@@ -376,7 +385,7 @@
           <details class="tarjeta">
             <summary>Atajos <small>combinaciones de un toque</small></summary>
             <div id="lista-atajos"></div>
-            <p class="nota">Para crear uno, completá un movimiento y tocá "Guardar como atajo".</p>
+            <p class="nota">Para crear uno, completá un movimiento y tocá "Guardar como atajo". Si se repite todos los meses (alquiler, sueldo, expensas), marcalo con el día y el monto previsto: aparece en Movimientos › "Para confirmar este mes".</p>
           </details>
         </div>
         <div class="col">
@@ -433,6 +442,11 @@
               <li>Para cambiar de mes, tocá el nombre del mes arriba: se abre un calendario con el año y los 12 meses (los que tienen movimientos llevan un punto y los cerrados un candado). "Ir a este mes" vuelve al actual. También podés usar las flechas ‹ › o, en la PC, Alt + ← y Alt + →.</li>
               <li>Si te equivocaste, tocá Deshacer en el aviso, o editá el movimiento con doble clic (en el celular, tocándolo).</li>
               <li>Los atajos cargan de un toque las combinaciones de siempre. Se crean con "Guardar como atajo".</li></ul></details>
+            <details><summary>Movimientos que se repiten y fin de mes</summary><ul>
+              <li>Para lo que se paga o se cobra todos los meses (alquiler, expensas, sueldo, colegio), cargalo una vez, tocá "Guardar como atajo" y marcá "Se repite todos los meses" con el día y el monto previsto. En Ajustes › Atajos, ✎ lo modifica.</li>
+              <li>En Movimientos aparece "Para confirmar este mes" con cada uno: "Cargar" completa el formulario con la fecha y el monto previsto para que lo revises (el de este mes puede ser distinto) y tocás Agregar. Nunca se carga solo. Se da por cargado cuando hay un movimiento del mismo tipo, con las mismas cuentas y un concepto que empieza igual.</li>
+              <li>Avisos te recuerda los que vencen en 3 días o ya pasaron sin cargar.</li>
+              <li><b>¿Llegamos a fin de mes?</b> (Indicadores, en el mes de hoy): lo disponible en efectivo, bancos y billeteras, más lo que falta cobrar y menos lo que falta pagar este mes (los movimientos que se repiten sin cargar, los resúmenes de tarjeta y las cuotas de préstamos que vencen). Es un flujo de fondos (lo que entra y sale de plata), no el resultado: una compra con tarjeta es gasto del mes, pero la plata sale cuando se paga el resumen. Los gastos que no se repiten no están: dejá un margen.</li></ul></details>
             <details><summary>Préstamos y cronograma</summary><ul>
               <li>En Indicadores › Préstamos ves cada préstamo: lo prestado, el capital que falta pagar, el total de cuotas y los intereses.</li>
               <li>Si tenés el cronograma del banco, cargalo con "📅 Cronograma" (o en Ajustes, menú ⋯ del préstamo): con el vencimiento y el monto de cada cuota la app calcula capital e intereses y te muestra la próxima cuota.</li>
@@ -728,6 +742,21 @@
       <div id="conc-cuerpo" class="conc"></div>
       <p class="nota" id="conc-nota"></p>
       <div class="botones fin"><button type="button" id="btn-conc-descargar" class="secundario">⬇ Descargar (.xlsx)</button><button type="button" data-cerrar class="primario">Listo</button></div>
+    </form>
+  </dialog>
+
+  <dialog id="dlg-atajo" class="dialogo">
+    <form method="dialog" class="dlg-cuerpo">
+      <div class="dlg-cabeza"><h2 id="at-titulo">Guardar como atajo</h2><button type="button" class="icono" data-cerrar aria-label="Cerrar">×</button></div>
+      <p class="nota">Aparece arriba como un botón: con un toque completa tipo, cuentas y concepto.</p>
+      <label>Nombre del atajo<input id="at-nombre" maxlength="40"></label>
+      <label class="fila-check"><input type="checkbox" id="at-repite"> Se repite todos los meses (alquiler, sueldo, expensas…)</label>
+      <p class="nota" id="at-nota-v16" hidden>Para marcar movimientos que se repiten hay que pegar el script nuevo de la planilla (versión 16).</p>
+      <div id="at-campos-rep" hidden>
+        <label>Día del mes<input id="at-dia" inputmode="numeric" maxlength="2" placeholder="ej. 10"></label>
+        <label>Monto previsto (opcional)<input id="at-monto" inputmode="decimal" placeholder="$ 0,00"></label>
+      </div>
+      <div class="botones fin"><button type="button" data-cerrar class="secundario">Cancelar</button><button value="ok" class="primario">Guardar</button></div>
     </form>
   </dialog>
 
