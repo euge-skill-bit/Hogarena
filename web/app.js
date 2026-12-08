@@ -2,7 +2,7 @@
 // App web sin compilación: habla con un Apps Script pegado a una planilla de Google Sheets.
 'use strict';
 
-const VERSION = '2.7.0';
+const VERSION = '2.7.2';
 // Versión mínima del script que esta app necesita (la manda `estado`).
 const VERSION_SCRIPT = 11;
 const LS_CONFIG = 'hog.config';
@@ -1459,7 +1459,21 @@ function abrirDescargar() {
   $('#dsc-filtros').checked = hayFiltros;
   $('#dsc-filtros').closest('label').hidden = !hayFiltros;
   $('#dsc-nota').textContent = '';
+  formaDescargar();
   $('#dlg-descargar').showModal();
+}
+
+/** Compensaciones es siempre del mes que se mira y en .xlsx: se ocultan rango, formato y filtros. */
+function formaDescargar() {
+  const comp = $('input[name="dsc-que"]:checked').value === 'compensaciones';
+  const hayFiltros = chipsTexto().length > 0;
+  $('#dsc-rango').hidden = comp;
+  $('#dsc-formato').hidden = comp;
+  $('#dsc-filtros').closest('label').hidden = comp || !hayFiltros;
+  $('#dsc-desde').required = !comp;
+  $('#dsc-hasta').required = !comp;
+  $('#dsc-ok').textContent = comp ? 'Ver y descargar' : 'Descargar';
+  $('#dsc-nota').textContent = comp ? `Del mes que estás mirando: ${nombreMes(app.mes)}. Antes de bajarlo vas a ver la lista.` : '';
 }
 
 /** Las líneas de asiento de cada mes del rango (el mes que se mira ya está en memoria; los otros se piden). */
@@ -1476,6 +1490,11 @@ async function lineasDeMeses(desde, hasta, avance) {
 
 async function descargarAsientos(e) {
   e.preventDefault();
+  if ($('input[name="dsc-que"]:checked').value === 'compensaciones') {
+    $('#dlg-descargar').close();
+    abrirCompensaciones();
+    return;
+  }
   const desde = $('#dsc-desde').value;
   const hasta = $('#dsc-hasta').value;
   if (!desde || !hasta) return;
@@ -2548,10 +2567,18 @@ function avisoPrestamo(p, debemos) {
  * Registrar el pago de un resumen de tarjeta: abre "Pago de tarjeta" con la tarjeta, lo que falta pagar del resumen
  * y la fecha de vencimiento (editable, por si se pagó otro día). La cuenta que paga la elige la persona.
  */
-function pagarResumen(codigo, mes) {
+async function pagarResumen(codigo, mes) {
   const c = cuenta(codigo);
   const x = c && resumenesDe(c).resumenes.find((r) => r.mes === mes);
   if (!x) return;
+  // Confirmación por si se tocó sin querer (pedido de la usuaria).
+  const si = await pedir({
+    titulo: 'Registrar pago del resumen',
+    texto: `¿Querés registrar el pago del resumen de ${nombreMes(mes)} de ${c.nombre} por ${plata(x.pendiente)}? Se completa el formulario para que lo revises; no se guarda hasta que toques Agregar.`,
+    boton: 'Sí, completar el pago',
+    destructivo: true,
+  });
+  if (!si) return;
   if (app.editando) cancelarEdicion();
   app.tipo = 'pago_tarjeta';
   renderForm();
@@ -2570,10 +2597,17 @@ function pagarResumen(codigo, mes) {
   $('#m-fecha').focus();
 }
 
-function pagarCuota(codigo) {
+async function pagarCuota(codigo) {
   const p = datosPrestamo(codigo);
   const q = p.proxima;
   if (!q) return;
+  const si = await pedir({
+    titulo: 'Pagar cuota',
+    texto: `¿Querés registrar la cuota ${q.cuota}/${p.tabla.length} de ${nombreCuenta(codigo)} por ${plata(q.capital + (q.interes || 0))}? Se completa el formulario para que lo revises; no se guarda hasta que toques Agregar.`,
+    boton: 'Sí, completar la cuota',
+    destructivo: true,
+  });
+  if (!si) return;
   if (app.editando) cancelarEdicion();
   app.tipo = 'prestamo';
   $('#m-sentido').value = 'devolucion';
@@ -3574,11 +3608,11 @@ function conectarEventos() {
     $('#f-categoria').innerHTML = opcionesAgrupadas(cats, '', 'Todas las categorías');
   });
   $('#btn-volver-balance').addEventListener('click', volverAlBalance);
-  $('#btn-compensaciones').addEventListener('click', abrirCompensaciones);
   $('#comp-descargar').addEventListener('click', descargarCompensaciones);
   $('#btn-csv').addEventListener('click', abrirDescargar);
   $('#btn-descartar-precarga').addEventListener('click', () => { limpiarForm(false); toast('Descartado: no se guardó nada.'); });
   $('#form-descargar').addEventListener('submit', descargarAsientos);
+  document.querySelectorAll('input[name="dsc-que"]').forEach((r) => r.addEventListener('change', formaDescargar));
   $('#atajos').addEventListener('click', (e) => { const b = e.target.closest('[data-atajo]'); if (b) usarAtajo(b.dataset.atajo); });
 
   $$('#tipos button').forEach((b) => b.addEventListener('click', () => {

@@ -75,8 +75,7 @@
         <select id="f-medio" aria-label="Medio de pago"></select>
         <select id="f-quien" aria-label="Quién"></select>
         <button type="submit" class="primario">Buscar</button>
-        <button type="button" id="btn-compensaciones" class="secundario">Compensaciones .xlsx</button>
-        <button type="button" id="btn-csv" class="secundario">Descargar asientos</button>
+        <button type="button" id="btn-csv" class="secundario">⬇ Descargar…</button>
       </form>
       <div id="chips-filtros" class="chips-filtros" aria-label="Filtros aplicados"></div>
 
@@ -397,7 +396,7 @@
               <li>En cada dispositivo hay que poner la dirección del script, la clave familiar y tu nombre (Ajustes › Conexión), o abrir el link de invitación. Una vez conectados, la dirección y la clave familiar quedan ocultas: se ven y se cambian entrando con el PIN de administración.</li></ul></details>
             <details><summary>Cargar un movimiento</summary><ul>
               <li>Elegí el tipo: Gasto, Ingreso, Pago de tarjeta, Transferencia o Préstamo.</li>
-              <li>En Préstamo elegís "¿Qué pasó?": pedimos un préstamo (entra plata), pagamos una cuota o devolvimos, le prestamos plata a alguien o nos devolvieron. Si el préstamo todavía no existe, elegí "＋ Nuevo préstamo…" en la lista y se crea ahí mismo. Al pagar una cuota poné en Capital lo que baja la deuda y en "Intereses de la cuota" los intereses, comisiones e impuestos (eso es gasto); en Cuotas, cuál pagás (ej. 3/12). Así la suma de las cuotas puede ser mayor que el préstamo y en Indicadores › "Deuda de préstamos" ves el capital que falta pagar. Si tenés el cronograma del banco, cargalo en Indicadores › Préstamos › "📅 Cronograma" (o en Ajustes, menú ⋯ del préstamo): con el vencimiento y el monto de cada cuota la app calcula capital e intereses, te muestra la próxima cuota y "Pagar cuota" completa el formulario. Arriba del Balance ves los ingresos, los gastos y la ganancia o pérdida del mes, con la diferencia contra el mes anterior. Los rubros sin movimientos en esos meses se ocultan ("Mostrar N rubros sin movimientos" los trae), igual que las cuentas en $ 0,00 en Saldos de cuentas. En Balance, el botón "Por cuota" muestra cada cuota de las compras con tarjeta en el mes en que vence su resumen (cuando se paga, según el cierre y el vencimiento) (solo se ve distinto: lo cargado no cambia y "Compras completas" vuelve a la vista contable). En Balance, debajo del resultado, se ve aparte el capital de préstamos pagado cada mes (no es gasto: baja la deuda; los intereses sí están en gastos). En Indicadores › Préstamos, "Mes por mes" compara lo devuelto con el cronograma y marca con ⚠ los meses que no coinciden. Las cuotas se cargan en Movimientos recién cuando se pagan: las que vienen ya están en el cronograma. Si cargaste cuotas por adelantado o con el total sin separar intereses, Indicadores te avisa para que las borres o las corrijas.</li>
+              <li>En Préstamo elegís "¿Qué pasó?": pedimos un préstamo (entra plata), pagamos una cuota o devolvimos, le prestamos plata a alguien o nos devolvieron. Si el préstamo todavía no existe, elegí "＋ Nuevo préstamo…" en la lista y se crea ahí mismo. Al pagar una cuota poné en Capital lo que baja la deuda y en "Intereses de la cuota" los intereses, comisiones e impuestos (eso es gasto); en Cuotas, cuál pagás (ej. 3/12). Así la suma de las cuotas puede ser mayor que el préstamo y en Indicadores › "Deuda de préstamos" ves el capital que falta pagar. Si tenés el cronograma del banco, cargalo en Indicadores › Préstamos › "📅 Cronograma" (o en Ajustes, menú ⋯ del préstamo): con el vencimiento y el monto de cada cuota la app calcula capital e intereses, te muestra la próxima cuota y "Pagar cuota" completa el formulario (antes te pregunta si querés hacerlo, por si lo tocaste sin querer; no se guarda hasta que toques Agregar y después podés deshacerlo). Arriba del Balance ves los ingresos, los gastos y la ganancia o pérdida del mes, con la diferencia contra el mes anterior. Los rubros sin movimientos en esos meses se ocultan ("Mostrar N rubros sin movimientos" los trae), igual que las cuentas en $ 0,00 en Saldos de cuentas. En Balance, el botón "Por cuota" muestra cada cuota de las compras con tarjeta en el mes en que vence su resumen (cuando se paga, según el cierre y el vencimiento) (solo se ve distinto: lo cargado no cambia y "Compras completas" vuelve a la vista contable). En Balance, debajo del resultado, se ve aparte el capital de préstamos pagado cada mes (no es gasto: baja la deuda; los intereses sí están en gastos). En Indicadores › Préstamos, "Mes por mes" compara lo devuelto con el cronograma y marca con ⚠ los meses que no coinciden. Las cuotas se cargan en Movimientos recién cuando se pagan: las que vienen ya están en el cronograma. Si cargaste cuotas por adelantado o con el total sin separar intereses, Indicadores te avisa para que las borres o las corrijas.</li>
               <li>En la PC completá la fila de carga: Tab pasa de campo y Enter agrega. En el celular tocá "+".</li>
               <li>Después de agregar, los campos quedan vacíos para cargar el siguiente; se mantienen el tipo y la fecha, así cargás varios del mismo día seguidos.</li>
               <li>Al escribir el concepto, Hogareña completa la categoría y el medio de pago de la última vez.</li>
@@ -440,7 +439,7 @@
               <li>Al pagar el resumen usá "Pago de tarjeta": baja la deuda y sale la plata de la cuenta. Los impuestos y cargos del resumen van en el mismo movimiento.</li>
               <li>Si la compra es en cuotas, cargala una sola vez, el día de la compra, con el monto TOTAL y la cantidad en "Cuotas" (por ejemplo 6; "1/6" es lo mismo). Hogareña reparte el total en los resúmenes siguientes: la cuota 1 en el resumen de la fecha de compra, la 2 en el siguiente, y así. El gasto cuenta completo el mes de la compra.</li>
               <li>En Movimientos, debajo de la lista, "Cuotas de este mes" muestra las cuotas de compras anteriores que entran en los resúmenes del mes que mirás (por tarjeta, con "cuota 3/6" y el total), para compararlas con el resumen de la tarjeta. Las devoluciones en la tarjeta (monto negativo) se descuentan del resumen de su fecha. El gasto igual cuenta completo el día de la compra; las cuotas solo sirven para saber cuánto vas a pagar en cada resumen.</li>
-              <li>En Indicadores › Tarjetas a pagar ves cada resumen: cuándo cierra, cuándo vence, cuánto falta pagar y el detalle con las cuotas. Cada compra entra en el resumen del mes si es hasta el día de cierre; si es después, en el siguiente. Los pagos cancelan primero el resumen más viejo. Para cargar el pago, abrí el resumen y tocá "💳 Registrar pago": se completa el Pago de tarjeta con la tarjeta, lo que falta pagar y la fecha de vencimiento (cambiala si pagaste otro día); elegís la cuenta de la que sale y tocás Agregar.</li>
+              <li>En Indicadores › Tarjetas a pagar ves cada resumen: cuándo cierra, cuándo vence, cuánto falta pagar y el detalle con las cuotas. Cada compra entra en el resumen del mes si es hasta el día de cierre; si es después, en el siguiente. Los pagos cancelan primero el resumen más viejo. Para cargar el pago, abrí el resumen y tocá "💳 Registrar pago": se completa el Pago de tarjeta con la tarjeta, lo que falta pagar y la fecha de vencimiento (cambiala si pagaste otro día); elegís la cuenta de la que sale y tocás Agregar. Antes de completarlo te pregunta si querés hacerlo, por si lo tocaste sin querer, y después de Agregar podés deshacerlo.</li>
               <li>Como el cierre y el vencimiento cambian un poco cada mes, cargá las fechas reales de cada resumen: en Tarjetas a pagar tocá "📅 Cargar fechas de los resúmenes" (o en Ajustes, el menú ⋯ de la tarjeta). Se ven como dd/mm/aa. Los meses sin fecha cargada usan el día fijo de la tarjeta (✎ Modificar) y se marcan "estimado". En Avisos te avisa unos días antes del vencimiento y cuando un resumen quedó sin pagar.</li>
               <li>Lo que debe cada tarjeta se ve en Balance › Saldos de cuentas.</li></ul></details>
             <details><summary>Libro diario y libro mayor</summary><ul>
@@ -467,7 +466,7 @@
               <li>Cuando el mes está completo y conciliado, se cierra con el PIN desde Balance o Ajustes. Un mes cerrado no se puede editar ni borrar.</li>
               <li>Para corregir algo de un mes cerrado se carga un movimiento de ajuste en el mes abierto. Reabrir un mes también necesita el PIN y queda registrado.</li></ul></details>
             <details><summary>Compensaciones en .xlsx</summary><ul>
-              <li>En Movimientos, el botón "Compensaciones .xlsx" arma un archivo con los impuestos y servicios pagados en el mes elegido (rubro Imp-Serv): tres columnas, "Vencimiento", "IMPUESTOS / SERVICIOS" y "Valor factura".</li>
+              <li>En Movimientos, el botón "Descargar…" con la opción "Compensaciones" arma un archivo con los impuestos y servicios pagados en el mes elegido (rubro Imp-Serv): tres columnas, "Vencimiento", "IMPUESTOS / SERVICIOS" y "Valor factura".</li>
               <li>El vencimiento se carga en el movimiento: al elegir una categoría de Imp-Serv aparece el campo "Vencimiento".</li>
               <li>Si alguno no tiene pago en el mes, queda vacío y Hogareña te avisa antes de descargar.</li></ul></details>
             <details><summary>Sin conexión</summary><ul>
@@ -516,16 +515,17 @@
 
   <dialog id="dlg-descargar" class="dialogo">
     <form method="dialog" class="dlg-cuerpo" id="form-descargar">
-      <div class="dlg-cabeza"><h2>Descargar asientos</h2><button type="button" class="icono" data-cerrar aria-label="Cerrar">×</button></div>
-      <div class="fila-2">
+      <div class="dlg-cabeza"><h2>Descargar</h2><button type="button" class="icono" data-cerrar aria-label="Cerrar">×</button></div>
+      <div class="fila-2" id="dsc-rango">
         <label>Desde <input type="month" id="dsc-desde" required></label>
         <label>Hasta <input type="month" id="dsc-hasta" required></label>
       </div>
       <fieldset class="opciones-radio"><legend>Qué descargar</legend>
         <label><input type="radio" name="dsc-que" value="planilla" checked> <span><b>Planilla</b><small>Una fila por movimiento, con las mismas columnas que ves en Movimientos (fecha, rubro, categoría, concepto, monto, medio, cuotas, notas y quién).</small></span></label>
         <label><input type="radio" name="dsc-que" value="diario"> <span><b>Libro diario</b><small>Cada asiento con todas sus líneas: cuenta, Debe y Haber.</small></span></label>
+        <label><input type="radio" name="dsc-que" value="compensaciones"> <span><b>Compensaciones (.xlsx)</b><small>Impuestos y servicios pagados en el mes que estás mirando: vencimiento, nombre y valor de la factura.</small></span></label>
       </fieldset>
-      <fieldset class="opciones-radio"><legend>Formato</legend>
+      <fieldset class="opciones-radio" id="dsc-formato"><legend>Formato</legend>
         <label><input type="radio" name="dsc-formato" value="xlsx" checked> <span><b>Excel (.xlsx)</b><small>Se abre con las columnas y los montos listos.</small></span></label>
         <label><input type="radio" name="dsc-formato" value="csv"> <span><b>CSV</b><small>Texto separado por punto y coma.</small></span></label>
       </fieldset>
