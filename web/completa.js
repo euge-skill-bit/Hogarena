@@ -592,18 +592,39 @@ function renderFlujo() {
 const cuentasArranque = () => cuentas().filter((c) => esHoja(c.codigo) && activaSola(c) && !c.moneda
   && (C.tipoDe(c.codigo) === 'activo' || C.tipoDe(c.codigo) === 'pasivo') && (c.uso || c.regulariza)).sort(porCodigo);
 
-function renderArranque() {
+const PREFIJO_ARRANQUE = 'Saldos al empezar a registrar';
+
+/** Líneas de los asientos de "empezar a registrar" ya cargados el día 1 de ese mes. Se puede usar varias veces:
+ *  cada vez suma un asiento aparte y la base de la próxima ya los incluye, así nada se duplica ni se pisa. */
+async function lineasArranquePrevias(mes) {
+  let lineas = app.estado.asientos || [];
+  if (mes !== app.mes) {
+    try { lineas = (await llamar('estado', { mes })).asientos || []; } catch (e) { lineas = []; }
+  }
+  return lineas.filter((l) => l.tipo === 'apertura' && l.fecha === mes + '-01' && String(l.concepto || '').startsWith(PREFIJO_ARRANQUE));
+}
+
+async function renderArranque() {
   const mes = $('#arr-mes').value;
   if (!mes) return;
   const ant = C.mesAnterior(mes);
   $('#arr-fecha-txt').textContent = ultimoDia(ant).split('-').reverse().join('/');
   const previo = new Map($$('#arr-filas input').map((i) => [i.dataset.arr, i.value]));
+  const previas = await lineasArranquePrevias(mes);
+  if ($('#arr-mes').value !== mes) return; // cambió el mes mientras se pedía
+  const ajuste = {}; // centavos (debe − haber) ya cargados por cuenta
+  previas.forEach((l) => { ajuste[l.cuenta] = (ajuste[l.cuenta] || 0) + C.centavos(l.debe) - C.centavos(l.haber); });
   $('#arr-filas').innerHTML = cuentasArranque().map((c) => {
-    const libros = C.saldoHasta(app.estado.resumen, c.codigo, ant);
     const pas = C.tipoDe(c.codigo) === 'pasivo';
-    return `<tr><td>${esc(c.nombre)}${pas ? ' <span class="etiqueta">a pagar</span>' : ''}</td><td class="num" data-libros="${libros}">${plata(libros)}</td>
+    const ya = ajuste[c.codigo] || 0;
+    const libros = C.pesos(C.centavos(C.saldoHasta(app.estado.resumen, c.codigo, ant)) + (pas ? -ya : ya));
+    const marca = c.codigo in ajuste ? ' <span class="etiqueta">ya cargado</span>' : '';
+    return `<tr><td>${esc(c.nombre)}${pas ? ' <span class="etiqueta">a pagar</span>' : ''}${marca}</td><td class="num" data-libros="${libros}">${plata(libros)}</td>
       <td><input inputmode="decimal" data-arr="${c.codigo}" value="${esc(previo.get(c.codigo) || '')}" placeholder="igual" aria-label="Saldo real de ${esc(c.nombre)}"></td><td class="num arr-dif"></td></tr>`;
   }).join('') || '<tr><td colspan="4" class="vacio">No hay cuentas de activo o pasivo.</td></tr>';
+  $('#arr-previos').textContent = previas.length
+    ? `Ya cargaste saldos para ${nombreMes(mes)}: "Según la app" los incluye. Poné solo las cuentas que faltan o las que quieras corregir; se agrega otro asiento y lo anterior no se toca.`
+    : '';
   difArranque();
 }
 
@@ -646,7 +667,7 @@ async function abrirArranque() {
   const dlg = $('#dlg-arranque');
   $('#arr-mes').value = app.mes;
   $('#arr-filas').innerHTML = '';
-  renderArranque();
+  await renderArranque();
   dlg.returnValue = '';
   dlg.showModal();
   const ok = await new Promise((res) => dlg.addEventListener('close', () => res(dlg.returnValue === 'ok'), { once: true }));
@@ -659,7 +680,7 @@ async function abrirArranque() {
   if (!pin) return;
   const id = nuevoId();
   try {
-    await api('asientoGuardar', { id, fecha: mes + '-01', concepto: `Saldos al empezar a registrar (${MESES[Number(mes.slice(5)) - 1]} ${mes.slice(0, 4)})`, tipo: 'apertura', cuotas: '', notas: 'Diferencia entre el saldo real y el que tenía la app al ' + ultimoDia(C.mesAnterior(mes)).split('-').reverse().join('/'), origen: 'manual', vencimiento: '', lineas, pin });
+    await api('asientoGuardar', { id, fecha: mes + '-01', concepto: `${PREFIJO_ARRANQUE} (${MESES[Number(mes.slice(5)) - 1]} ${mes.slice(0, 4)})`, tipo: 'apertura', cuotas: '', notas: 'Diferencia entre el saldo real y el que tenía la app al ' + ultimoDia(C.mesAnterior(mes)).split('-').reverse().join('/'), origen: 'manual', vencimiento: '', lineas, pin });
     await cargar();
     toast('Saldos cargados ✓', false, { texto: 'Deshacer', hacer: async () => { try { await api('asientoBorrar', { id, pin }); await cargar(); toast('Deshecho'); } catch (e) { toast(e.message, true); } } });
   } catch (e) { toast(e.message, true); }

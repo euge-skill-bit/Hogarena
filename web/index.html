@@ -494,6 +494,7 @@
               <li>Qué saldo va: en bancos, billeteras y efectivo, lo que había. En cada tarjeta, la deuda total: el saldo del último resumen más las cuotas que faltan de compras anteriores y lo comprado después del cierre (sin las devoluciones que faltan acreditar). En préstamos, el capital que falta pagar.</li>
               <li>La app carga el día 1 un único asiento de apertura por la diferencia entre ese saldo real y el que ya tenía (por lo cargado antes), contra 3.1 Saldos iniciales. Lo ya cargado no se toca y sus cuotas se siguen viendo. Así ese mes arranca con los saldos reales y su resultado es solo lo del mes: lo de antes queda en el patrimonio inicial.</li>
               <li>Desde ahí, no cargues nada con fecha anterior. Del primer resumen de tarjeta solo se carga el pago: las compras ya están en la deuda inicial. Las compras nuevas se cargan completas en su fecha, con sus cuotas.</li>
+              <li>Se puede hacer de a una cuenta: hoy la tarjeta, otro día el banco. Cada vez que lo usás para el mismo mes se agrega otro asiento de apertura del día 1, sin tocar los anteriores. "Según la app" ya incluye lo que cargaste antes (la cuenta dice "ya cargado"), así que si volvés a poner el mismo saldo no hay diferencia y no se duplica; si ponés otro, se carga solo la corrección.</li>
               <li>Pide el PIN y se puede deshacer. Las cuentas en dólares o euros van con "⊕ Saldo inicial".</li></ul></details>
             <details><summary>Cuentas que se agregan después (saldo inicial)</summary><ul>
               <li>Si agregás una cuenta que ya tenía plata o deuda antes del día en que empezaste a registrarla (una caja de ahorro vieja, un auto, una deuda), no la cargues como ingreso ni como gasto: no es resultado de ese mes.</li>
@@ -791,6 +792,7 @@
       <p class="nota">Para arrancar sin cargar la historia. Poné el saldo real de cada cuenta al <b id="arr-fecha-txt"></b> (lo que había en el banco, la deuda total de cada tarjeta con las cuotas que faltan, lo que falta pagar de cada préstamo). La app carga el día 1 un asiento de apertura por la diferencia con lo que ya tiene, contra 3.1 Saldos iniciales: así ese mes arranca con los saldos reales y su resultado es solo lo del mes. Lo ya cargado no se toca. Las cuentas en dólares o euros se cargan con "⊕ Saldo inicial".</p>
       <label>Empezar en<input type="month" id="arr-mes" required></label>
       <div class="tabla-caja"><table class="tabla"><thead><tr><th>Cuenta</th><th class="num">Según la app</th><th>Saldo real</th><th class="num">Diferencia</th></tr></thead><tbody id="arr-filas"></tbody></table></div>
+      <p class="nota" id="arr-previos"></p>
       <p class="nota" id="arr-resumen" role="status"></p>
       <div class="botones fin"><button type="button" data-cerrar class="secundario">Cancelar</button><button value="ok" class="primario">Cargar los saldos</button></div>
     </form>
