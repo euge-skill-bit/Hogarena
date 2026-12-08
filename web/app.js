@@ -2,7 +2,7 @@
 // App web sin compilación: habla con un Apps Script pegado a una planilla de Google Sheets.
 'use strict';
 
-const VERSION = '2.12.0';
+const VERSION = '2.12.1';
 // Versión mínima del script que esta app necesita (la manda `estado`).
 const VERSION_SCRIPT = 13;
 const LS_CONFIG = 'hog.config';
@@ -2975,7 +2975,7 @@ function filaClas(c, nivelFila, opciones) {
   return `<div class="clas-fila${grupo ? ' grupo' : ''}${on ? '' : ' inactiva'}" style="--nivel:${nivelFila}">
     ${codigoPlegable(c, pliegue)}
     <button type="button" class="nom" data-editar-cuenta="${c.codigo}" title="Modificar">${esc(c.nombre)}${on ? '' : ' <span class="etiqueta">de baja</span>'}${extra}</button>
-    ${pliegue ? `<span class="contador">· ${pliegue.hijas}</span>` : ''}${chipUsos(c, usos)}
+    ${pliegue ? `<span class="contador">· ${pliegue.hijas} ${pliegue.hijas === 1 ? 'cuenta' : 'cuentas'}</span>` : ''}${chipUsos(c, usos)}
     <span class="acciones">${agregar}${mover}<button class="icono" data-menu-cuenta="${c.codigo}" title="Más opciones" aria-label="Opciones de ${esc(c.nombre)}" aria-haspopup="menu">⋯</button></span></div>`;
 }
 
