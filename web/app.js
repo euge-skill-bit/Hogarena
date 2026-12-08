@@ -2,7 +2,7 @@
 // App web sin compilación: habla con un Apps Script pegado a una planilla de Google Sheets.
 'use strict';
 
-const VERSION = '2.3.3';
+const VERSION = '2.3.4';
 // Versión mínima del script que esta app necesita (la manda `estado`).
 const VERSION_SCRIPT = 10;
 const LS_CONFIG = 'hog.config';
@@ -2244,7 +2244,9 @@ function datosPrestamo(codigo) {
   const tabla = C.amortizacion(prestado, crono.map((q) => q.monto)).map((q, i) => Object.assign(q, { vencimiento: crono[i].vencimiento }));
   const resto = C.centavos(prestado) - C.centavos(devuelto);
   // Nunca se muestra un "falta pagar" negativo: lo devuelto de más se avisa aparte (sobrante).
-  return { crono, prestado, devuelto, futuro, tabla, proxima: C.proximaCuota(tabla, devuelto),
+  const totalCuotas = crono.reduce((t, q) => t + C.centavos(q.monto), 0);
+  return { crono, prestado, devuelto, futuro, tabla, totalCuotas: C.pesos(totalCuotas),
+    intereses: C.pesos(Math.max(0, totalCuotas - C.centavos(prestado))), proxima: C.proximaCuota(tabla, devuelto),
     pendiente: C.pesos(Math.max(0, resto)), sobrante: C.pesos(Math.max(0, -resto)) };
 }
 
@@ -2263,6 +2265,7 @@ function renderPrestamos() {
         : '<p>✓ Todas las cuotas pagadas.</p>';
     return `<div class="prest-tarjeta"><h3>${esc(c.nombre)}</h3>
       <p>${debemos ? 'Falta pagar' : 'Nos deben'}: <strong>${plata(p.pendiente)}</strong> <small class="nota">de ${plata(p.prestado)} (capital)</small></p>
+      ${p.crono.length ? `<p class="nota">${p.crono.length} cuotas por ${plata(p.totalCuotas)} = capital ${plata(p.prestado)} + intereses y gastos <strong>${plata(p.intereses)}</strong></p>` : ''}
       ${prox}${avisoPrestamo(p, debemos)}
       <div class="botones">
         ${hayScript ? `<button type="button" class="secundario" data-cronograma="${c.codigo}">📅 Cronograma</button>` : ''}
