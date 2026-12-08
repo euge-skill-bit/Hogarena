@@ -2,7 +2,7 @@
 // App web sin compilación: habla con un Apps Script pegado a una planilla de Google Sheets.
 'use strict';
 
-const VERSION = '2.11.1';
+const VERSION = '2.12.0';
 // Versión mínima del script que esta app necesita (la manda `estado`).
 const VERSION_SCRIPT = 13;
 const LS_CONFIG = 'hog.config';
@@ -163,6 +163,10 @@ const prestamos = () => ordenar(cuentas().filter((c) => c.uso === 'prestamo' && 
 const inversiones = () => ordenar(cuentas().filter((c) => c.uso === 'inversion' && activa(c) && esHoja(c.codigo)));
 /** Bienes (2.11.0): auto, casa, etc. Son activo (suman al patrimonio) pero no son plata disponible. Se compran con Transferencia. */
 const bienes = () => ordenar(cuentas().filter((c) => c.uso === 'bien' && activa(c) && esHoja(c.codigo)));
+/** Grupo "Bienes de uso" (2.12.0): cuenta de segundo nivel de Activo, sin uso, donde van los bienes (1.2 → 1.2.1 Auto). */
+const NOMBRE_BIENES = 'Bienes de uso';
+const esGrupoBienes = (c) => !!c && c.padre === '1' && !c.uso && /bien/i.test(c.nombre);
+const grupoBienes = () => hijos('1').find((c) => esGrupoBienes(c) && activa(c));
 const categoriasGasto = () => hojas('5').filter((c) => c.codigo !== C.ARQUEO_FALTANTE);
 const categoriasIngreso = () => hojas('4').filter((c) => c.codigo !== C.ARQUEO_SOBRANTE);
 const rubros = (raiz) => hijos(raiz).filter((c) => c.codigo !== raiz + '.9');
@@ -181,7 +185,7 @@ function opcionesAgrupadas(lista, elegido, vacio) {
   });
   grupos.forEach((cs, g) => {
     const ops = cs.map((c) => `<option value="${esc(c.codigo)}"${c.codigo === elegido ? ' selected' : ''}>${esc(c.nombre)}</option>`).join('');
-    const titulo = g.startsWith('uso:') ? ({ bien: 'Bienes (auto, casa)', inversion: 'Inversiones', medio: 'Medios de pago', tarjeta: 'Tarjetas', prestamo: 'Préstamos' }[g.slice(4)] || '') : g ? nombreCuenta(g) : '';
+    const titulo = g.startsWith('uso:') ? ({ bien: NOMBRE_BIENES, inversion: 'Inversiones', medio: 'Medios de pago', tarjeta: 'Tarjetas', prestamo: 'Préstamos' }[g.slice(4)] || '') : g ? nombreCuenta(g) : '';
     html += titulo ? `<optgroup label="${esc(titulo)}">${ops}</optgroup>` : ops;
   });
   return html;
@@ -1796,7 +1800,7 @@ function renderSaldos() {
     return `<div class="grupo-saldos"><span>${titulo}</span><span class="num">${plata(signo * total)}</span></div>`
       + (visibles.length ? visibles.map(fila).join('') : '<div class="fila-saldo sub"><span class="nota">Todas en $ 0,00</span></div>');
   };
-  $('#saldos-cuentas').innerHTML = (grupo('Disponible', medios()) + grupo('Inversiones', inversiones()) + grupo('Bienes (auto, casa)', bienes()) + grupo('Deuda de tarjetas', tarjetas())
+  $('#saldos-cuentas').innerHTML = (grupo('Disponible', medios()) + grupo('Inversiones', inversiones()) + grupo(NOMBRE_BIENES, bienes()) + grupo('Deuda de tarjetas', tarjetas())
     + grupo('Préstamos', prestamos())) || '<p class="nota">Todavía no hay medios de pago. Agregalos en Ajustes › Plan de cuentas.</p>';
   $('#saldos-fecha').textContent = 'a fin de ' + nombreMes(app.mes, true);
   $('#btn-saldos-ceros').hidden = !ceros && !app.saldosCeros;
@@ -2920,6 +2924,7 @@ function tipoParaGrupo(c) {
     return Object.keys(cuenta).sort((a, b) => cuenta[b] - cuenta[a])[0];
   }
   if (/pr[eé]stamo/i.test(c.nombre)) return 'prestamo';
+  if (esGrupoBienes(c)) return 'bien';
   return c.codigo.charAt(0) === '2' ? 'tarjeta' : 'medio';
 }
 
@@ -3051,7 +3056,7 @@ function renderClasificadores() {
       ${filas.join('') || '<p class="nota">Todavía no hay ninguna.</p>'}</details>`;
   };
   const boton = (tipo, texto) => `<button class="secundario agregar" data-nueva="${tipo}">${texto}</button>`;
-  const html = caja('1', 'Lo que tienen: medios de pago (efectivo, bancos, billeteras), inversiones, bienes (auto, casa) y préstamos que les deben.', boton('medio', '＋ Medio de pago') + boton('inversion', '＋ Inversión') + boton('bien', '＋ Bien (auto, casa)') + boton('prestamo', '＋ Préstamo'))
+  const html = caja('1', 'Lo que tienen: medios de pago (efectivo, bancos, billeteras), inversiones, bienes de uso (auto, casa) y préstamos que les deben.', boton('medio', '＋ Medio de pago') + boton('inversion', '＋ Inversión') + boton('bien', '＋ Bien de uso (auto, casa)') + boton('prestamo', '＋ Préstamo'))
     + caja('2', 'Lo que deben: tarjetas de crédito y préstamos recibidos.', boton('tarjeta', '＋ Tarjeta') + boton('prestamo', '＋ Préstamo'))
     + caja('3', 'Lo arma la app: no se modifica.', '', true)
     + caja('4', 'Rubros y categorías de ingreso.', boton('rubro-ingreso', '＋ Rubro de ingreso'))
@@ -3192,9 +3197,28 @@ async function dialogoCuenta(tipo, codigo, opciones = {}) {
     toast('Para crear bienes hay que pegar el script nuevo de la planilla (versión 13).', true);
     return '';
   }
+  if (tipo === 'bien' && !grupoBienes()) {
+    // Una cuenta "Bienes" creada como bien (antes de la 2.12.0) se convierte en el grupo, si no tiene movimientos.
+    const usosN = (app.estado && app.estado.usos) || {};
+    const suelta = hijos('1').find((c) => c.uso === 'bien' && activa(c) && esHoja(c.codigo) && /^bienes\b/i.test(c.nombre) && !Number(usosN[c.codigo]));
+    if (suelta) {
+      const si = await pedir({
+        titulo: 'Convertir "' + suelta.nombre + '" en grupo',
+        texto: `"${suelta.codigo} ${suelta.nombre}" está creada como un bien, pero no tiene movimientos. ¿La convertimos en el grupo "${NOMBRE_BIENES}" (${suelta.codigo}) para poner adentro cada bien (${suelta.codigo}.1 el auto, ${suelta.codigo}.2 la casa…)?`,
+        boton: 'Convertir en grupo',
+      });
+      if (si) {
+        try {
+          await api('cuentaGuardar', { codigo: suelta.codigo, nombre: NOMBRE_BIENES, uso: '' });
+          await cargar();
+        } catch (e) { toast(e.message, true); return ''; }
+        codigo = suelta.codigo;
+      }
+    }
+  }
   const editando = tipo === 'editar' ? cuenta(codigo) : null;
   const uso = editando ? editando.uso : { medio: 'medio', tarjeta: 'tarjeta', prestamo: 'prestamo', inversion: 'inversion', bien: 'bien' }[tipo] || '';
-  const titulos = { 'rubro-gasto': 'Nuevo rubro de gasto', 'rubro-ingreso': 'Nuevo rubro de ingreso', medio: 'Nuevo medio de pago', tarjeta: 'Nueva tarjeta', prestamo: 'Nuevo préstamo', inversion: 'Nueva inversión', bien: 'Nuevo bien (auto, casa…)', sub: 'Nueva categoría', editar: 'Modificar' };
+  const titulos = { 'rubro-gasto': 'Nuevo rubro de gasto', 'rubro-ingreso': 'Nuevo rubro de ingreso', medio: 'Nuevo medio de pago', tarjeta: 'Nueva tarjeta', prestamo: 'Nuevo préstamo', inversion: 'Nueva inversión', bien: 'Nuevo bien de uso (auto, casa…)', sub: 'Nueva categoría', editar: 'Modificar' };
   $('#cuenta-titulo').textContent = titulos[tipo];
   $('#cuenta-nombre').value = editando ? editando.nombre : '';
   $('#cuenta-cierre').value = editando ? editando.cierre || '' : '';
@@ -3209,14 +3233,17 @@ async function dialogoCuenta(tipo, codigo, opciones = {}) {
   $('#cuenta-moneda').value = editando ? editando.moneda || '' : '';
   $('#cuenta-fijo').checked = !!(editando && editando.fijo === 'si');
   let padres = [];
-  if (tipo === 'medio' || tipo === 'inversion' || tipo === 'bien') padres = ['1'].concat(hijos('1').filter((c) => !c.uso).map((c) => c.codigo));
+  if (tipo === 'medio' || tipo === 'inversion') padres = ['1'].concat(hijos('1').filter((c) => !c.uso && !esGrupoBienes(c)).map((c) => c.codigo));
+  // Bienes: van dentro de "Bienes de uso"; si todavía no existe, se ofrece crearlo junto con el bien.
+  if (tipo === 'bien') padres = (grupoBienes() ? [] : ['+bienes']).concat(hijos('1').filter((c) => !c.uso && activa(c)).map((c) => c.codigo), ['1']);
   if (tipo === 'tarjeta') padres = ['2'].concat(hijos('2').filter((c) => !c.uso).map((c) => c.codigo));
   if (tipo === 'prestamo') padres = ['1', '2'].concat(hijos('1').concat(hijos('2')).filter((c) => !c.uso).map((c) => c.codigo));
   if (opciones.padre && padres.includes(opciones.padre)) padres = [opciones.padre].concat(hijos(opciones.padre).filter((c) => !c.uso).map((c) => c.codigo));
   const sugerido = codigo && padres.includes(codigo) ? codigo : tipo === 'medio' ? (hijos('1').find((c) => /dispon/i.test(c.nombre)) || {}).codigo
     : tipo === 'tarjeta' ? (hijos('2').find((c) => /tarjeta/i.test(c.nombre)) || {}).codigo
-      : tipo === 'inversion' ? (hijos('1').find((c) => /invers/i.test(c.nombre)) || {}).codigo : '';
-  const etiquetaPadre = (p) => p === '1' ? 'Activo (nos deben / tenemos)' : p === '2' ? 'Pasivo (debemos)' : nombreCuenta(p);
+      : tipo === 'inversion' ? (hijos('1').find((c) => /invers/i.test(c.nombre)) || {}).codigo
+        : tipo === 'bien' ? (grupoBienes() || { codigo: '+bienes' }).codigo : '';
+  const etiquetaPadre = (p) => p === '+bienes' ? NOMBRE_BIENES + ' (se crea ahora)' : p === '1' ? 'Activo (nos deben / tenemos)' : p === '2' ? 'Pasivo (debemos)' : nombreCuenta(p);
   $('#cuenta-campo-padre').hidden = !padres.length;
   $('#cuenta-padre').innerHTML = padres.map((p) => `<option value="${p}"${p === sugerido ? ' selected' : ''}>${esc(etiquetaPadre(p))}</option>`).join('');
   const dlg = $('#dlg-cuenta');
@@ -3242,6 +3269,12 @@ async function dialogoCuenta(tipo, codigo, opciones = {}) {
   if (editando) datos.codigo = editando.codigo;
   else {
     datos.padre = tipo === 'rubro-gasto' ? '5' : tipo === 'rubro-ingreso' ? '4' : tipo === 'sub' ? codigo : $('#cuenta-padre').value;
+    if (datos.padre === '+bienes') {
+      try {
+        const g = await api('cuentaGuardar', { nombre: NOMBRE_BIENES, padre: '1', uso: '' });
+        datos.padre = g.codigo;
+      } catch (e) { toast(e.message, true); return; }
+    }
     const madre = cuenta(datos.padre);
     datos.uso = uso || (madre && madre.uso) || '';
   }
