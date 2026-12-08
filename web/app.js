@@ -2,7 +2,7 @@
 // App web sin compilación: habla con un Apps Script pegado a una planilla de Google Sheets.
 'use strict';
 
-const VERSION = '2.8.2';
+const VERSION = '2.8.3';
 // Versión mínima del script que esta app necesita (la manda `estado`).
 const VERSION_SCRIPT = 11;
 const LS_CONFIG = 'hog.config';
@@ -2362,18 +2362,19 @@ function renderCuotasMes() {
   let total = 0;
   const bloques = tarjetas().map((c) => {
     const r = resumenesDe(c).resumenes.find((x) => x.mes === app.mes);
-    const items = r ? r.items.filter((i) => i.cuota && i.fecha < inicio) : [];
+    // Todas las cuotas del resumen, también la de las compras de este mes (así coincide con Tarjetas a pagar).
+    const items = r ? r.items.filter((i) => i.cuota) : [];
     if (!items.length) return '';
     const suma = items.reduce((s, i) => s + C.centavos(i.monto), 0);
     total += suma;
     return `<div class="tarj-bloque"><div class="tarj-cabeza"><b>${esc(c.nombre)}</b><span class="num">${plata(C.pesos(suma))}</span></div>
-      <ul class="lista-simple">${items.map((i) => `<li><span>${fechaCorta(i.fecha)} · ${esc(i.concepto || '')} <span class="etiqueta">cuota ${i.cuota}</span></span><span class="num">${plata(i.monto)}</span></li>`).join('')}</ul>
+      <ul class="lista-simple">${items.map((i) => `<li><span>${fechaCorta(i.fecha)} · ${esc(i.concepto || '')} <span class="etiqueta">cuota ${i.cuota}</span>${i.fecha >= inicio ? ' <span class="etiqueta">compra de este mes</span>' : ''}</span><span class="num">${plata(i.monto)}</span></li>`).join('')}</ul>
       ${r ? `<p class="nota">Resumen ${nombreMes(r.mes, true)}: ${textoFechasResumen(r)}</p>` : ''}</div>`;
   }).join('');
   sec.hidden = !bloques;
   if (!bloques) return;
   $('#cuotas-mes-total').textContent = `· ${plata(C.pesos(total))}`;
-  $('#cuotas-mes-nota').textContent = `Cuotas de compras anteriores que entran en los resúmenes de ${nombreMes(app.mes)}. Son informativas: cada compra ya se contó completa el mes en que se hizo.`;
+  $('#cuotas-mes-nota').textContent = `Cuotas que entran en los resúmenes de ${nombreMes(app.mes)}, igual que en Indicadores › Tarjetas a pagar. Son informativas: cada compra ya se contó completa el mes en que se hizo (las de este mes están en la lista de arriba).`;
   $('#cuotas-mes-lista').innerHTML = bloques;
 }
 
