@@ -560,7 +560,7 @@ mark.r-fecha { background: #EDE4FA; }
   .tabla-mov td { display: none; border: 0; padding: 0; }
   .tabla-mov td.c-concepto { display: block; font-weight: 600; font-size: 14px; }
   .tabla-mov td.c-monto { display: block; grid-row: 1 / 3; grid-column: 2; align-self: center; font-size: 15px; font-weight: 600; }
-  .tabla-mov td.c-detalle { display: block; color: var(--suave); font-size: 12.5px; }
+  .tabla-mov td.c-detalle { display: block; color: var(--suave); font-size: 13px; }
   .tabla-mov tfoot { display: block; }
   .tabla-mov tfoot tr { display: flex; justify-content: space-between; }
   .tabla-mov tfoot td { display: block; background: none; }
@@ -634,3 +634,23 @@ body.cargando .marca img { animation: pulso 1s infinite alternate; }
 }
 
 .bal-ipc { flex-basis: 100%; margin: 0; font-size: 12.5px; }
+
+/* ── Revisión UX 2.6.0 ── */
+/* Montos de los tiles: en una sola línea, achicando la letra si no entra (no se parte "$" del número). */
+.tile, .infl-dato, .bal-tile { container-type: inline-size; }
+.tile .t-val, .infl-dato .t-val, .bal-tile strong { white-space: nowrap; font-size: clamp(14px, 11.5cqi, 22px); }
+@media (max-width: 760px) {
+  /* Toques de 44 px y textos de 13 px como mínimo en el celular. */
+  button, select, input:not([type=checkbox]):not([type=radio]), .segmentado button, a.boton,
+  .primario, .secundario, .oscuro, .peligro, .boton-ayuda, .enlace, #lista-cronograma input, .tabla-resumenes input[type=date] { min-height: 44px; }
+  .clas-fila .contador, .candado, .pestanas button { font-size: 13px; }
+  .grafico .eje { font-size: 12px; }
+  .tarj-bloque .enlace { min-height: 44px; }
+  #tabla-balance .seccion td, .lista-mov .c-detalle, .c-detalle { font-size: 13px; }
+  .etiqueta, .chip-uso, .nota, .tabla th, .tile .t-etq, .tile .t-det, .infl-dato .t-etq, .infl-dato .t-det, .estimado,
+  .mes-despliega, .contador, .dias-tarj, .clas-fila .cod, .bal-tile span, .bal-tile small, .bal-control > span, .grupo-saldos,
+  .c-detalle, .asiento-previo, .menu-cuenta button small, .menu-cuenta .menu-titulo { font-size: 13px; }
+  .tabla td { font-size: 13px; }
+  /* Que los botones flotantes (Ticket, Dictar, +) no tapen lo último de la lista. */
+  .vista { padding-bottom: 190px; }
+}
