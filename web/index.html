@@ -235,6 +235,13 @@
           </div>
           <div id="presupuesto"></div>
         </section>
+        <details class="tarjeta" id="det-sumas">
+          <summary>Balance de sumas y saldos <small id="sumas-fecha"></small></summary>
+          <div class="tabla-caja"><table class="tabla"><thead><tr><th>Código</th><th>Cuenta</th><th class="num">Debe</th><th class="num">Haber</th><th class="num">Saldo deudor</th><th class="num">Saldo acreedor</th></tr></thead>
+            <tbody id="sumas-cuerpo"></tbody><tfoot id="sumas-pie"></tfoot></table></div>
+          <p class="nota" id="sumas-nota"></p>
+          <div class="botones"><button id="btn-sumas-descargar" class="secundario">⬇ Descargar (.xlsx)</button></div>
+        </details>
         <aside class="balance-lateral">
           <section class="tarjeta">
             <h2>Saldos de cuentas <small id="saldos-fecha"></small></h2>
@@ -251,6 +258,7 @@
             <div class="botones">
               <button id="btn-arqueo" class="secundario">Hacer arqueo</button>
               <button id="btn-revaluar" class="secundario" hidden>Revaluar US$ y €</button>
+              <button id="btn-amortizar" class="secundario" hidden>Amortizar bienes de uso</button>
               <button id="btn-cerrar-mes" class="oscuro">Cerrar mes</button>
               <button id="btn-ejercicio" class="secundario" hidden>Cerrar el ejercicio</button>
             </div>
@@ -444,7 +452,21 @@
               <li>La compra se carga como Transferencia: sale de la cuenta con la que pagaste (por ejemplo la del banco) y entra en el bien. El banco baja (la plata ya no está) y el patrimonio no baja, porque ahora tienen el auto.</li>
               <li>Si lo compraste con un préstamo, primero cargá el préstamo (entra la plata al banco y queda la deuda) y después la Transferencia del banco al bien.</li>
               <li>Los bienes no suman al "Disponible": en Balance › Saldos de cuentas tienen su propio grupo ("Bienes de uso"), igual que en las listas del formulario y en el Mayor, y en el Estado patrimonial suman al Activo.</li>
-              <li>Si ya lo habías cargado como gasto, borrá ese gasto (🗑) y cargá en su lugar una Transferencia con la misma fecha y el mismo monto: "Sale de" el banco y "Entra en" el bien. Si el mes está cerrado, hay que reabrirlo con el PIN, corregir y volver a cerrarlo.</li></ul></details>
+              <li>Si ya lo habías cargado como gasto, borrá ese gasto (🗑) y cargá en su lugar una Transferencia con la misma fecha y el mismo monto: "Sale de" el banco y "Entra en" el bien. Si el mes está cerrado, hay que reabrirlo con el PIN, corregir y volver a cerrarlo.</li>
+              <li><b>Amortización.</b> Un bien de uso se gasta con los años: contablemente esa pérdida de valor es un gasto de cada mes, la amortización. Al crear o modificar el bien poné su "Vida útil (años)" (por ejemplo 5 para un auto, 50 para una casa; un terreno no se amortiza: dejalo vacío).</li>
+              <li>Cada mes, en Balance › "Amortizar bienes de uso", la app calcula por el método lineal (valor de origen ÷ vida útil en meses, el mes de alta completo) y carga al último día del mes un asiento: Amortizaciones (gasto, D) / Amort. acum. del bien (H). La amortización acumulada es una cuenta regularizadora del Activo: se crea sola al lado del bien y resta su valor, así en Saldos y en el Estado patrimonial el bien queda a su valor residual (origen − amortizado). Nunca amortiza más que el valor de origen. "Cerrar mes" y Avisos te recuerdan si falta.</li>
+              <li>Para un bien que ya tenían antes de empezar a usar Hogareña, cargá su valor con "⊕ Saldo inicial" (menú ⋯ del bien). Si ya venía amortizado, cargá también el saldo inicial de su "Amort. acum." (aparece cuando amortizás por primera vez).</li></ul></details>
+            <details><summary>Cuentas que se agregan después (saldo inicial)</summary><ul>
+              <li>Si agregás una cuenta que ya tenía plata o deuda antes del día en que empezaste a registrarla (una caja de ahorro vieja, un auto, una deuda), no la cargues como ingreso ni como gasto: no es resultado de ese mes.</li>
+              <li>En Ajustes, menú ⋯ de la cuenta › "⊕ Saldo inicial": poné la fecha y el saldo. Se carga un asiento de apertura contra 3.1 Saldos iniciales (activo al Debe, pasivo al Haber), así el patrimonio sube o baja sin tocar el resultado. Si el saldo era al revés (un descubierto, un saldo a favor en una deuda), ponelo con signo menos.</li>
+              <li>En una cuenta en dólares o euros cargás el saldo en la moneda y la cotización; la app calcula los pesos.</li>
+              <li>Los asientos de apertura se cargan con el PIN de administración.</li></ul></details>
+            <details><summary>Créditos a cobrar, deudas a pagar y percepciones</summary><ul>
+              <li>Contabilidad por lo devengado: un gasto o un ingreso cuenta en el mes en que corresponde, aunque se pague o se cobre después.</li>
+              <li><b>Deuda a pagar</b> (Ajustes › 2 Pasivo › "＋ Deuda a pagar", por ejemplo "Expensas a pagar"): cuando llega la boleta, cargá el Gasto con medio de pago esa deuda (gasto D / deuda H). Cuando la pagás, Transferencia del banco ("Sale de") a la deuda ("Entra en"). El gasto queda en el mes que corresponde y la deuda baja al pagar. Avisos muestra las deudas que quedan.</li>
+              <li><b>Crédito a cobrar</b> (Ajustes › 1 Activo › "＋ Crédito a cobrar", por ejemplo "Reintegros a cobrar"): cargá el Ingreso con "Entra en" ese crédito (crédito D / ingreso H). Cuando lo cobrás, Transferencia del crédito al banco.</li>
+              <li><b>Percepciones</b>: las percepciones que cobra la tarjeta en compras en dólares (a cuenta de Ganancias o Bienes Personales) no son un gasto si las van a computar o pedir la devolución: son un crédito con el fisco. Creá un crédito "Percepciones a recuperar" y, en el Pago de tarjeta, elegilo en la cuenta de los impuestos del resumen. Cuando las recuperan, Transferencia de ese crédito al banco. Si no las van a recuperar, cargalas como gasto de impuestos.</li>
+              <li>Créditos y deudas no suman al Disponible: tienen su grupo en Saldos de cuentas y suman al Activo o al Pasivo en el Estado patrimonial.</li></ul></details>
             <details><summary>Dólares y euros</summary><ul>
               <li>Para tener plata en dólares o euros, creá la cuenta (por ejemplo "Caja US$") y elegí la moneda en Ajustes (＋ Medio de pago › Moneda). La moneda se elige al crearla; si ya tiene movimientos no se puede cambiar.</li>
               <li>Al cargar un movimiento con esa cuenta aparecen "Monto en US$" y "Cotización": el monto en pesos se calcula solo. La cotización se completa con la del día (la que elegiste en Ajustes › Cotización: oficial del Banco Nación por defecto, MEP, blue o a mano) y se puede corregir con la que te dieron de verdad.</li>
@@ -479,7 +501,8 @@
               <li>Arriba ves los ingresos, los gastos y la ganancia o pérdida del mes, con ▲▼ contra el mes anterior. Abajo, la tabla de rubros por mes: el mes que mirás está resaltado y, al correr la tabla de costado, los nombres de los rubros y de las secciones quedan fijos.</li>
               <li>Los rubros sin movimientos en esos meses se ocultan ("Mostrar N rubros sin movimientos" los trae), igual que las cuentas en $ 0,00 en Saldos de cuentas. Tocar un rubro o un monto abre Movimientos filtrado por ese rubro y mes, con "Volver al Balance".</li>
               <li>Compras en cuotas: "Por cuota" muestra cada cuota de las compras con tarjeta en el mes en que vence su resumen, es decir, cuando se paga según el cierre y el vencimiento. Solo cambia la vista: lo cargado no cambia y "Compras completas" vuelve a la vista contable.</li>
-              <li>El estado patrimonial muestra lo que tienen (activos) menos lo que deben (pasivos). Ese patrimonio es la suma de los saldos iniciales, los resultados de meses anteriores y el resultado del mes, y siempre cuadra con el balance.</li></ul></details>
+              <li>El estado patrimonial muestra lo que tienen (activos) menos lo que deben (pasivos). Ese patrimonio es la suma de los saldos iniciales, los resultados de meses anteriores y el resultado del mes, y siempre cuadra con el balance.</li>
+              <li><b>Balance de sumas y saldos</b> (abajo en Balance): por cada cuenta, el total del Debe y del Haber desde el principio hasta el fin del mes que mirás, y su saldo deudor o acreedor. Es el control clásico de la partida doble: total Debe = total Haber y saldos deudores = saldos acreedores. Se descarga en Excel.</li></ul></details>
             <details><summary>Conciliación</summary><ul>
               <li>En Movimientos › Mayor elegí la cuenta y tildá cada movimiento que aparece en el resumen del banco o la tarjeta.</li>
               <li>Lo que queda sin tildar es lo que falta cargar o está mal.</li></ul></details>
@@ -660,12 +683,25 @@
       <div class="dlg-cabeza"><h2 id="cuenta-titulo">Cuenta</h2><button type="button" class="icono" data-cerrar aria-label="Cerrar">×</button></div>
       <label>Nombre<input id="cuenta-nombre" maxlength="60" required></label>
       <label id="cuenta-campo-padre">Dentro de<select id="cuenta-padre"></select></label>
+      <label id="cuenta-campo-vida" hidden>Vida útil en años (para la amortización)<input id="cuenta-vida" inputmode="numeric" maxlength="4" placeholder="ej. 5"></label>
       <label id="cuenta-campo-uso" hidden>Clase de cuenta<select id="cuenta-uso"></select></label>
       <div class="dos" id="cuenta-campos-tarjeta"><label>Día de cierre<input id="cuenta-cierre" inputmode="numeric" maxlength="2"></label><label>Día de vencimiento<input id="cuenta-venc" inputmode="numeric" maxlength="2"></label></div>
       <label id="cuenta-campo-moneda">Moneda<select id="cuenta-moneda"><option value="">Pesos</option><option value="USD">Dólares (US$)</option><option value="EUR">Euros (€)</option></select></label>
       <label class="fila-check" id="cuenta-campo-fijo"><input type="checkbox" id="cuenta-fijo"> Gasto fijo (alquiler, expensas, cuotas, servicios…). Si lo marcás en un rubro, vale para todas sus categorías.</label>
       <label class="fila-check"><input type="checkbox" id="cuenta-activa" checked> Activa (se puede elegir al cargar)</label>
       <div class="botones fin"><button type="button" data-cerrar class="secundario">Cancelar</button><button value="ok" class="primario">Guardar</button></div>
+    </form>
+  </dialog>
+
+  <dialog id="dlg-saldo-ini" class="dialogo">
+    <form method="dialog" class="dlg-cuerpo" id="form-saldo-ini">
+      <div class="dlg-cabeza"><h2 id="si-titulo">Saldo inicial</h2><button type="button" class="icono" data-cerrar aria-label="Cerrar">×</button></div>
+      <p class="nota" id="si-nota"></p>
+      <label>Fecha (el día que empezás a registrarla)<input id="si-fecha" type="date" required></label>
+      <label id="si-campo-orig" hidden><span id="si-lbl-orig">Saldo en US$</span><input id="si-orig" inputmode="decimal"></label>
+      <label id="si-campo-cotiz" hidden>Cotización<input id="si-cotiz" inputmode="decimal"></label>
+      <label><span id="si-lbl-monto">Saldo en pesos</span><input id="si-monto" inputmode="decimal" placeholder="$ 0,00"></label>
+      <div class="botones fin"><button type="button" data-cerrar class="secundario">Cancelar</button><button value="ok" class="primario">Cargar</button></div>
     </form>
   </dialog>
 
@@ -703,5 +739,6 @@
   <script src="voz.js"></script>
   <script src="xlsx.js"></script>
   <script src="app.js"></script>
+  <script src="completa.js"></script>
 </body>
 </html>

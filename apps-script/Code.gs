@@ -15,8 +15,9 @@ const HOJAS = {
     nombre: 'Cuentas',
     // `fijo`: 'si' en las categorías de gasto fijo (alquiler, expensas…); se agregó al final en el script v4.
     // `moneda` (script v5): '' = pesos; 'USD' o 'EUR' para cuentas en moneda extranjera.
-    cols: ['codigo', 'nombre', 'tipo', 'padre', 'uso', 'activa', 'cierre', 'vencimiento', 'orden', 'actualizado', 'usuario', 'fijo', 'moneda'],
-    texto: ['codigo', 'nombre', 'tipo', 'padre', 'uso', 'activa', 'fijo', 'moneda'],
+    // `vida` (script v16): vida útil en años de un bien de uso. `regulariza`: en la amortización acumulada, el código del bien.
+    cols: ['codigo', 'nombre', 'tipo', 'padre', 'uso', 'activa', 'cierre', 'vencimiento', 'orden', 'actualizado', 'usuario', 'fijo', 'moneda', 'vida', 'regulariza'],
+    texto: ['codigo', 'nombre', 'tipo', 'padre', 'uso', 'activa', 'fijo', 'moneda', 'regulariza'],
   },
   // Una fila por línea de asiento. Todas las líneas de un asiento comparten `id` y `numero`.
   asientos: {
@@ -36,7 +37,8 @@ const HOJAS = {
   },
   atajos: {
     nombre: 'Atajos',
-    cols: ['id', 'nombre', 'tipo', 'categoria', 'medio', 'concepto', 'orden'],
+    // `monto` y `dia` (script v16): movimiento que se repite todos los meses ese día (alquiler, sueldo, débitos).
+    cols: ['id', 'nombre', 'tipo', 'categoria', 'medio', 'concepto', 'orden', 'monto', 'dia'],
     texto: ['id', 'nombre', 'tipo', 'categoria', 'medio', 'concepto'],
   },
   // Presupuesto mensual por cuenta (rubro o categoría de gasto o ingreso). Una fila por mes y cuenta.
@@ -76,7 +78,7 @@ const HOJAS = {
 const ZONA = 'America/Argentina/Buenos_Aires';
 const TIPOS_CUENTA = { 1: 'activo', 2: 'pasivo', 3: 'patrimonio', 4: 'ingreso', 5: 'gasto' };
 const TIPOS_ASIENTO = ['gasto', 'ingreso', 'pago_tarjeta', 'transferencia', 'prestamo', 'apertura', 'ajuste', 'arqueo'];
-const ORIGENES = ['manual', 'voz', 'ticket', 'atajo', 'sistema'];
+const ORIGENES = ['manual', 'voz', 'ticket', 'atajo', 'sistema', 'importado'];
 const MONEDAS = ['USD', 'EUR'];
 // Cotización para valuar: casas de DolarAPI (https://dolarapi.com). 'oficial' = Banco Nación (la elegida por la familia,
 // venta); 'bolsa' = MEP; 'manual' = la cargan en Ajustes.
@@ -266,6 +268,8 @@ const ACCIONES = {
         throw new Error('La cuenta ' + l.cuenta + ' ' + c.nombre + ' tiene subcuentas: elegí una de ellas');
       }
     });
+    // Asiento manual libre (script v16): cualquier cuenta al Debe o al Haber, solo con PIN.
+    if (d.libre) exigirPin(d.pin);
     // La apertura se carga sin PIN la primera vez (en la bienvenida); después, solo con PIN.
     if (a.tipo === 'apertura') exigirPin(d.pin, !hayApertura());
 
@@ -546,7 +550,7 @@ const ACCIONES = {
     const a = {
       id: texto(d.id, 40) || nuevoId(), nombre: texto(d.nombre, 40), tipo: texto(d.tipo, 20),
       categoria: texto(d.categoria, 20), medio: texto(d.medio, 20), concepto: texto(d.concepto, 80),
-      orden: num(d.orden),
+      orden: num(d.orden), monto: num(d.monto) > 0 ? redondear(num(d.monto)) : '', dia: dia(d.dia),
     };
     if (!a.nombre) throw new Error('Falta el nombre del atajo');
     const ya = leer('atajos').find((x) => x.id === a.id);
@@ -818,6 +822,12 @@ function estado(mes) {
     .map((f) => Object.assign(f, { numero: num(f.numero), linea: num(f.linea), debe: num(f.debe), haber: num(f.haber), nro: nro[f.id] || 0 }));
   const formales = todas.filter((f) => esFormal(f) && f.fecha.slice(0, 7) === mes).map(limpiar)
     .map((f) => Object.assign(f, { numero: num(f.numero), linea: num(f.linea), debe: num(f.debe), haber: num(f.haber), nro: nro[f.id] || 0 }));
+  // Partidas sin conciliar de bancos y tarjetas de los últimos 24 meses (script v16), para el informe de conciliación.
+  const usoDe = {};
+  cuentas.forEach((c) => { usoDe[c.codigo] = c.uso; });
+  const desdeConc = mesMenos(hoy().slice(0, 7), 23) + '-01';
+  const pendientesConciliar = filas.filter((f) => (usoDe[f.cuenta] === 'medio' || usoDe[f.cuenta] === 'tarjeta') && f.conciliado !== 'si' && f.fecha >= desdeConc)
+    .slice(-600).map((f) => ({ id: f.id, linea: num(f.linea), fecha: f.fecha, concepto: f.concepto, cuenta: f.cuenta, debe: num(f.debe), haber: num(f.haber) }));
   // Anulados (script v15): { id del original: id del contraasiento }.
   const anulados = {};
   filas.forEach((f) => { if (f.anula) anulados[f.anula] = f.id; });
@@ -889,9 +899,10 @@ function estado(mes) {
     // La app usa este número para saber qué funciones tiene el script publicado.
     formales,
     resumenCierres,
+    pendientesConciliar,
     anulados,
     ejercicios: ejerciciosCerrados(todas),
-    version: 15,
+    version: 16,
   };
 }
 
@@ -943,6 +954,8 @@ function guardarCuenta(d, usuario) {
     c.vencimiento = dia(d.vencimiento);
     c.fijo = c.tipo === 'gasto' && d.fijo === 'si' ? 'si' : '';
     c.moneda = validarMoneda(d.moneda, c.tipo);
+    c.vida = c.uso === 'bien' && num(d.vida) > 0 ? Math.round(num(d.vida) * 10) / 10 : '';
+    c.regulariza = d.regulariza && cuentas.some((x) => x.codigo === String(d.regulariza)) ? String(d.regulariza) : '';
     c.actualizado = ahoraIso();
     c.usuario = usuario;
     insertar('cuentas', c);
@@ -958,6 +971,7 @@ function guardarCuenta(d, usuario) {
   if (d.vencimiento !== undefined) c.vencimiento = dia(d.vencimiento);
   if (d.orden !== undefined) c.orden = num(d.orden);
   if (d.fijo !== undefined) c.fijo = c.tipo === 'gasto' && d.fijo === 'si' ? 'si' : '';
+  if (d.vida !== undefined && c.uso === 'bien') c.vida = num(d.vida) > 0 ? Math.round(num(d.vida) * 10) / 10 : '';
   if (d.moneda !== undefined && validarMoneda(d.moneda, c.tipo) !== String(c.moneda || '')) {
     if (leer('asientos').some((f) => f.cuenta === c.codigo)) {
       throw new Error('No se puede cambiar la moneda de una cuenta que ya tiene movimientos');
@@ -1117,8 +1131,9 @@ function padreDe(codigo) {
 function validarUso(uso, tipo) {
   const u = String(uso || '');
   // `inversion` (script v7): plazos fijos, fondos y acciones. `bien` (script v13): auto, casa (activo que no es plata disponible).
-  if (tipo === 'activo' && (u === 'medio' || u === 'prestamo' || u === 'inversion' || u === 'bien')) return u;
-  if (tipo === 'pasivo' && (u === 'tarjeta' || u === 'prestamo')) return u;
+  // `credito` y `deuda` (script v16): lo devengado a cobrar y a pagar (servicios, aguinaldo, percepciones a recuperar).
+  if (tipo === 'activo' && (u === 'medio' || u === 'prestamo' || u === 'inversion' || u === 'bien' || u === 'credito')) return u;
+  if (tipo === 'pasivo' && (u === 'tarjeta' || u === 'prestamo' || u === 'deuda')) return u;
   return '';
 }
 

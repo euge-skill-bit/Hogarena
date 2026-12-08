@@ -170,6 +170,17 @@
 
   const saldoDelMes = (resumen, codigo, mes) => saldoHasta(resumen, codigo, mes, true);
 
+  /** Sumas del Debe y del Haber de una cuenta (y sus hijas) hasta un mes inclusive, para el balance de sumas y saldos. */
+  function sumasHasta(resumen, codigo, mes) {
+    let d = 0;
+    let h = 0;
+    Object.keys(resumen).forEach((c) => {
+      if (c !== codigo && !c.startsWith(codigo + '.')) return;
+      Object.keys(resumen[c]).forEach((m) => { if (m <= mes) { d += centavos(resumen[c][m][0]); h += centavos(resumen[c][m][1]); } });
+    });
+    return { debe: pesos(d), haber: pesos(h) };
+  }
+
   function mesAnterior(mes) {
     const [a, m] = mes.split('-').map(Number);
     return m === 1 ? `${a - 1}-12` : `${a}-${String(m - 1).padStart(2, '0')}`;
@@ -739,7 +750,7 @@
     centavos, pesos, tipoDe, rubroDe, padreDe, saldoNatural,
     armarLineas, leerLineas, balanceado, lineasApertura, lineasArqueo,
     movimientoMes, saldoHasta, saldoDelMes, mesAnterior, mesSiguiente, mesesHasta,
-    resultado, resultadoHasta, patrimonio, balance, mayor, agrupar,
+    resultado, resultadoHasta, patrimonio, balance, mayor, agrupar, sumasHasta,
     fechaDia, mesResumen, vencimientoResumen, cantidadCuotas, cuotasDe, resumenesTarjeta, gastosPorCuota, fechasResumen, mesResumenDe,
     presupuestoVsReal, presupuestoDelMes,
     mesAnioAnterior, variacion, comparacionAnual, fijosVariables,

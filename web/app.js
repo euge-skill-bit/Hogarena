@@ -2,9 +2,9 @@
 // App web sin compilación: habla con un Apps Script pegado a una planilla de Google Sheets.
 'use strict';
 
-const VERSION = '2.16.1';
+const VERSION = '2.17.0';
 // Versión mínima del script que esta app necesita (la manda `estado`).
-const VERSION_SCRIPT = 15;
+const VERSION_SCRIPT = 16;
 const LS_CONFIG = 'hog.config';
 const LS_CACHE = 'hog.cache';
 const LS_COLA = 'hog.cola';
@@ -163,6 +163,9 @@ const medios = () => ordenar(cuentas().filter((c) => c.uso === 'medio' && activa
 const tarjetas = () => ordenar(cuentas().filter((c) => c.uso === 'tarjeta' && activa(c) && esHoja(c.codigo)));
 const prestamos = () => ordenar(cuentas().filter((c) => c.uso === 'prestamo' && activa(c) && esHoja(c.codigo)));
 const inversiones = () => ordenar(cuentas().filter((c) => c.uso === 'inversion' && activa(c) && esHoja(c.codigo)));
+/** Devengado (2.17.0): créditos a cobrar (activo) y deudas a pagar (pasivo) por cosas ya devengadas y todavía no cobradas o pagadas. */
+const creditos = () => ordenar(cuentas().filter((c) => c.uso === 'credito' && activa(c) && esHoja(c.codigo)));
+const deudas = () => ordenar(cuentas().filter((c) => c.uso === 'deuda' && activa(c) && esHoja(c.codigo)));
 /** Bienes (2.11.0): auto, casa, etc. Son activo (suman al patrimonio) pero no son plata disponible. Se compran con Transferencia. */
 /**
  * Número de asiento que se muestra (2.14.0): el del ejercicio (año calendario), correlativo por fecha y sin huecos,
@@ -199,7 +202,7 @@ function opcionesAgrupadas(lista, elegido, vacio) {
   });
   grupos.forEach((cs, g) => {
     const ops = cs.map((c) => `<option value="${esc(c.codigo)}"${c.codigo === elegido ? ' selected' : ''}>${esc(c.nombre)}</option>`).join('');
-    const titulo = g.startsWith('uso:') ? ({ bien: NOMBRE_BIENES, inversion: 'Inversiones', medio: 'Medios de pago', tarjeta: 'Tarjetas', prestamo: 'Préstamos' }[g.slice(4)] || '') : g ? nombreCuenta(g) : '';
+    const titulo = g.startsWith('uso:') ? ({ bien: NOMBRE_BIENES, credito: 'Créditos a cobrar', deuda: 'Deudas a pagar', inversion: 'Inversiones', medio: 'Medios de pago', tarjeta: 'Tarjetas', prestamo: 'Préstamos' }[g.slice(4)] || '') : g ? nombreCuenta(g) : '';
     html += titulo ? `<optgroup label="${esc(titulo)}">${ops}</optgroup>` : ops;
   });
   return html;
@@ -936,10 +939,10 @@ function renderForm() {
   if (t === 'gasto' || t === 'ingreso') {
     $('#m-categoria').innerHTML = opcionesAgrupadas(t === 'gasto' ? categoriasGasto() : categoriasIngreso(), cat, 'Elegí…');
   }
-  const listaMedio = t === 'gasto' ? medios().concat(tarjetas()) : t === 'transferencia' ? medios().concat(inversiones(), bienes()) : t === 'ingreso' ? medios().concat(inversiones()) : medios();
+  const listaMedio = t === 'gasto' ? medios().concat(tarjetas(), deudas()) : t === 'transferencia' ? medios().concat(inversiones(), bienes(), creditos()) : t === 'ingreso' ? medios().concat(inversiones(), creditos()) : medios();
   $('#m-medio').innerHTML = opcionesAgrupadas(listaMedio, med, 'Elegí…');
   if (t === 'pago_tarjeta') $('#m-destino').innerHTML = opcionesAgrupadas(tarjetas(), des, 'Elegí…');
-  if (t === 'transferencia') $('#m-destino').innerHTML = opcionesAgrupadas(medios().concat(inversiones(), bienes()), des, 'Elegí…');
+  if (t === 'transferencia') $('#m-destino').innerHTML = opcionesAgrupadas(medios().concat(inversiones(), bienes(), deudas()), des, 'Elegí…');
   if (t === 'prestamo') {
     const s = val('#m-sentido');
     const raiz = s === 'dado' || s === 'cobro' ? '1' : '2';
@@ -967,7 +970,8 @@ function renderForm() {
   $('#m-cuotas').placeholder = t === 'prestamo' && $('#m-sentido').value === 'devolucion' ? 'ej. 3/12' : t === 'prestamo' ? 'ej. 12' : 'ej. 6';
   if (t === 'pago_tarjeta' || conIntereses) {
     const sugerida = cimp || (categoriasGasto().find((c) => /interes|comision|impuesto|sello/.test(sinAcentos(c.nombre))) || {}).codigo;
-    $('#m-cimpuestos').innerHTML = opcionesAgrupadas(categoriasGasto(), sugerida, 'Elegí…');
+    // Percepciones (dólar tarjeta, etc.): van a un crédito a recuperar, no a gasto (2.17.0).
+    $('#m-cimpuestos').innerHTML = opcionesAgrupadas(categoriasGasto().concat(t === 'pago_tarjeta' ? creditos() : []), sugerida, 'Elegí…');
   }
   $('.c-vencimiento').hidden = !(t === 'gasto' && esImpServ($('#m-categoria').value));
   $('#lista-conceptos').innerHTML = ((app.estado && app.estado.conceptos) || []).slice(0, 300)
@@ -1860,6 +1864,8 @@ function renderBalance() {
   renderPatrimonio();
   renderPresupuesto();
   $('#btn-revaluar').hidden = !cuentasEnMoneda().length;
+  $('#btn-amortizar').hidden = !bienes().length;
+  renderSumasSaldos();
   const cerrado = mesCerrado(app.mes);
   $('#btn-cerrar-mes').textContent = cerrado ? 'Reabrir mes' : 'Cerrar mes';
   // Cierre del ejercicio (2.16.0): se ofrece en diciembre, con el script v15.
@@ -1905,8 +1911,8 @@ function renderSaldos() {
     return `<div class="grupo-saldos"><span>${titulo}</span><span class="num">${plata(signo * total)}</span></div>`
       + (visibles.length ? visibles.map(fila).join('') : '<div class="fila-saldo sub"><span class="nota">Todas en $ 0,00</span></div>');
   };
-  $('#saldos-cuentas').innerHTML = (grupo('Disponible', medios()) + grupo('Inversiones', inversiones()) + grupo(NOMBRE_BIENES, bienes()) + grupo('Deuda de tarjetas', tarjetas())
-    + grupo('Préstamos', prestamos())) || '<p class="nota">Todavía no hay medios de pago. Agregalos en Ajustes › Plan de cuentas.</p>';
+  $('#saldos-cuentas').innerHTML = (grupo('Disponible', medios()) + grupo('Inversiones', inversiones()) + grupo(NOMBRE_BIENES, bienesConRegularizadoras()) + grupo('Créditos a cobrar', creditos()) + grupo('Deuda de tarjetas', tarjetas())
+    + grupo('Préstamos', prestamos()) + grupo('Deudas a pagar', deudas())) || '<p class="nota">Todavía no hay medios de pago. Agregalos en Ajustes › Plan de cuentas.</p>';
   $('#saldos-fecha').textContent = 'a fin de ' + nombreMes(app.mes, true);
   $('#btn-saldos-ceros').hidden = !ceros && !app.saldosCeros;
   $('#btn-saldos-ceros').textContent = app.saldosCeros ? 'Ocultar las cuentas en $ 0,00' : `Ver ${ceros} ${ceros === 1 ? 'cuenta' : 'cuentas'} en $ 0,00`;
@@ -2059,6 +2065,10 @@ async function cerrarOReabrirMes(mes = app.mes) {
   const cerrado = mesCerrado(mes);
   if (!cerrado && mes === app.mes && cuentasEnMoneda().length && !revaluadoEn(mes)) {
     const seguir = await pedir({ titulo: 'Falta revaluar', texto: `Hay cuentas en dólares o euros y ${nombreMes(mes)} todavía no se revaluó: la diferencia de cambio del mes no quedaría en el resultado. ¿Cerrar igual?`, boton: 'Cerrar igual' });
+    if (!seguir) return;
+  }
+  if (!cerrado && mes === app.mes && !amortizadoEn(mes) && calculoAmortizacion(mes).length) {
+    const seguir = await pedir({ titulo: 'Falta amortizar', texto: `Hay bienes de uso con vida útil y ${nombreMes(mes)} todavía no tiene la amortización: el gasto del mes quedaría incompleto. ¿Cerrar igual?`, boton: 'Cerrar igual' });
     if (!seguir) return;
   }
   const pin = await pedirPin(cerrado ? `Reabrir ${nombreMes(mes)}` : `Cerrar ${nombreMes(mes)}`,
@@ -2965,6 +2975,8 @@ function renderAvisos() {
       .filter((f) => f.presupuesto && f.diferencia < 0)
       .forEach((f) => avisos.push(['▲', `${f.nombre} se pasó del presupuesto de ${nombreMes(mes)} en ${plata(-f.diferencia)}.`]));
   }
+  if (!mesCerrado(mes) && !amortizadoEn(mes) && calculoAmortizacion(mes).length) avisos.push(['🚗', `Antes de cerrar ${nombreMes(mes)}, cargá la amortización de los bienes de uso (Balance › Amortizar bienes de uso).`]);
+  deudas().forEach((c) => { const v = C.saldoHasta(r, c.codigo, '9999-12'); if (C.centavos(v) > 0) avisos.push(['🧾', `${c.nombre}: quedan ${plata(v)} a pagar.`]); });
   if (cuentasEnMoneda().length && !mesCerrado(mes) && !revaluadoEn(mes)) {
     avisos.push(['💱', `Antes de cerrar ${nombreMes(mes)}, revaluá las cuentas en dólares y euros (Balance › Revaluar US$ y €).`]);
   }
@@ -3039,6 +3051,8 @@ function tipoParaGrupo(c) {
   const pasivo = c.codigo.charAt(0) === '2';
   if (pasivo && /tarjeta/i.test(c.nombre)) return 'tarjeta';
   if (!pasivo && /invers/i.test(c.nombre)) return 'inversion';
+  if (!pasivo && /credito|a cobrar|percepci/i.test(sinAcentos(c.nombre))) return 'credito';
+  if (pasivo && /deuda|a pagar|acreedor/i.test(sinAcentos(c.nombre))) return 'deuda';
   if (!pasivo && /dispon|banco|caja|efectivo|billetera/i.test(sinAcentos(c.nombre))) return 'medio';
   // Rubro nuevo sin cuentas (2.15.0): al agregar adentro se elige qué clase de cuenta es.
   return pasivo ? 'sub-pasivo' : 'sub-activo';
@@ -3082,7 +3096,10 @@ function filaClas(c, nivelFila, opciones) {
   const extra = (c.moneda ? ` <span class="etiqueta">${SIMBOLO[c.moneda] || c.moneda}</span>` : '') + (c.uso === 'tarjeta' ? ` ${diasTarjeta(c)}`
     : c.uso === 'prestamo' ? ' <span class="etiqueta">préstamo</span>'
       : c.uso === 'inversion' ? ' <span class="etiqueta">inversión</span>'
-      : c.uso === 'bien' ? ' <span class="etiqueta">bien</span>'
+      : c.uso === 'bien' ? ` <span class="etiqueta">bien${c.vida ? ` · ${c.vida} años` : ' · sin vida útil'}</span>`
+      : c.uso === 'credito' ? ' <span class="etiqueta">a cobrar</span>'
+      : c.uso === 'deuda' ? ' <span class="etiqueta">a pagar</span>'
+      : c.regulariza ? ' <span class="etiqueta">regularizadora</span>'
       : c.fijo === 'si' ? ' <span class="etiqueta">fijo</span>' : '');
   const agregar = !on ? '' : sub ? `<button class="icono" data-sub-cuenta="${c.codigo}" title="Agregar categoría" aria-label="Agregar categoría en ${esc(c.nombre)}">＋</button>`
     : nuevaTipo ? `<button class="icono" data-nueva="${nuevaTipo}" data-padre="${c.codigo}" title="Agregar dentro" aria-label="Agregar dentro de ${esc(c.nombre)}">＋</button>` : '';
@@ -3172,8 +3189,8 @@ function renderClasificadores() {
       ${filas.join('') || '<p class="nota">Todavía no hay ninguna.</p>'}</details>`;
   };
   const boton = (tipo, texto) => `<button class="secundario agregar" data-nueva="${tipo}">${texto}</button>`;
-  const html = caja('1', 'Lo que tienen: medios de pago (efectivo, bancos, billeteras), inversiones, bienes de uso (auto, casa) y préstamos que les deben.', boton('medio', '＋ Medio de pago') + boton('inversion', '＋ Inversión') + boton('bien', '＋ Bien de uso (auto, casa)') + boton('prestamo', '＋ Préstamo') + boton('grupo-activo', '＋ Rubro del Activo'))
-    + caja('2', 'Lo que deben: tarjetas de crédito y préstamos recibidos.', boton('tarjeta', '＋ Tarjeta') + boton('prestamo', '＋ Préstamo') + boton('grupo-pasivo', '＋ Rubro del Pasivo'))
+  const html = caja('1', 'Lo que tienen: medios de pago (efectivo, bancos, billeteras), inversiones, bienes de uso (auto, casa) y préstamos que les deben.', boton('medio', '＋ Medio de pago') + boton('inversion', '＋ Inversión') + boton('bien', '＋ Bien de uso (auto, casa)') + boton('prestamo', '＋ Préstamo') + boton('credito', '＋ Crédito a cobrar') + boton('grupo-activo', '＋ Rubro del Activo'))
+    + caja('2', 'Lo que deben: tarjetas de crédito y préstamos recibidos.', boton('tarjeta', '＋ Tarjeta') + boton('prestamo', '＋ Préstamo') + boton('deuda', '＋ Deuda a pagar') + boton('grupo-pasivo', '＋ Rubro del Pasivo'))
     + caja('3', 'Lo arma la app: no se modifica.', '', true)
     + caja('4', 'Rubros y categorías de ingreso.', boton('rubro-ingreso', '＋ Rubro de ingreso'))
     + caja('5', 'Rubros y categorías de gasto.', boton('rubro-gasto', '＋ Rubro de gasto'));
@@ -3193,6 +3210,7 @@ function abrirMenuCuenta(boton) {
   menu.innerHTML = `<div class="menu-titulo">${esc(c.codigo)} ${esc(c.nombre)}</div>
     <button type="button" role="menuitem" data-editar-cuenta="${c.codigo}">✎ Modificar<small>Cambiar el nombre${c.uso === 'tarjeta' ? ', el cierre o el vencimiento' : ''}</small></button>
     <button type="button" role="menuitem" data-baja="${c.codigo}">${on ? '⊘ Dar de baja<small>Se oculta al cargar; no se pierde nada</small>' : '↺ Volver a activar<small>Vuelve a aparecer al cargar</small>'}</button>
+    ${puedeSaldoInicial(c) ? `<button type="button" role="menuitem" data-saldo-inicial="${c.codigo}">⊕ Saldo inicial<small>Lo que tenía${C.tipoDe(c.codigo) === 'pasivo' ? ' de deuda' : ''} cuando empezaste a registrarla</small></button>` : ''}
     ${c.uso === 'prestamo' ? `<button type="button" role="menuitem" data-cronograma="${c.codigo}">📅 Cronograma de cuotas<small>Vencimiento y monto de cada cuota, como te lo dio el banco</small></button>` : ''}
     ${c.uso === 'tarjeta' ? `<button type="button" role="menuitem" data-fechas-tarj="${c.codigo}">📅 Fechas de los resúmenes<small>Cierre y vencimiento de cada mes, como figuran en el resumen</small></button>` : ''}
     <button type="button" role="menuitem" class="peligro" data-eliminar="${c.codigo}">🗑 Eliminar<small>Si tiene movimientos, elegís a qué cuenta pasarlos</small></button>`;
@@ -3309,6 +3327,10 @@ async function bajaCuenta(codigo) {
 const pareceTarjeta = (nombre) => /\b(t\.?\s*cred\w*|tarj\w*|visa|master\w*|amex|american express|cabal|diners)\b/.test(sinAcentos(nombre)) && !/debito/.test(sinAcentos(nombre));
 
 async function dialogoCuenta(tipo, codigo, opciones = {}) {
+  if ((tipo === 'credito' || tipo === 'deuda') && ((app.estado && app.estado.version) || 0) < 16) {
+    toast('Para crear créditos y deudas hay que pegar el script nuevo de la planilla (versión 16).', true);
+    return '';
+  }
   if (tipo === 'bien' && ((app.estado && app.estado.version) || 0) < 13) {
     toast('Para crear bienes hay que pegar el script nuevo de la planilla (versión 13).', true);
     return '';
@@ -3333,8 +3355,9 @@ async function dialogoCuenta(tipo, codigo, opciones = {}) {
     }
   }
   const editando = tipo === 'editar' ? cuenta(codigo) : null;
-  const uso = editando ? editando.uso : { medio: 'medio', tarjeta: 'tarjeta', prestamo: 'prestamo', inversion: 'inversion', bien: 'bien' }[tipo] || '';
+  const uso = editando ? editando.uso : { medio: 'medio', tarjeta: 'tarjeta', prestamo: 'prestamo', inversion: 'inversion', bien: 'bien', credito: 'credito', deuda: 'deuda' }[tipo] || '';
   const titulos = { 'rubro-gasto': 'Nuevo rubro de gasto', 'rubro-ingreso': 'Nuevo rubro de ingreso', medio: 'Nuevo medio de pago', tarjeta: 'Nueva tarjeta', prestamo: 'Nuevo préstamo', inversion: 'Nueva inversión', bien: 'Nuevo bien de uso (auto, casa…)', sub: 'Nueva categoría', editar: 'Modificar',
+    credito: 'Nuevo crédito a cobrar', deuda: 'Nueva deuda a pagar',
     'grupo-activo': 'Nuevo rubro del Activo', 'grupo-pasivo': 'Nuevo rubro del Pasivo', 'sub-activo': 'Nueva cuenta en ' + nombreCuenta(codigo), 'sub-pasivo': 'Nueva cuenta en ' + nombreCuenta(codigo) };
   $('#cuenta-titulo').textContent = titulos[tipo];
   $('#cuenta-nombre').value = editando ? editando.nombre : '';
@@ -3342,13 +3365,15 @@ async function dialogoCuenta(tipo, codigo, opciones = {}) {
   $('#cuenta-venc').value = editando ? editando.vencimiento || '' : '';
   $('#cuenta-activa').checked = editando ? activa(editando) : true;
   $('#cuenta-campos-tarjeta').hidden = uso !== 'tarjeta';
+  $('#cuenta-campo-vida').hidden = uso !== 'bien';
+  $('#cuenta-vida').value = editando && editando.vida ? editando.vida : '';
   // Cuenta dentro de un rubro nuevo del Activo o del Pasivo: se elige qué clase de cuenta es (define dónde aparece).
   const eligeUso = tipo === 'sub-activo' || tipo === 'sub-pasivo';
   $('#cuenta-campo-uso').hidden = !eligeUso;
   if (eligeUso) {
     $('#cuenta-uso').innerHTML = (tipo === 'sub-activo'
-      ? [['medio', 'Plata disponible (banco, efectivo, billetera)'], ['inversion', 'Inversión (plazo fijo, fondo, acciones)'], ['bien', 'Bien de uso (auto, casa)'], ['prestamo', 'Préstamo dado o crédito a cobrar']]
-      : [['prestamo', 'Préstamo o deuda'], ['tarjeta', 'Tarjeta de crédito']])
+      ? [['medio', 'Plata disponible (banco, efectivo, billetera)'], ['inversion', 'Inversión (plazo fijo, fondo, acciones)'], ['bien', 'Bien de uso (auto, casa)'], ['credito', 'Crédito a cobrar (devengado, percepciones)'], ['prestamo', 'Préstamo dado']]
+      : [['deuda', 'Deuda a pagar (devengado: servicios, impuestos)'], ['prestamo', 'Préstamo'], ['tarjeta', 'Tarjeta de crédito']])
       .map(([v, t]) => `<option value="${v}">${t}</option>`).join('');
     $('#cuenta-uso').onchange = () => { $('#cuenta-campos-tarjeta').hidden = $('#cuenta-uso').value !== 'tarjeta'; };
     $('#cuenta-uso').onchange();
@@ -3361,11 +3386,11 @@ async function dialogoCuenta(tipo, codigo, opciones = {}) {
   $('#cuenta-moneda').value = editando ? editando.moneda || '' : '';
   $('#cuenta-fijo').checked = !!(editando && editando.fijo === 'si');
   let padres = [];
-  if (tipo === 'medio' || tipo === 'inversion') padres = ['1'].concat(hijos('1').filter((c) => !c.uso && !esGrupoBienes(c)).map((c) => c.codigo));
+  if (tipo === 'medio' || tipo === 'inversion' || tipo === 'credito') padres = ['1'].concat(hijos('1').filter((c) => !c.uso && !esGrupoBienes(c)).map((c) => c.codigo));
   // Bienes: van dentro de "Bienes de uso"; si todavía no existe, se ofrece crearlo junto con el bien.
   if (tipo === 'bien') padres = (grupoBienes() ? [] : ['+bienes']).concat(hijos('1').filter((c) => !c.uso && activa(c)).map((c) => c.codigo), ['1']);
   if (eligeUso) padres = [codigo];
-  if (tipo === 'tarjeta') padres = ['2'].concat(hijos('2').filter((c) => !c.uso).map((c) => c.codigo));
+  if (tipo === 'tarjeta' || tipo === 'deuda') padres = ['2'].concat(hijos('2').filter((c) => !c.uso).map((c) => c.codigo));
   if (tipo === 'prestamo') padres = ['1', '2'].concat(hijos('1').concat(hijos('2')).filter((c) => !c.uso).map((c) => c.codigo));
   if (opciones.padre && padres.includes(opciones.padre)) padres = [opciones.padre].concat(hijos(opciones.padre).filter((c) => !c.uso).map((c) => c.codigo));
   const sugerido = codigo && padres.includes(codigo) ? codigo : tipo === 'medio' ? (hijos('1').find((c) => /dispon/i.test(c.nombre)) || {}).codigo
@@ -3395,6 +3420,7 @@ async function dialogoCuenta(tipo, codigo, opciones = {}) {
   const datos = { nombre, cierre: $('#cuenta-cierre').value, vencimiento: $('#cuenta-venc').value };
   if (esGasto) datos.fijo = $('#cuenta-fijo').checked ? 'si' : '';
   if (admiteMoneda) datos.moneda = $('#cuenta-moneda').value;
+  if (uso === 'bien') datos.vida = leerMonto($('#cuenta-vida').value) || '';
   if (editando) datos.codigo = editando.codigo;
   else {
     datos.padre = tipo === 'rubro-gasto' ? '5' : tipo === 'rubro-ingreso' ? '4' : tipo === 'grupo-activo' ? '1' : tipo === 'grupo-pasivo' ? '2' : tipo === 'sub' ? codigo : $('#cuenta-padre').value;
