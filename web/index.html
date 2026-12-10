@@ -138,6 +138,12 @@
       <datalist id="lista-conceptos"></datalist>
 
       <div id="sub-planilla" class="sub">
+        <details class="tarjeta cuotas-mes" id="venc-sec" hidden open>
+          <summary>Facturas a pagar <small id="venc-total"></small></summary>
+          <div id="venc-lista" class="rec-lista"></div>
+          <div class="botones"><button type="button" id="btn-venc-nueva" class="secundario">＋ Anotar una factura</button></div>
+          <p class="nota">Lo anotado acá no es un movimiento todavía: el gasto se registra recién al tocar "Pagar", con el medio con que la pagues.</p>
+        </details>
         <details class="tarjeta cuotas-mes" id="recurrentes-mes" hidden open>
           <summary>Para confirmar este mes <small id="recurrentes-total"></small></summary>
           <div id="recurrentes-lista" class="rec-lista"></div>
@@ -449,6 +455,12 @@
               <li>Para cambiar de mes, tocá el nombre del mes arriba: se abre un calendario con el año y los 12 meses (los que tienen movimientos llevan un punto y los cerrados un candado). "Ir a este mes" vuelve al actual. También podés usar las flechas ‹ › o, en la PC, Alt + ← y Alt + →.</li>
               <li>Si te equivocaste, tocá Deshacer en el aviso, o editá el movimiento con doble clic (en el celular, tocándolo).</li>
               <li>Los atajos cargan de un toque las combinaciones de siempre. Se crean con "Guardar como atajo".</li></ul></details>
+            <details><summary>Facturas a pagar (telefonía, servicios, impuestos)</summary><ul>
+              <li>Para llevar la lista de lo que hay que pagar, como en una planilla con fecha de vencimiento y fecha de pago: Movimientos › "Facturas a pagar" › "＋ Anotar una factura". Ponés concepto, categoría, monto y vencimiento (y, si querés, con qué pensás pagarla).</li>
+              <li>Anotarla no hace ningún asiento: todavía no es un gasto registrado. Aparece en la lista ordenada por vencimiento, en rojo si ya venció, y en Avisos 3 días antes.</li>
+              <li>Cuando la pagás, tocá "Pagar": se completa el formulario de Gasto con la categoría, el monto, el vencimiento y la fecha de hoy. Elegí el medio con que la pagaste de verdad (puede ser otro) y tocá Agregar. Ahí se registra el gasto y la factura queda "pagada". Si deshacés o borrás ese pago, la factura vuelve a quedar pendiente.</li>
+              <li>Criterio: el gasto se registra cuando se paga (lo percibido), igual que en la planilla de siempre. Una factura que llegó y no se pagó a fin de mes no figura en el resultado de ese mes; en una casa la diferencia es chica y se compensa al mes siguiente. Si alguna vez querés el criterio de lo devengado (reconocer la deuda al llegar la factura), se hace con una cuenta de "Deudas a pagar" (ver "Créditos a cobrar, deudas a pagar y percepciones").</li>
+              <li>Para lo que se repite todos los meses con el mismo día (alquiler, expensas), también sirven los "Movimientos que se repiten".</li></ul></details>
             <details><summary>Movimientos que se repiten y fin de mes</summary><ul>
               <li>Para lo que se paga o se cobra todos los meses (alquiler, expensas, sueldo, colegio), cargalo una vez, tocá "Guardar como atajo" y marcá "Se repite todos los meses" con el día y el monto previsto. En Ajustes › Atajos, ✎ lo modifica.</li>
               <li>En Movimientos aparece "Para confirmar este mes" con cada uno: "Cargar" completa el formulario con la fecha y el monto previsto para que lo revises (el de este mes puede ser distinto) y tocás Agregar. Nunca se carga solo. Se da por cargado cuando hay un movimiento del mismo tipo, con las mismas cuentas y un concepto que empieza igual.</li>
@@ -810,6 +822,22 @@
       <p class="nota" id="lib-totales" role="status"></p>
       <label>Notas (por ejemplo, qué asiento corrige)<input id="lib-notas" maxlength="200"></label>
       <div class="botones fin"><button type="button" data-cerrar class="secundario">Cancelar</button><button value="ok" class="primario">Cargar</button></div>
+    </form>
+  </dialog>
+
+  <dialog id="dlg-venc" class="dialogo">
+    <form method="dialog" class="dlg-cuerpo">
+      <div class="dlg-cabeza"><h2 id="venc-titulo">Anotar una factura a pagar</h2><button type="button" class="icono" data-cerrar aria-label="Cerrar">×</button></div>
+      <p class="nota">Queda en la lista "Facturas a pagar" y en Avisos hasta que la pagues. No hace asiento: el gasto se registra al pagarla.</p>
+      <label>Concepto<input id="venc-concepto" maxlength="80" placeholder="ej. Telefonía noviembre" required></label>
+      <label>Categoría<select id="venc-cuenta"></select></label>
+      <div class="fila-campos">
+        <label>Monto<input id="venc-monto" inputmode="decimal" placeholder="$ 0,00"></label>
+        <label>Vence<input id="venc-fecha" type="date" required></label>
+      </div>
+      <label>Medio con que pensás pagarla (opcional)<select id="venc-medio"></select></label>
+      <label>Notas<input id="venc-notas" maxlength="200"></label>
+      <div class="botones fin"><button type="button" data-cerrar class="secundario">Cancelar</button><button value="ok" class="primario">Guardar</button></div>
     </form>
   </dialog>
 

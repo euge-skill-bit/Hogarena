@@ -68,6 +68,14 @@ const HOJAS = {
     cols: ['cuit', 'concepto', 'categoria', 'medio', 'actualizado', 'usuario'],
     texto: ['cuit', 'categoria', 'medio'],
   },
+  // Facturas a pagar (script v17): se anotan al llegar, con monto y vencimiento, SIN asiento (criterio de lo
+  // percibido, como la planilla de la familia). Al pagarlas se carga el gasto con el medio elegido y la fila queda con
+  // `pagado` = id de ese asiento. Borrar el asiento (Deshacer) la vuelve a dejar pendiente.
+  vencimientos: {
+    nombre: 'Vencimientos',
+    cols: ['id', 'concepto', 'cuenta', 'monto', 'vencimiento', 'medio', 'notas', 'pagado', 'usuario', 'actualizado'],
+    texto: ['id', 'concepto', 'cuenta', 'vencimiento', 'medio', 'notas', 'pagado'],
+  },
   historial: {
     nombre: 'Historial',
     cols: ['fecha', 'accion', 'usuario', 'detalle'],
@@ -301,6 +309,11 @@ const ACCIONES = {
       moneda: l.moneda || '', montoOrig: l.moneda ? l.montoOrig : '', cotizacion: l.moneda ? l.cotizacion : '',
     }));
     insertarVarias('asientos', nuevas);
+    // Pago de una factura anotada (script v17): queda marcada con este asiento.
+    if (d.pagaVencimiento && !viejas.length) {
+      const v = leer('vencimientos').find((x) => x.id === texto(d.pagaVencimiento, 40));
+      if (v) { v.pagado = a.id; v.actualizado = ahora; v.usuario = usuario; escribir('vencimientos', v); }
+    }
     return { numero, id: a.id };
   },
 
@@ -317,6 +330,8 @@ const ACCIONES = {
       fecha: ahoraIso(), accion: 'asiento borrado', usuario, detalle: 'N.º ' + lineas[0].numero + ': ' + describir(lineas),
     });
     borrarFilas('asientos', lineas);
+    // Si pagaba una factura anotada, la factura vuelve a quedar pendiente.
+    leer('vencimientos').filter((v) => v.pagado === id).forEach((v) => { v.pagado = ''; v.actualizado = ahoraIso(); escribir('vencimientos', v); });
     return { borrado: true };
   },
 
@@ -557,6 +572,35 @@ const ACCIONES = {
     const ya = leer('atajos').find((x) => x.id === a.id);
     if (ya) { a._fila = ya._fila; escribir('atajos', a); } else insertar('atajos', a);
     return { id: a.id };
+  },
+
+  /** Factura a pagar (script v17): { id, concepto, cuenta, monto, vencimiento, medio, notas }. Alta o edición; no hace asiento. */
+  vencimientoGuardar: (d, usuario) => {
+    const v = {
+      id: texto(d.id, 40) || nuevoId(), concepto: texto(d.concepto, 80), cuenta: texto(d.cuenta, 20),
+      monto: num(d.monto) > 0 ? redondear(num(d.monto)) : '', vencimiento: texto(d.vencimiento, 10),
+      medio: texto(d.medio, 20), notas: texto(d.notas, 200), pagado: '', usuario, actualizado: ahoraIso(),
+    };
+    if (!v.concepto) throw new Error('Falta el concepto de la factura');
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(v.vencimiento)) throw new Error('Falta la fecha de vencimiento');
+    const cuentas = mapaCuentas();
+    if (v.cuenta && (!cuentas[v.cuenta] || cuentas[v.cuenta].tipo !== 'gasto')) throw new Error('La categoría tiene que ser de gasto');
+    if (v.medio && !cuentas[v.medio]) throw new Error('El medio de pago no existe');
+    const ya = leer('vencimientos').find((x) => x.id === v.id);
+    if (ya) {
+      if (ya.pagado) throw new Error('Esa factura ya está pagada: para cambiarla, borrá el pago.');
+      v._fila = ya._fila; escribir('vencimientos', v);
+    } else insertar('vencimientos', v);
+    return { id: v.id };
+  },
+
+  vencimientoBorrar: (d, usuario) => {
+    const ya = leer('vencimientos').find((x) => x.id === texto(d.id, 40));
+    if (!ya) return {};
+    if (ya.pagado) throw new Error('Esa factura ya está pagada: no se borra (borrá el pago si fue un error).');
+    insertar('historial', { fecha: ahoraIso(), accion: 'factura a pagar borrada', usuario, detalle: ya.concepto + ' ' + ya.monto + ' vto ' + ya.vencimiento });
+    borrarFilas('vencimientos', [ya]);
+    return {};
   },
 
   atajoBorrar: (d) => {
@@ -887,6 +931,9 @@ function estado(mes) {
     resumenes: leer('resumenes').map((r) => ({ tarjeta: r.tarjeta, mes: r.mes, cierre: r.cierre, vencimiento: r.vencimiento })),
     cronogramas: leer('cronogramas').map((r) => ({ prestamo: r.prestamo, cuota: num(r.cuota), vencimiento: r.vencimiento, monto: num(r.monto) })),
     comercios: leer('comercios').map((r) => ({ cuit: r.cuit, concepto: r.concepto, categoria: r.categoria, medio: r.medio })),
+    // Facturas a pagar (v17): las pendientes y las pagadas de los últimos 3 meses.
+    vencimientos: leer('vencimientos').filter((v) => !v.pagado || v.vencimiento >= mesMenos(hoy().slice(0, 7), 2) + '-01')
+      .map((v) => ({ id: v.id, concepto: v.concepto, cuenta: v.cuenta, monto: num(v.monto), vencimiento: v.vencimiento, medio: v.medio, notas: v.notas, pagado: v.pagado, usuario: v.usuario })),
     cotizaciones: cotizacionesAlDia(false),
     ipc: ipcAlDia(false),
     config: configFamilia(),
@@ -903,7 +950,7 @@ function estado(mes) {
     pendientesConciliar,
     anulados,
     ejercicios: ejerciciosCerrados(todas),
-    version: 16,
+    version: 17,
   };
 }
 

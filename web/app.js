@@ -2,9 +2,9 @@
 // App web sin compilación: habla con un Apps Script pegado a una planilla de Google Sheets.
 'use strict';
 
-const VERSION = '2.23.0';
+const VERSION = '2.24.0';
 // Versión mínima del script que esta app necesita (la manda `estado`).
-const VERSION_SCRIPT = 16;
+const VERSION_SCRIPT = 17;
 const LS_CONFIG = 'hog.config';
 const LS_CACHE = 'hog.cache';
 const LS_COLA = 'hog.cola';
@@ -321,6 +321,11 @@ function aplicarLocal(op) {
   if (!e) return;
   const d = op.datos;
   if (op.accion === 'asientoGuardar' || op.accion === 'asientoBorrar') {
+    // Facturas a pagar (v17): se ven pagadas (o pendientes otra vez) al instante.
+    (e.vencimientos || []).forEach((v) => {
+      if (op.accion === 'asientoGuardar' && d.pagaVencimiento === v.id) v.pagado = d.id;
+      if (op.accion === 'asientoBorrar' && v.pagado === d.id) v.pagado = '';
+    });
     const viejas = e.asientos.filter((l) => l.id === d.id);
     viejas.forEach((l) => sumarResumen(l, -1));
     e.asientos = e.asientos.filter((l) => l.id !== d.id);
@@ -700,7 +705,7 @@ function renderMovimientos() {
   const vb = $('#volver-balance');
   vb.hidden = !app.desdeBalance;
   if (app.desdeBalance) $('#volver-balance-txt').textContent = `Mostrando ${chipsTexto().join(' · ')} de ${nombreMes(app.mes)}`;
-  if (app.sub === 'planilla') { renderPlanilla(lista); renderCuotasMes(); renderRecurrentes(); }
+  if (app.sub === 'planilla') { renderPlanilla(lista); renderCuotasMes(); renderRecurrentes(); renderFacturas(); }
   if (app.sub === 'diario') renderDiario(lista);
   if (app.sub === 'mayor') renderMayor();
   $('#fab-voz').hidden = !Voz.disponible();
@@ -1170,6 +1175,7 @@ function limpiarForm(mantenerFecha) {
   app.origen = 'manual';
   app.ticketCuit = null;
   app.editando = null;
+  app.pagandoVenc = null;
   renderForm();
 }
 
@@ -1201,6 +1207,8 @@ async function guardarMovimiento(otro) {
     cuotas: app.tipo === 'gasto' || app.tipo === 'prestamo' ? $('#m-cuotas').value.trim() : '', notas: $('#m-notas').value.trim(),
     origen: antes ? antes.origen || 'manual' : app.origen, vencimiento,
   };
+  // Pago de una factura anotada (script v17): el script la marca como pagada con este asiento.
+  if (!antes && app.pagandoVenc && app.tipo === 'gasto' && !$('#form-precarga').hidden) datos.pagaVencimiento = app.pagandoVenc;
   const ult = leerLS(LS_ULTIMOS, {});
   ult[app.tipo] = { medio: m.medio };
   guardarLS(LS_ULTIMOS, ult);
@@ -3001,6 +3009,7 @@ function renderAvisos() {
   if (!mesCerrado(mes) && !amortizadoEn(mes) && calculoAmortizacion(mes).length) avisos.push(['🚗', `Antes de cerrar ${nombreMes(mes)}, cargá la amortización de los bienes de uso (Balance › Amortizar bienes de uso).`]);
   deudas().forEach((c) => { const v = C.saldoHasta(r, c.codigo, '9999-12'); if (C.centavos(v) > 0) avisos.push(['🧾', `${c.nombre}: quedan ${plata(v)} a pagar.`]); });
   avisosRecurrentes(avisos);
+  avisosFacturas(avisos);
   if (cuentasEnMoneda().length && !mesCerrado(mes) && !revaluadoEn(mes)) {
     avisos.push(['💱', `Antes de cerrar ${nombreMes(mes)}, revaluá las cuentas en dólares y euros (Balance › Revaluar US$ y €).`]);
   }

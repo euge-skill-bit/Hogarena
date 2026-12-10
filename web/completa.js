@@ -754,6 +754,102 @@ async function abrirArranque() {
   } catch (e) { toast(e.message, true); }
 }
 
+// ───────────────────────── Facturas a pagar (2.24.0, script v17) ─────────────────────────
+// Pedido de la usuaria: anotar cada factura al llegar (monto y vencimiento) SIN asiento, verla en una lista y en
+// Avisos, y registrar el gasto recién al pagarla, con el medio que se use ese día (criterio de lo percibido).
+
+const hayVencimientos = () => !!(app.estado && Array.isArray(app.estado.vencimientos));
+const facturasPendientes = () => (hayVencimientos() ? app.estado.vencimientos.filter((v) => !v.pagado) : [])
+  .sort((a, b) => (a.vencimiento < b.vencimiento ? -1 : a.vencimiento > b.vencimiento ? 1 : 0));
+const diasHasta = (f) => Math.round((new Date(f + 'T00:00') - new Date(hoyIso() + 'T00:00')) / 86400000);
+
+function renderFacturas() {
+  const sec = $('#venc-sec');
+  if (!sec) return;
+  sec.hidden = !hayVencimientos();
+  if (sec.hidden) return;
+  const pend = facturasPendientes();
+  // Además de las pendientes, las pagadas que vencían en el mes que se mira (para ver qué se pagó).
+  const pagadas = app.estado.vencimientos.filter((v) => v.pagado && v.vencimiento.slice(0, 7) === app.mes);
+  const total = pend.reduce((s, v) => s + C.centavos(v.monto), 0);
+  $('#venc-total').textContent = pend.length ? `${pend.length} sin pagar · ${plata(C.pesos(total))}` : 'nada pendiente ✓';
+  $('#venc-lista').innerHTML = pend.concat(pagadas).map((v) => {
+    const n = diasHasta(v.vencimiento);
+    const cuando = v.pagado ? '' : n < 0 ? `<span class="etiqueta negativo">vencida</span>` : n === 0 ? '<span class="etiqueta">vence hoy</span>' : n <= 3 ? `<span class="etiqueta">en ${n} ${n === 1 ? 'día' : 'días'}</span>` : '';
+    const cat = v.cuenta ? nombreCuenta(v.cuenta) : '';
+    return `<div class="rec-fila${v.pagado ? ' hecho' : ''}" data-venc="${esc(v.id)}"><span class="rec-dia">${fechaDMA(v.vencimiento)}</span>
+      <span class="rec-nom">${esc(v.concepto)}${cat ? ` <small>${esc(cat)}</small>` : ''} ${cuando}</span>
+      <span class="num">${Number(v.monto) ? plata(v.monto) : ''}</span>
+      ${v.pagado ? '<span class="etiqueta">pagada</span>'
+        : `<button type="button" class="secundario" data-venc-pagar>Pagar</button><button type="button" class="icono" data-venc-editar aria-label="Modificar">✎</button><button type="button" class="icono" data-venc-borrar aria-label="Borrar">🗑</button>`}</div>`;
+  }).join('') || '<p class="nota">No hay facturas anotadas. Anotalas cuando llegan y pagalas desde acá.</p>';
+}
+
+async function dialogoFactura(base = {}) {
+  const dlg = $('#dlg-venc');
+  $('#venc-titulo').textContent = base.id ? 'Modificar la factura' : 'Anotar una factura a pagar';
+  $('#venc-concepto').value = base.concepto || '';
+  $('#venc-cuenta').innerHTML = opcionesAgrupadas(categoriasGasto(), base.cuenta || '', 'Elegí…');
+  $('#venc-monto').value = Number(base.monto) ? formato.format(Number(base.monto)) : '';
+  $('#venc-fecha').value = base.vencimiento || '';
+  $('#venc-medio').innerHTML = opcionesAgrupadas(medios().concat(tarjetas(), deudas()), base.medio || '', 'Lo decido al pagar');
+  $('#venc-notas').value = base.notas || '';
+  dlg.returnValue = '';
+  dlg.showModal();
+  $('#venc-concepto').focus();
+  const ok = await new Promise((res) => dlg.addEventListener('close', () => res(dlg.returnValue === 'ok'), { once: true }));
+  if (!ok) return;
+  const datos = {
+    id: base.id || nuevoId(), concepto: $('#venc-concepto').value.trim(), cuenta: $('#venc-cuenta').value,
+    monto: leerMonto($('#venc-monto').value) || '', vencimiento: $('#venc-fecha').value, medio: $('#venc-medio').value, notas: $('#venc-notas').value.trim(),
+  };
+  if (!datos.concepto || !datos.vencimiento) { toast('Faltan el concepto o el vencimiento', true); return; }
+  try {
+    await api('vencimientoGuardar', datos);
+    await cargar();
+    toast(base.id ? 'Factura modificada ✓' : 'Factura anotada ✓ (todavía no es un gasto: se registra al pagarla)');
+  } catch (e) { toast(e.message, true); }
+}
+
+async function borrarFactura(id) {
+  const v = app.estado.vencimientos.find((x) => x.id === id);
+  if (!v) return;
+  if (!await pedir({ titulo: 'Borrar la factura', texto: `¿Borrar "${v.concepto}" de la lista? No hay asiento que borrar: todavía no estaba pagada.`, boton: 'Borrar', destructivo: true })) return;
+  try { await api('vencimientoBorrar', { id }); await cargar(); toast('Factura borrada'); } catch (e) { toast(e.message, true); }
+}
+
+/** Completa el formulario de Gasto con la factura; al guardarlo, la factura queda pagada (pagaVencimiento). */
+function pagarFactura(id) {
+  const v = app.estado.vencimientos.find((x) => x.id === id);
+  if (!v) return;
+  if (app.editando) cancelarEdicion();
+  app.tipo = 'gasto';
+  renderForm();
+  if (v.cuenta) $('#m-categoria').value = v.cuenta;
+  if (v.medio) $('#m-medio').value = v.medio;
+  $('#m-concepto').value = v.concepto;
+  $('#m-fecha').value = hoyIso().slice(0, 7) === app.mes ? hoyIso() : fechaPorDefecto();
+  $('#m-monto').value = Number(v.monto) ? formato.format(Number(v.monto)) : '';
+  if (v.notas) $('#m-notas').value = v.notas;
+  renderForm();
+  if (!$('.c-vencimiento').hidden) $('#m-vencimiento').value = v.vencimiento;
+  app.pagandoVenc = v.id;
+  abrirFormCelular();
+  actualizarPrevia();
+  avisoPrecarga(`Pago de "${v.concepto}": todavía no se guardó. Elegí el medio con que la pagaste, revisá monto y fecha, y tocá Agregar.`);
+  $(v.medio ? '#m-monto' : '#m-medio').focus();
+}
+
+/** Avisos: facturas vencidas o que vencen en 3 días. */
+function avisosFacturas(avisos) {
+  facturasPendientes().forEach((v) => {
+    const n = diasHasta(v.vencimiento);
+    const m = Number(v.monto) ? ` (${plata(v.monto)})` : '';
+    if (n < 0) avisos.push(['🧾', `${v.concepto}${m} venció el ${fechaDMA(v.vencimiento)} y no está pagada (Movimientos › Facturas a pagar).`]);
+    else if (n <= 3) avisos.push(['🧾', `${v.concepto}${m} ${n === 0 ? 'vence hoy' : `vence en ${n} ${n === 1 ? 'día' : 'días'}`}.`]);
+  });
+}
+
 // ───────────────────────── Asiento manual (libre, con PIN) ─────────────────────────
 // Para lo que no entra en ningún tipo (reclasificaciones, correcciones entre cuentas, ajustes de ejercicios
 // anteriores contra 3.x). Se elige cada cuenta y su Debe o Haber; tiene que balancear. Va con tipo "ajuste".
@@ -874,6 +970,15 @@ document.addEventListener('DOMContentLoaded', () => {
   $('#lista-atajos').addEventListener('click', (e) => { const b = e.target.closest('[data-editar-atajo]'); if (b) editarAtajo(b.dataset.editarAtajo); });
   $('#btn-asiento-libre').addEventListener('click', abrirAsientoLibre);
   $('#btn-arranque').addEventListener('click', abrirArranque);
+  $('#btn-venc-nueva').addEventListener('click', () => dialogoFactura());
+  $('#venc-lista').addEventListener('click', (e) => {
+    const fila = e.target.closest('[data-venc]');
+    if (!fila) return;
+    const id = fila.dataset.venc;
+    if (e.target.closest('[data-venc-pagar]')) pagarFactura(id);
+    else if (e.target.closest('[data-venc-editar]')) dialogoFactura(app.estado.vencimientos.find((v) => v.id === id));
+    else if (e.target.closest('[data-venc-borrar]')) borrarFactura(id);
+  });
   $('#arr-mes').addEventListener('change', renderArranque);
   $('#arr-filas').addEventListener('input', difArranque);
   $('#arr-filas').addEventListener('click', (e) => { const b = e.target.closest('[data-repartir]'); if (b) alternarRepartoArranque(b.dataset.repartir); });
