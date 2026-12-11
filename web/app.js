@@ -2,7 +2,7 @@
 // App web sin compilación: habla con un Apps Script pegado a una planilla de Google Sheets.
 'use strict';
 
-const VERSION = '2.29.8';
+const VERSION = '2.29.9';
 // Versión mínima del script que esta app necesita (la manda `estado`).
 const VERSION_SCRIPT = 19;
 const LS_CONFIG = 'hog.config';
@@ -190,6 +190,9 @@ const rubros = (raiz) => hijos(raiz).filter((c) => c.codigo !== raiz + '.9');
 const mesCerrado = (mes) => !!(app.estado && (app.estado.cierres || []).includes(mes));
 
 /** Opciones de un <select> agrupadas por la cuenta madre. */
+const compararNombres = (a, b) => String(a || '').localeCompare(String(b || ''), 'es', { sensitivity: 'base', numeric: true });
+const porNombreAZ = (lista) => lista.slice().sort((x, y) => compararNombres(x.nombre, y.nombre));
+
 function opcionesAgrupadas(lista, elegido, vacio) {
   let html = vacio ? `<option value="">${esc(vacio)}</option>` : '';
   const grupos = new Map();
@@ -200,9 +203,14 @@ function opcionesAgrupadas(lista, elegido, vacio) {
     if (!grupos.has(g)) grupos.set(g, []);
     grupos.get(g).push(c);
   });
-  grupos.forEach((cs, g) => {
+  // En las listas para elegir, siempre alfabético (2.29.9, pedido de la usuaria): los grupos (rubros) por nombre y,
+  // dentro de cada uno, las cuentas por nombre. El orden del plan (código o a mano) queda para Ajustes y los informes.
+  const tituloDe = (g) => (g.startsWith('uso:') ? ({ bien: NOMBRE_BIENES, credito: 'Créditos a cobrar', deuda: 'Deudas a pagar', inversion: 'Inversiones', medio: 'Medios de pago', tarjeta: 'Tarjetas', prestamo: 'Préstamos' }[g.slice(4)] || '') : g ? nombreCuenta(g) : '');
+  const orden = [...grupos.keys()].sort((x, y) => (!x ? -1 : !y ? 1 : compararNombres(tituloDe(x), tituloDe(y))));
+  orden.map((g) => [grupos.get(g), g]).forEach(([cs, g]) => {
+    cs.sort((x, y) => compararNombres(x.nombre, y.nombre));
     const ops = cs.map((c) => `<option value="${esc(c.codigo)}"${c.codigo === elegido ? ' selected' : ''}>${esc(c.nombre)}</option>`).join('');
-    const titulo = g.startsWith('uso:') ? ({ bien: NOMBRE_BIENES, credito: 'Créditos a cobrar', deuda: 'Deudas a pagar', inversion: 'Inversiones', medio: 'Medios de pago', tarjeta: 'Tarjetas', prestamo: 'Préstamos' }[g.slice(4)] || '') : g ? nombreCuenta(g) : '';
+    const titulo = tituloDe(g);
     html += titulo ? `<optgroup label="${esc(titulo)}">${ops}</optgroup>` : ops;
   });
   return html;
@@ -724,11 +732,11 @@ function renderFiltros() {
     + tipos.map((t) => `<option value="${t}"${f.tipo === t ? ' selected' : ''}>${TIPOS_MOV[t]}</option>`).join('');
   const rubs = rubros('5').concat(rubros('4'));
   $('#f-rubro').innerHTML = '<option value="">Todos los rubros</option>'
-    + rubs.map((c) => `<option value="${c.codigo}"${f.rubro === c.codigo ? ' selected' : ''}>${esc(c.nombre)}</option>`).join('');
+    + porNombreAZ(rubs).map((c) => `<option value="${c.codigo}"${f.rubro === c.codigo ? ' selected' : ''}>${esc(c.nombre)}</option>`).join('');
   const cats = f.rubro ? hojas(f.rubro, true) : categoriasGasto().concat(categoriasIngreso());
   $('#f-categoria').innerHTML = opcionesAgrupadas(cats.filter((c) => c.codigo !== f.rubro), f.categoria, 'Todas las categorías');
   $('#f-medio').innerHTML = '<option value="">Todos los medios</option>'
-    + medios().concat(tarjetas()).map((c) => `<option value="${c.codigo}"${f.medio === c.codigo ? ' selected' : ''}>${esc(c.nombre)}</option>`).join('');
+    + porNombreAZ(medios().concat(tarjetas())).map((c) => `<option value="${c.codigo}"${f.medio === c.codigo ? ' selected' : ''}>${esc(c.nombre)}</option>`).join('');
   const quienes = [...new Set(((app.estado && app.estado.asientos) || []).map((l) => l.usuario).concat(config.nombre || '').filter(Boolean))];
   $('#f-quien').innerHTML = '<option value="">Todas las personas</option>'
     + quienes.map((q) => `<option${f.quien === q ? ' selected' : ''}>${esc(q)}</option>`).join('');
