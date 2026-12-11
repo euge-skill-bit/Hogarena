@@ -808,13 +808,13 @@ function filtrosFacturas(todas) {
   const porNombre = (cods) => cods.map((c) => [c, nombreCuenta(c) || c]).sort((a, b) => a[1].localeCompare(b[1], 'es'));
   $('#venc-filtros').innerHTML = `
     <select data-vf="mes" aria-label="Mes">${opciones(unicos(mesFactura).sort().map((m) => [m, mesCorto(m)]), f.mes, 'Todos los meses')}</select>
-    <select data-vf="estado" aria-label="Estado">${opciones([['sin', 'Sin pagar'], ['vencida', 'Vencidas'], ['pagada', 'Pagadas']], f.estado, 'Todos los estados')}</select>
+    <select data-vf="estado" aria-label="Estado">${opciones([['sin', 'Sin pagar (pendientes y vencidas)'], ['pendiente', 'Pendientes'], ['vencida', 'Vencidas'], ['pagada', 'Pagadas']], f.estado, 'Todos los estados')}</select>
     <select data-vf="cuenta" aria-label="Categoría">${opciones(porNombre(unicos((v) => v.cuenta)), f.cuenta, 'Todas las categorías')}</select>
     <select data-vf="deuda" aria-label="Cuenta a pagar">${opciones(porNombre(unicos((v) => v.deuda)), f.deuda, 'Todas las cuentas a pagar')}</select>
     <select data-vf="medio" aria-label="Medio de pago">${opciones(porNombre(unicos((v) => v.medio)), f.medio, 'Todos los medios')}</select>
     <input data-vf="texto" type="search" placeholder="Buscar concepto o nota" aria-label="Buscar concepto o nota" value="${esc(f.texto)}">
 `;
-  const ESTADOS = { sin: 'Sin pagar', vencida: 'Vencidas', pagada: 'Pagadas' };
+  const ESTADOS = { sin: 'Sin pagar', pendiente: 'Pendientes', vencida: 'Vencidas', pagada: 'Pagadas' };
   const etiquetas = { mes: mesCorto, estado: (x) => ESTADOS[x], cuenta: nombreCuenta, deuda: nombreCuenta, medio: nombreCuenta, texto: (x) => `"${x}"` };
   const chips = Object.keys(etiquetas).filter((k) => f[k] && String(f[k]).trim())
     .map((k) => `<span class="chip">${esc(etiquetas[k](f[k]) || f[k])}<button type="button" data-vf-quitar="${k}" aria-label="Quitar filtro">×</button></span>`);
@@ -846,7 +846,9 @@ function renderFacturas() {
   });
   const filas = lista.map((v) => {
     const n = diasHasta(v.vencimiento);
-    const cuando = v.pagado ? '<span class="etiqueta">pagada</span>' : n < 0 ? '<span class="etiqueta negativo">vencida</span>' : n === 0 ? '<span class="etiqueta">vence hoy</span>' : n <= 3 ? `<span class="etiqueta">en ${n} ${n === 1 ? 'día' : 'días'}</span>` : '<span class="nota">pendiente</span>';
+    // Los mismos tres estados que el filtro: Pendiente (con cuántos días faltan si son 3 o menos), Vencida, Pagada.
+    const cuando = v.pagado ? '<span class="etiqueta">Pagada</span>' : n < 0 ? '<span class="etiqueta negativo">Vencida</span>'
+      : `<span class="nota">Pendiente</span>${n === 0 ? ' <span class="etiqueta">vence hoy</span>' : n <= 3 ? ` <span class="etiqueta">en ${n} ${n === 1 ? 'día' : 'días'}</span>` : ''}`;
     const acciones = (v.pagado ? ''
       : '<button type="button" class="secundario" data-venc-pagar>Pagar</button><button type="button" class="icono" data-venc-editar aria-label="Modificar" title="Modificar">✎</button><button type="button" class="icono" data-venc-borrar aria-label="Borrar" title="Borrar">🗑</button>')
       + '<button type="button" class="icono" data-venc-repetir aria-label="Repetir: anotar otra igual" title="Repetir: anotar otra igual">↻</button><button type="button" class="icono" data-venc-clonar aria-label="Clonar para el resto del año" title="Clonar para el resto del año">⧉</button>';
