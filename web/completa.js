@@ -794,7 +794,7 @@ const COLS_FACTURAS = [
   ['concepto', 'Concepto', (v) => sinAcentos(v.concepto)],
   ['categoria', 'Categoría', (v) => sinAcentos(nombreCuenta(v.cuenta) || '')],
   ['deuda', 'Cuenta a pagar', (v) => sinAcentos(nombreCuenta(v.deuda) || '')],
-  ['medio', 'Medio de pago', (v) => sinAcentos(nombreCuenta(v.medio) || '')],
+  ['medio', 'Medio de pago', (v) => sinAcentos(nombreCuenta(medioFactura(v)) || '')],
   ['monto', 'Monto', (v) => Number(v.monto) || 0],
   ['estado', 'Estado', (v) => ({ vencida: 0, pendiente: 1, pagada: 2 })[estadoFactura(v)]],
 ];
@@ -811,7 +811,7 @@ function filtrosFacturas(todas) {
     <select data-vf="estado" aria-label="Estado">${opciones([['sin', 'Sin pagar (pendientes y vencidas)'], ['pendiente', 'Pendientes'], ['vencida', 'Vencidas'], ['pagada', 'Pagadas']], f.estado, 'Todos los estados')}</select>
     <select data-vf="cuenta" aria-label="Categoría">${opciones(porNombre(unicos((v) => v.cuenta)), f.cuenta, 'Todas las categorías')}</select>
     <select data-vf="deuda" aria-label="Cuenta a pagar">${opciones(porNombre(unicos((v) => v.deuda)), f.deuda, 'Todas las cuentas a pagar')}</select>
-    <select data-vf="medio" aria-label="Medio de pago">${opciones(porNombre(unicos((v) => v.medio)), f.medio, 'Todos los medios')}</select>
+    <select data-vf="medio" aria-label="Medio de pago">${opciones(porNombre(unicos((v) => medioFactura(v))), f.medio, 'Todos los medios')}</select>
     <input data-vf="texto" type="search" placeholder="Buscar concepto o nota" aria-label="Buscar concepto o nota" value="${esc(f.texto)}">
 `;
   const ESTADOS = { sin: 'Sin pagar', pendiente: 'Pendientes', vencida: 'Vencidas', pagada: 'Pagadas' };
@@ -822,7 +822,7 @@ function filtrosFacturas(todas) {
   const t = sinAcentos(f.texto.trim());
   return todas.filter((v) => (!f.mes || mesFactura(v) === f.mes)
     && (!f.estado || (f.estado === 'sin' ? !v.pagado : estadoFactura(v) === f.estado))
-    && (!f.cuenta || v.cuenta === f.cuenta) && (!f.deuda || v.deuda === f.deuda) && (!f.medio || v.medio === f.medio)
+    && (!f.cuenta || v.cuenta === f.cuenta) && (!f.deuda || v.deuda === f.deuda) && (!f.medio || medioFactura(v) === f.medio)
     && (!t || sinAcentos(v.concepto + ' ' + (v.notas || '')).includes(t)));
 }
 
@@ -837,6 +837,7 @@ function renderFacturas() {
   // Todas las que trae la planilla: las sin pagar y las pagadas de los últimos meses (2.29.0: con filtros y orden).
   const todas = app.estado.vencimientos.slice();
   const lista = filtrosFacturas(todas);
+  app.vencLista = lista;
   const f = app.vencF;
   const col = COLS_FACTURAS.find((c) => c[0] === f.orden) || COLS_FACTURAS[1];
   lista.sort((a, b) => {
@@ -855,7 +856,7 @@ function renderFacturas() {
     return `<tr data-venc="${esc(v.id)}"${v.pagado ? ' class="hecho"' : ''}><td data-l="Mes" class="v-mes">${mesCorto(mesFactura(v))}</td><td data-l="Vence">${fechaDMA(v.vencimiento)}</td>
       <td class="v-concepto">${esc(v.concepto)}${v.notas ? `<br><small class="nota">${esc(v.notas)}</small>` : ''}</td>
       <td data-l="Categoría" class="v-angosta">${esc(v.cuenta ? nombreCuenta(v.cuenta) : '')}</td><td data-l="Cuenta a pagar" class="v-angosta">${esc(v.deuda ? nombreCuenta(v.deuda) : '')}</td>
-      <td data-l="Medio de pago" class="v-angosta">${v.medio ? esc(nombreCuenta(v.medio)) : '<span class="nota">—</span>'}</td><td class="num">${Number(v.monto) ? plata(v.monto) : ''}</td><td class="v-estado">${cuando}</td><td class="venc-acc">${acciones}</td></tr>`;
+      <td data-l="Medio de pago" class="v-angosta"${v.pagado && v.medio && medioFactura(v) !== v.medio ? ` title="Previsto: ${esc(nombreCuenta(v.medio))}"` : ''}>${medioFactura(v) ? esc(nombreCuenta(medioFactura(v))) : '<span class="nota">—</span>'}</td><td class="num">${Number(v.monto) ? plata(v.monto) : ''}</td><td class="v-estado">${cuando}</td><td class="venc-acc">${acciones}</td></tr>`;
   }).join('');
   const suma = lista.reduce((s, v) => s + C.centavos(v.monto), 0);
   const th = COLS_FACTURAS.map(([k, t]) => {
@@ -1024,24 +1025,64 @@ function sumarMeses(fecha, k) {
  * Cada una registra su gasto en su mes (devengado). Saltea los meses cerrados y los que ya tienen una factura con el
  * mismo concepto y categoría. Usa la misma acción de siempre, una por mes (sin cambio de script).
  */
+/**
+ * Medio de pago que se muestra (2.29.8, pedido de la usuaria): en una factura pagada, la cuenta con la que se pagó de
+ * verdad (la del Haber del asiento de pago, que manda el script v19 en `medioPago`; con un script anterior se busca en
+ * los asientos del mes que se mira); si no está pagada, el medio previsto.
+ */
+function medioFactura(v) {
+  if (!v.pagado) return v.medio || '';
+  if (v.medioPago) return v.medioPago;
+  const ls = ((app.estado && app.estado.asientos) || []).filter((l) => l.id === v.pagado && Number(l.haber) > 0);
+  return (ls[0] && ls[0].cuenta) || v.medio || '';
+}
+
+/** Clave para no repetir una factura en un mes: concepto + categoría + mes del vencimiento. */
+function claveFactura(concepto, cuenta, mes) { return `${sinAcentos(String(concepto || '').trim())}|${cuenta}|${mes}`; }
+function clavesFacturas() { return new Set(app.estado.vencimientos.map((x) => claveFactura(x.concepto, x.cuenta, mesFactura(x)))); }
+
+/** Arma (sin guardar) las copias de una factura para el resto del año; anota en `claves` las que agrega. */
+function planClon(v, claves, anioPedido) {
+  const mesFac = mesFactura(v);
+  // Desde la de diciembre se clona el año siguiente entero, enero a diciembre (pedido de la usuaria, 2.29.2).
+  const anio = anioPedido || (mesFac.slice(5) === '12' ? String(Number(mesFac.slice(0, 4)) + 1) : mesFac.slice(0, 4));
+  const nuevas = [];
+  const salteadas = [];
+  for (let k = 1; sumarMeses(v.vencimiento, k).slice(0, 4) <= anio; k++) {
+    const vencimiento = sumarMeses(v.vencimiento, k);
+    if (vencimiento.slice(0, 4) < anio) continue;
+    const fecha = vencimiento.slice(0, 7) + '-01'; // el gasto, el día 1 del mes del vencimiento (2.29.7)
+    const clave = claveFactura(v.concepto, v.cuenta, vencimiento.slice(0, 7));
+    if (mesCerrado(fecha.slice(0, 7)) || claves.has(clave)) { salteadas.push(nombreMes(vencimiento.slice(0, 7))); continue; }
+    claves.add(clave);
+    nuevas.push({ id: nuevoId(), concepto: v.concepto, cuenta: v.cuenta, deuda: v.deuda || '', monto: Number(v.monto), fecha,
+      vencimiento, medio: v.medio || '', notas: v.notas || '' });
+  }
+  return { anio, nuevas, salteadas };
+}
+
+/** Guarda una por una con progreso; si algo falla, dice cuántas quedaron y que volver a clonar completa lo que falta. */
+async function guardarClones(nuevas) {
+  let hechas = 0;
+  try {
+    for (const n of nuevas) {
+      toast(`Anotando ${hechas + 1} de ${nuevas.length}…`);
+      await api('vencimientoGuardar', n);
+      hechas++;
+    }
+    await cargar();
+    toast(`Listo ✓: ${hechas} ${hechas === 1 ? 'factura anotada' : 'facturas anotadas'}`);
+  } catch (e) {
+    await cargar().catch(() => {});
+    toast(`Se anotaron ${hechas} de ${nuevas.length}. Falló: ${e.message}. Si volvés a clonar, completa solo las que faltan.`, true);
+  }
+}
+
 async function clonarFacturaAnio(id) {
   const v = app.estado.vencimientos.find((x) => x.id === id);
   if (!v) return;
   if (!v.cuenta || !Number(v.monto)) { toast('A esa factura le faltan la categoría o el monto: modificala (✎) antes de clonarla.', true); return; }
-  const mesFac = mesFactura(v);
-  // Desde la de diciembre se clona el año siguiente entero, enero a diciembre (pedido de la usuaria, 2.29.2).
-  const anio = mesFac.slice(5) === '12' ? String(Number(mesFac.slice(0, 4)) + 1) : mesFac.slice(0, 4);
-  const ya = (venc) => app.estado.vencimientos.some((x) => x.concepto === v.concepto && x.cuenta === v.cuenta && mesFactura(x) === venc.slice(0, 7));
-  const nuevas = [];
-  const salteadas = [];
-  for (let k = 1; sumarMeses(v.vencimiento, k).slice(0, 4) <= anio; k++) {
-    if (sumarMeses(v.vencimiento, k).slice(0, 4) < anio) continue;
-    const vencimiento = sumarMeses(v.vencimiento, k);
-    const fecha = vencimiento.slice(0, 7) + '-01'; // el gasto, el día 1 del mes del vencimiento (2.29.7)
-    if (mesCerrado(fecha.slice(0, 7)) || ya(vencimiento)) { salteadas.push(nombreMes(vencimiento.slice(0, 7))); continue; }
-    nuevas.push({ id: nuevoId(), concepto: v.concepto, cuenta: v.cuenta, deuda: v.deuda || '', monto: Number(v.monto), fecha,
-      vencimiento, medio: v.medio || '', notas: v.notas || '' });
-  }
+  const { anio, nuevas, salteadas } = planClon(v, clavesFacturas());
   if (!nuevas.length) { toast(`Los meses que quedan de ${anio} ya tienen esta factura (o están cerrados).`, true); return; }
   const deuda = nombreCuenta(v.deuda) || 'Servicios e impuestos a pagar';
   const ok = await pedir({
@@ -1051,19 +1092,54 @@ async function clonarFacturaAnio(id) {
     boton: `Anotar ${nuevas.length}`,
   });
   if (!ok) return;
-  let hechas = 0;
-  try {
-    for (const n of nuevas) {
-      toast(`Anotando ${hechas + 1} de ${nuevas.length}…`);
-      await api('vencimientoGuardar', n);
-      hechas++;
-    }
-    await cargar();
-    toast(`Listo ✓: ${hechas} facturas anotadas hasta ${nombreMes(nuevas[nuevas.length - 1].fecha.slice(0, 7))}`);
-  } catch (e) {
-    await cargar().catch(() => {});
-    toast(`Se anotaron ${hechas} de ${nuevas.length}. Falló: ${e.message}. Si volvés a clonar, completa solo las que faltan.`, true);
+  await guardarClones(nuevas);
+}
+
+/**
+ * Clonar todas (2.29.8, pedido de la usuaria): toma las facturas que se ven en la grilla (con los filtros puestos),
+ * agrupa por concepto y categoría, y clona cada una desde su último mes (el más adelantado que exista) hasta diciembre,
+ * o el año siguiente entero si la última es de diciembre. No repite: saltea los meses que ya tienen una factura con el
+ * mismo concepto y categoría (ni duplica dentro de la misma tanda) y los meses cerrados.
+ */
+async function clonarTodas() {
+  const vistas = app.vencLista || [];
+  if (!vistas.length) { toast('No hay facturas en la grilla para clonar. Revisá los filtros.', true); return; }
+  // La base de cada grupo es la última factura de ese concepto y categoría entre TODAS (no solo las filtradas),
+  // así no se clona de nuevo lo que ya está cargado más adelante.
+  const grupos = new Map();
+  for (const v of vistas) {
+    if (!v.cuenta || !Number(v.monto)) continue;
+    const g = claveFactura(v.concepto, v.cuenta, '');
+    if (grupos.has(g)) continue;
+    const ultima = app.estado.vencimientos
+      .filter((x) => claveFactura(x.concepto, x.cuenta, '') === g && x.vencimiento)
+      .sort((a, b) => (a.vencimiento < b.vencimiento ? 1 : -1))[0] || v;
+    grupos.set(g, ultima);
   }
+  const claves = clavesFacturas();
+  const todas = [];
+  const resumen = [];
+  for (const v of grupos.values()) {
+    // Si la última es de diciembre y es la única de ese año, es el punto de partida del año siguiente; si el año ya
+    // está completo hasta diciembre, no hay nada que agregar (tocar dos veces no salta al año que viene).
+    const anioUlt = v.vencimiento.slice(0, 4);
+    const sola = !app.estado.vencimientos.some((x) => x !== v && claveFactura(x.concepto, x.cuenta, '') === claveFactura(v.concepto, v.cuenta, '')
+      && mesFactura(x).slice(0, 4) === anioUlt);
+    const anio = mesFactura(v).slice(5) === '12' && sola ? String(Number(anioUlt) + 1) : anioUlt;
+    const { nuevas } = planClon(v, claves, anio);
+    if (!nuevas.length) continue;
+    todas.push(...nuevas);
+    resumen.push(`${v.concepto} (${nuevas.length}, hasta ${nombreMes(nuevas[nuevas.length - 1].fecha.slice(0, 7))})`);
+  }
+  if (!todas.length) { toast('Ya están todas hasta diciembre (o los meses que faltan están cerrados): no hay nada para agregar.', true); return; }
+  const ok = await pedir({
+    titulo: 'Clonar todas para el resto del año',
+    texto: `Se anotan ${todas.length} facturas nuevas, cada una con el mismo monto, día de vencimiento, notas y cuentas que la última que ya tenés: ${resumen.join('; ')}. `
+      + 'No se repiten los meses que ya tienen esa factura ni los meses cerrados. Cada una registra su gasto en su mes (devengado). Cuando llegue la factura real, si el monto cambió, corregilo con ✎.',
+    boton: `Anotar ${todas.length}`,
+  });
+  if (!ok) return;
+  await guardarClones(todas);
 }
 
 /**
@@ -1236,6 +1312,7 @@ document.addEventListener('DOMContentLoaded', () => {
   $('#btn-asiento-libre').addEventListener('click', abrirAsientoLibre);
   $('#btn-arranque').addEventListener('click', abrirArranque);
   $('#btn-venc-nueva').addEventListener('click', () => dialogoFactura());
+  $('#btn-venc-clonar-todas').addEventListener('click', () => clonarTodas());
   // Filtros y orden de la grilla de facturas (2.29.0).
   $('#venc-filtros').addEventListener('change', (e) => { const k = e.target.dataset.vf; if (k && k !== 'texto') { app.vencF[k] = e.target.value; renderFacturas(); } });
   $('#venc-filtros').addEventListener('input', (e) => {

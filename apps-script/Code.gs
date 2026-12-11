@@ -1017,7 +1017,7 @@ function estado(mes) {
     pendientesConciliar,
     anulados,
     ejercicios: ejerciciosCerrados(todas),
-    version: 18,
+    version: 19,
   };
 }
 
@@ -1055,12 +1055,17 @@ function cuentaFacturasAPagar(usuario) {
 function facturasEstado(filas) {
   const desde = mesMenos(hoy().slice(0, 7), 2) + '-01';
   const deudaDe = {};
-  filas.forEach((f) => { if (num(f.haber) && String(f.id).indexOf('fa-') === 0 && String(f.cuenta).charAt(0) === '2') deudaDe[f.id] = f.cuenta; });
+  const haberDe = {}; // v19: la cuenta del Haber de cada asiento (en el pago de una factura, el medio con que se pagó)
+  filas.forEach((f) => {
+    if (num(f.haber) && String(f.id).indexOf('fa-') === 0 && String(f.cuenta).charAt(0) === '2') deudaDe[f.id] = f.cuenta;
+    if (num(f.haber) && !haberDe[f.id]) haberDe[f.id] = f.cuenta;
+  });
   return leer('vencimientos').map((v) => Object.assign({}, v, { pagado: pagoVigente(v, filas) ? v.pagado : '' }))
     .filter((v) => !v.pagado || v.vencimiento >= desde)
     .map((v) => ({
       id: v.id, concepto: v.concepto, cuenta: v.cuenta, monto: num(v.monto), fecha: v.fecha || '', vencimiento: v.vencimiento,
       medio: v.medio, notas: v.notas, pagado: v.pagado, usuario: v.usuario, asiento: v.asiento || '', deuda: deudaDe[v.asiento] || '',
+      medioPago: v.pagado ? haberDe[v.pagado] || '' : '',
     }));
 }
 
