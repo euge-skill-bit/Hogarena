@@ -794,7 +794,6 @@ const COLS_FACTURAS = [
   ['concepto', 'Concepto', (v) => sinAcentos(v.concepto)],
   ['categoria', 'Categoría', (v) => sinAcentos(nombreCuenta(v.cuenta) || '')],
   ['deuda', 'Cuenta a pagar', (v) => sinAcentos(nombreCuenta(v.deuda) || '')],
-  ['fecha', 'Factura del', (v) => v.fecha || ''],
   ['medio', 'Medio de pago', (v) => sinAcentos(nombreCuenta(v.medio) || '')],
   ['monto', 'Monto', (v) => Number(v.monto) || 0],
   ['estado', 'Estado', (v) => ({ vencida: 0, pendiente: 1, pagada: 2 })[estadoFactura(v)]],
@@ -847,7 +846,7 @@ function renderFacturas() {
       + '<button type="button" class="icono" data-venc-repetir aria-label="Repetir: anotar otra igual" title="Repetir: anotar otra igual">↻</button><button type="button" class="icono" data-venc-clonar aria-label="Clonar para el resto del año" title="Clonar para el resto del año">⧉</button>';
     return `<tr data-venc="${esc(v.id)}"${v.pagado ? ' class="hecho"' : ''}><td data-l="Mes" class="v-mes">${mesCorto(mesFactura(v))}</td><td data-l="Vence">${fechaDMA(v.vencimiento)}</td>
       <td class="v-concepto">${esc(v.concepto)}${v.notas ? `<br><small class="nota">${esc(v.notas)}</small>` : ''}</td>
-      <td data-l="Categoría" class="v-angosta">${esc(v.cuenta ? nombreCuenta(v.cuenta) : '')}</td><td data-l="Cuenta a pagar" class="v-angosta">${esc(v.deuda ? nombreCuenta(v.deuda) : '')}</td><td data-l="Factura del">${v.fecha ? fechaDMA(v.fecha) : ''}</td>
+      <td data-l="Categoría" class="v-angosta">${esc(v.cuenta ? nombreCuenta(v.cuenta) : '')}</td><td data-l="Cuenta a pagar" class="v-angosta">${esc(v.deuda ? nombreCuenta(v.deuda) : '')}</td>
       <td data-l="Medio de pago" class="v-angosta">${v.medio ? esc(nombreCuenta(v.medio)) : '<span class="nota">—</span>'}</td><td class="num">${Number(v.monto) ? plata(v.monto) : ''}</td><td class="v-estado">${cuando}</td><td class="venc-acc">${acciones}</td></tr>`;
   }).join('');
   const suma = lista.reduce((s, v) => s + C.centavos(v.monto), 0);
@@ -859,7 +858,7 @@ function renderFacturas() {
   $('#venc-lista').innerHTML = !todas.length ? '<p class="nota">No hay facturas anotadas. Anotalas cuando llegan y pagalas desde acá.</p>'
     : !filas ? '<p class="nota">Ninguna factura coincide con los filtros.</p>'
       : `<div class="tabla-caja"><table class="tabla venc-tabla"><thead><tr>${th}<th>Acciones</th></tr></thead><tbody>${filas}</tbody>
-        <tfoot><tr><td colspan="7">${lista.length} ${lista.length === 1 ? 'factura' : 'facturas'}${lista.length !== todas.length ? ` de ${todas.length}` : ''}</td><td class="num">${plata(C.pesos(suma))}</td><td colspan="2"></td></tr></tfoot></table></div>`;
+        <tfoot><tr><td colspan="6">${lista.length} ${lista.length === 1 ? 'factura' : 'facturas'}${lista.length !== todas.length ? ` de ${todas.length}` : ''}</td><td class="num">${plata(C.pesos(suma))}</td><td colspan="2"></td></tr></tfoot></table></div>`;
 }
 
 async function dialogoFactura(base = {}) {
