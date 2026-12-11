@@ -783,7 +783,8 @@ const mesGastoFactura = (v) => (v.asiento ? String(v.fecha || '').slice(0, 7) : 
 
 /** Mes de una factura: el de su vencimiento (así se agrupan los pagos y las compensaciones). */
 const mesFactura = (v) => v.vencimiento.slice(0, 7);
-const mesCorto = (m) => `${MESES[Number(m.slice(5, 7)) - 1].slice(0, 3)} ${m.slice(2, 4)}`;
+// Con mayúscula inicial (pedido de la usuaria): "Dic 26".
+const mesCorto = (m) => { const n = MESES[Number(m.slice(5, 7)) - 1]; return `${n.charAt(0).toUpperCase()}${n.slice(1, 3)} ${m.slice(2, 4)}`; };
 const estadoFactura = (v) => (v.pagado ? 'pagada' : diasHasta(v.vencimiento) < 0 ? 'vencida' : 'pendiente');
 
 /** Columnas de la grilla: clave, título y valor para ordenar. */
@@ -847,13 +848,13 @@ function renderFacturas() {
     return `<tr data-venc="${esc(v.id)}"${v.pagado ? ' class="hecho"' : ''}><td data-l="Mes" class="v-mes">${mesCorto(mesFactura(v))}</td><td data-l="Vence">${fechaDMA(v.vencimiento)}</td>
       <td class="v-concepto">${esc(v.concepto)}${v.notas ? `<br><small class="nota">${esc(v.notas)}</small>` : ''}</td>
       <td data-l="Categoría" class="v-angosta">${esc(v.cuenta ? nombreCuenta(v.cuenta) : '')}</td><td data-l="Cuenta a pagar" class="v-angosta">${esc(v.deuda ? nombreCuenta(v.deuda) : '')}</td><td data-l="Factura del">${v.fecha ? fechaDMA(v.fecha) : ''}</td>
-      <td data-l="Medio de pago">${v.medio ? esc(nombreCuenta(v.medio)) : '<span class="nota">—</span>'}</td><td class="num">${Number(v.monto) ? plata(v.monto) : ''}</td><td class="v-estado">${cuando}</td><td class="venc-acc">${acciones}</td></tr>`;
+      <td data-l="Medio de pago" class="v-angosta">${v.medio ? esc(nombreCuenta(v.medio)) : '<span class="nota">—</span>'}</td><td class="num">${Number(v.monto) ? plata(v.monto) : ''}</td><td class="v-estado">${cuando}</td><td class="venc-acc">${acciones}</td></tr>`;
   }).join('');
   const suma = lista.reduce((s, v) => s + C.centavos(v.monto), 0);
   const th = COLS_FACTURAS.map(([k, t]) => {
     const activo = k === f.orden;
     const flecha = activo ? (f.dir > 0 ? ' ▲' : ' ▼') : '';
-    return `<th class="${k === 'monto' ? 'num ' : ''}${k === 'categoria' || k === 'deuda' ? 'v-angosta' : ''}" aria-sort="${activo ? (f.dir > 0 ? 'ascending' : 'descending') : 'none'}"><button type="button" class="th-orden" data-vorden="${k}" title="Ordenar por ${t.toLowerCase()}">${t}${flecha}</button></th>`;
+    return `<th class="${k === 'monto' ? 'num ' : ''}${k === 'categoria' || k === 'deuda' || k === 'medio' ? 'v-angosta' : ''}" aria-sort="${activo ? (f.dir > 0 ? 'ascending' : 'descending') : 'none'}"><button type="button" class="th-orden" data-vorden="${k}" title="Ordenar por ${t.toLowerCase()}">${t}${flecha}</button></th>`;
   }).join('');
   $('#venc-lista').innerHTML = !todas.length ? '<p class="nota">No hay facturas anotadas. Anotalas cuando llegan y pagalas desde acá.</p>'
     : !filas ? '<p class="nota">Ninguna factura coincide con los filtros.</p>'

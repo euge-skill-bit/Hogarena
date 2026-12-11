@@ -773,3 +773,12 @@ label.check input { width: 18px; height: 18px; min-height: 0; }
 .venc-filtros select, .venc-filtros input { max-width: 200px; }
 .th-orden { background: none; border: 0; padding: 0; font: inherit; color: inherit; cursor: pointer; text-align: inherit; white-space: inherit; }
 .th-orden:hover { color: var(--texto); text-decoration: underline; }
+@media (min-width: 761px) {
+  /* Acciones compactas en la PC (2.29.1): que entren sin correr la grilla de costado. */
+  .venc-tabla td.v-angosta, .venc-tabla th.v-angosta { max-width: 105px; }
+  .venc-tabla .venc-acc { white-space: nowrap; padding-left: 4px; padding-right: 6px; }
+  .venc-tabla .venc-acc button { margin-left: 2px; }
+  .venc-tabla .venc-acc .icono { width: 30px; min-width: 30px; height: 32px; padding: 0; }
+  .venc-tabla .venc-acc .secundario { padding: 6px 10px; min-height: 32px; }
+  .venc-tabla td, .venc-tabla th { padding-left: 8px; padding-right: 8px; }
+}
