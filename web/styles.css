@@ -760,3 +760,8 @@ label.check input { width: 18px; height: 18px; min-height: 0; }
   .venc-tabla .venc-acc { grid-column: 1 / -1; text-align: left; margin-top: 6px; }
   .venc-tabla .venc-acc button:first-child { margin-left: 0; }
 }
+@media (min-width: 761px) {
+  /* Categoría y Cuenta a pagar más angostas (pedido de la usuaria, 2.28.1): el nombre largo pasa a dos renglones. */
+  .venc-tabla td:nth-child(3), .venc-tabla td:nth-child(4) { white-space: normal; max-width: 120px; font-size: 13px; line-height: 1.25; }
+  .venc-tabla th:nth-child(3), .venc-tabla th:nth-child(4) { white-space: normal; max-width: 120px; }
+}
