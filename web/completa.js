@@ -798,9 +798,9 @@ function renderFacturas() {
     const acciones = (v.pagado ? ''
       : '<button type="button" class="secundario" data-venc-pagar>Pagar</button><button type="button" class="icono" data-venc-editar aria-label="Modificar" title="Modificar">✎</button><button type="button" class="icono" data-venc-borrar aria-label="Borrar" title="Borrar">🗑</button>')
       + '<button type="button" class="icono" data-venc-repetir aria-label="Repetir: anotar otra igual" title="Repetir: anotar otra igual">↻</button><button type="button" class="icono" data-venc-clonar aria-label="Clonar para el resto del año" title="Clonar para el resto del año">⧉</button>';
-    return `<tr data-venc="${esc(v.id)}"${v.pagado ? ' class="hecho"' : ''}><td>${fechaDMA(v.vencimiento)}</td><td>${esc(v.concepto)}${v.notas ? `<br><small class="nota">${esc(v.notas)}</small>` : ''}</td>
-      <td>${esc(v.cuenta ? nombreCuenta(v.cuenta) : '')}</td><td>${esc(v.deuda ? nombreCuenta(v.deuda) : '')}</td><td>${v.fecha ? fechaDMA(v.fecha) : ''}</td>
-      <td>${v.medio ? esc(nombreCuenta(v.medio)) : '<span class="nota">—</span>'}</td><td class="num">${Number(v.monto) ? plata(v.monto) : ''}</td><td>${cuando}</td><td class="venc-acc">${acciones}</td></tr>`;
+    return `<tr data-venc="${esc(v.id)}"${v.pagado ? ' class="hecho"' : ''}><td data-l="Vence">${fechaDMA(v.vencimiento)}</td><td>${esc(v.concepto)}${v.notas ? `<br><small class="nota">${esc(v.notas)}</small>` : ''}</td>
+      <td data-l="Categoría">${esc(v.cuenta ? nombreCuenta(v.cuenta) : '')}</td><td data-l="Cuenta a pagar">${esc(v.deuda ? nombreCuenta(v.deuda) : '')}</td><td data-l="Factura del">${v.fecha ? fechaDMA(v.fecha) : ''}</td>
+      <td data-l="Medio de pago">${v.medio ? esc(nombreCuenta(v.medio)) : '<span class="nota">—</span>'}</td><td class="num">${Number(v.monto) ? plata(v.monto) : ''}</td><td>${cuando}</td><td class="venc-acc">${acciones}</td></tr>`;
   }).join('');
   $('#venc-lista').innerHTML = filas
     ? `<div class="tabla-caja"><table class="tabla venc-tabla"><thead><tr><th>Vence</th><th>Concepto</th><th>Categoría</th><th>Cuenta a pagar</th><th>Factura del</th><th>Medio de pago</th><th class="num">Monto</th><th>Estado</th><th>Acciones</th></tr></thead><tbody>${filas}</tbody></table></div>`
@@ -999,6 +999,29 @@ async function clonarFacturaAnio(id) {
   }
 }
 
+/**
+ * Pestaña "A pagar" (2.28.0, revisión UX pedida por la usuaria): contador en la pestaña (facturas vencidas o que vencen
+ * en 3 días + lo que se repite sin cargar) y una sola línea de resumen en la Planilla con el enlace.
+ */
+function renderResumenAPagar() {
+  const pend = facturasPendientes();
+  const urgentes = pend.filter((v) => diasHasta(v.vencimiento) <= 3).length;
+  const vencidas = pend.filter((v) => diasHasta(v.vencimiento) < 0).length;
+  const rec = $('#recurrentes-mes').hidden ? 0 : recurrentes().filter((a) => !cargadoEnMes(a)).length;
+  const cuotas = !$('#cuotas-mes').hidden;
+  const partes = [];
+  if (pend.length) partes.push(`🧾 ${pend.length} ${pend.length === 1 ? 'factura sin pagar' : 'facturas sin pagar'}${vencidas ? ` (${vencidas} ${vencidas === 1 ? 'vencida' : 'vencidas'})` : ''}`);
+  if (rec) partes.push(`${rec} para confirmar`);
+  if (cuotas) partes.push(`cuotas de tarjeta ${$('#cuotas-mes-total').textContent.replace(/^[·\s]+/, '')}`);
+  $('#apagar-resumen').hidden = !partes.length;
+  $('#apagar-resumen-txt').textContent = partes.join(' · ');
+  const n = urgentes + rec;
+  $('#apagar-cuenta').hidden = !n;
+  $('#apagar-cuenta').textContent = n;
+  $('#apagar-cuenta').setAttribute('aria-label', `${n} para atender`);
+  $('#apagar-vacio').hidden = !($('#venc-sec').hidden && $('#recurrentes-mes').hidden && $('#cuotas-mes').hidden);
+}
+
 /** Avisos: facturas vencidas o que vencen en 3 días. */
 function avisosFacturas(avisos) {
   facturasPendientes().forEach((v) => {
@@ -1146,6 +1169,7 @@ document.addEventListener('DOMContentLoaded', () => {
   $('#btn-asiento-libre').addEventListener('click', abrirAsientoLibre);
   $('#btn-arranque').addEventListener('click', abrirArranque);
   $('#btn-venc-nueva').addEventListener('click', () => dialogoFactura());
+  $('#btn-ver-apagar').addEventListener('click', () => { app.sub = 'apagar'; renderMovimientos(); });
   $('#venc-lista').addEventListener('click', (e) => {
     const fila = e.target.closest('[data-venc]');
     if (!fila) return;

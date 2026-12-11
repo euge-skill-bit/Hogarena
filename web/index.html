@@ -58,6 +58,7 @@
           <button role="tab" data-sub="planilla" aria-selected="true">Planilla</button>
           <button role="tab" data-sub="diario" aria-selected="false">Diario</button>
           <button role="tab" data-sub="mayor" aria-selected="false">Mayor</button>
+          <button role="tab" data-sub="apagar" aria-selected="false">A pagar <span id="apagar-cuenta" class="contador" hidden></span></button>
         </div>
         <div id="atajos" class="atajos"></div>
       </div>
@@ -138,17 +139,10 @@
       <datalist id="lista-conceptos"></datalist>
 
       <div id="sub-planilla" class="sub">
-        <details class="tarjeta cuotas-mes" id="venc-sec" hidden open>
-          <summary>Facturas a pagar <small id="venc-total"></small></summary>
-          <div id="venc-lista" class="rec-lista"></div>
-          <div class="botones"><button type="button" id="btn-venc-nueva" class="secundario">＋ Anotar una factura</button></div>
-          <p class="nota">Al anotarla se registra el gasto con la fecha de la factura, contra la cuenta a pagar. "Pagar" registra el pago con el medio que uses ese día; ↻ anota otra igual y ⧉ la clona para el resto del año.</p>
-        </details>
-        <details class="tarjeta cuotas-mes" id="recurrentes-mes" hidden open>
-          <summary>Para confirmar este mes <small id="recurrentes-total"></small></summary>
-          <div id="recurrentes-lista" class="rec-lista"></div>
-          <p class="nota">Lo que se repite todos los meses (atajos con día). "Cargar" completa el formulario para que lo revises: nunca se guarda solo.</p>
-        </details>
+        <div id="apagar-resumen" class="aviso aviso-azul apagar-resumen" hidden>
+          <span id="apagar-resumen-txt"></span>
+          <button type="button" class="enlace" id="btn-ver-apagar">Ver A pagar ›</button>
+        </div>
         <div class="tabla-caja">
           <table class="tabla tabla-mov">
             <thead><tr><th>Fecha</th><th>Rubro</th><th>Categoría</th><th>Concepto</th><th class="num">Monto</th><th>Medio de pago</th><th>Cuotas</th><th>Notas</th><th>Quién</th><th><span class="oculto">Acciones</span></th></tr></thead>
@@ -157,12 +151,27 @@
           </table>
         </div>
         <div id="vacio-mov" class="vacio" hidden></div>
+        <p class="ayuda-teclado solo-pc">Teclado: <b>N</b> nuevo · <b>Esc</b> cierra el formulario · <b>/</b> buscar · <b>Enter</b> agrega · <b>Ctrl+Z</b> deshace · doble clic edita · en los carteles <b>Enter</b> acepta y <b>Esc</b> cancela. Montos: <span class="m-gasto">− gasto</span>, <span class="m-ingreso">+ ingreso</span>, ⇄ entre cuentas.</p>
+      </div>
+
+      <div id="sub-apagar" class="sub" hidden>
+        <details class="tarjeta cuotas-mes" id="venc-sec" hidden open>
+          <summary>Facturas a pagar <small id="venc-total"></small></summary>
+          <div id="venc-lista" class="rec-lista"></div>
+          <div class="botones"><button type="button" id="btn-venc-nueva" class="secundario">＋ Anotar una factura</button></div>
+          <p class="nota">Al anotarla se registra el gasto con la fecha de la factura, contra la cuenta a pagar. "Pagar" registra el pago con el medio que uses ese día; ↻ anota otra igual y ⧉ la clona para el resto del año.</p>
+        </details>
         <details class="tarjeta cuotas-mes" id="cuotas-mes" hidden open>
           <summary>Cuotas de este mes <small id="cuotas-mes-total"></small></summary>
           <p class="nota" id="cuotas-mes-nota"></p>
           <div id="cuotas-mes-lista" class="cuotas-mes-grilla"></div>
         </details>
-        <p class="ayuda-teclado solo-pc">Teclado: <b>N</b> nuevo · <b>Esc</b> cierra el formulario · <b>/</b> buscar · <b>Enter</b> agrega · <b>Ctrl+Z</b> deshace · doble clic edita · en los carteles <b>Enter</b> acepta y <b>Esc</b> cancela. Montos: <span class="m-gasto">− gasto</span>, <span class="m-ingreso">+ ingreso</span>, ⇄ entre cuentas.</p>
+        <details class="tarjeta cuotas-mes" id="recurrentes-mes" hidden open>
+          <summary>Para confirmar este mes <small id="recurrentes-total"></small></summary>
+          <div id="recurrentes-lista" class="rec-lista"></div>
+          <p class="nota">Lo que se repite todos los meses (atajos con día). "Cargar" completa el formulario para que lo revises: nunca se guarda solo.</p>
+        </details>
+        <p class="vacio" id="apagar-vacio" hidden>No hay nada a pagar ni para confirmar en este mes.</p>
       </div>
 
       <div id="sub-diario" class="sub" hidden>
@@ -392,7 +401,7 @@
           <details class="tarjeta">
             <summary>Atajos <small>combinaciones de un toque</small></summary>
             <div id="lista-atajos"></div>
-            <p class="nota">Para crear uno, completá un movimiento y tocá "Guardar como atajo". Si se repite todos los meses (alquiler, sueldo, expensas), marcalo con el día y el monto previsto: aparece en Movimientos › "Para confirmar este mes".</p>
+            <p class="nota">Para crear uno, completá un movimiento y tocá "Guardar como atajo". Si se repite todos los meses (alquiler, sueldo, expensas), marcalo con el día y el monto previsto: aparece en Movimientos › pestaña "A pagar" › "Para confirmar este mes".</p>
           </details>
         </div>
         <div class="col">
@@ -456,9 +465,10 @@
               <li>Si te equivocaste, tocá Deshacer en el aviso, o editá el movimiento con doble clic (en el celular, tocándolo).</li>
               <li>Los atajos cargan de un toque las combinaciones de siempre. Se crean con "Guardar como atajo".</li></ul></details>
             <details><summary>Facturas a pagar (telefonía, servicios, impuestos)</summary><ul>
-              <li>Para llevar la lista de lo que hay que pagar, como en una planilla con fecha de vencimiento y fecha de pago: Movimientos › "Facturas a pagar" › "＋ Anotar una factura". Ponés concepto, categoría, monto, fecha de la factura y vencimiento (y, si querés, con qué pensás pagarla).</li>
+              <li><b>La pestaña "A pagar"</b> (en Movimientos, junto a Planilla, Diario y Mayor) junta todo lo que hay que pagar o confirmar en el mes: las facturas a pagar, las cuotas de tarjeta del mes y los movimientos que se repiten sin cargar. El número rojo en la pestaña cuenta las facturas vencidas o que vencen en 3 días y lo que falta confirmar. En la Planilla queda una sola línea de resumen con "Ver A pagar ›".</li>
+              <li>Para llevar la lista de lo que hay que pagar, como en una planilla con fecha de vencimiento y fecha de pago: Movimientos › pestaña "A pagar" › "＋ Anotar una factura". Ponés concepto, categoría, monto, fecha de la factura y vencimiento (y, si querés, con qué pensás pagarla).</li>
               <li><b>Criterio de lo devengado</b>: al anotarla se registra el gasto con la fecha de la factura, contra la deuda. Por ejemplo, Telefonía (Debe) / Servicios e impuestos a pagar (Haber). Esa cuenta de pasivo se crea sola la primera vez. Así el gasto queda en el mes de la factura aunque se pague después, y lo que se debe figura en el Estado patrimonial.</li>
-              <li>La factura aparece en Movimientos › "Facturas a pagar" (arriba de la planilla), en una grilla con columnas Vence, Concepto (con las notas abajo), Categoría, Cuenta a pagar, Factura del, Medio de pago (el previsto, si lo pusiste), Monto, Estado y Acciones; ordenada por vencimiento (en rojo si ya venció), en Avisos 3 días antes y en "¿Llegamos a fin de mes?". Lo pendiente de cada cuenta a pagar es su saldo; Ajustes › Control de la contabilidad avisa si no coinciden.</li>
+              <li>La factura aparece en Movimientos › pestaña "A pagar", en una grilla (en el celular, una ficha por factura) con columnas Vence, Concepto (con las notas abajo), Categoría, Cuenta a pagar, Factura del, Medio de pago (el previsto, si lo pusiste), Monto, Estado y Acciones; ordenada por vencimiento (en rojo si ya venció), en Avisos 3 días antes y en "¿Llegamos a fin de mes?". Lo pendiente de cada cuenta a pagar es su saldo; Ajustes › Control de la contabilidad avisa si no coinciden.</li>
               <li>Cuando la pagás, tocá "Pagar": elegís la fecha y con qué la pagaste de verdad (puede ser otro medio que el previsto, también una tarjeta). Se registra el pago: Servicios e impuestos a pagar (Debe) / el medio (Haber), sin volver a contar el gasto. Si la pagás con tarjeta, la deuda pasa a la tarjeta y entra en su resumen. Si cobraron recargo por pagar tarde, ponelo en "Recargo por mora": va a intereses en el mismo asiento.</li>
               <li>Deshacer o borrar el pago deja la factura pendiente otra vez. El gasto y el pago de una factura se cambian desde la lista (✎), no desde la Planilla, para que no se desarmen.</li>
               <li>Borrar una factura sin pagar borra también su gasto. Si el gasto es de un mes cerrado, se anula con un contraasiento con fecha de hoy y de esa factura solo se pueden cambiar el medio previsto y las notas.</li>
@@ -469,7 +479,7 @@
               <li>Para lo que se repite todos los meses con el mismo día (alquiler, expensas), también sirven los "Movimientos que se repiten". Si para esa categoría anotaste una factura que vence en el mes, el movimiento que se repite se da por cargado.</li></ul></details>
             <details><summary>Movimientos que se repiten y fin de mes</summary><ul>
               <li>Para lo que se paga o se cobra todos los meses (alquiler, expensas, sueldo, colegio), cargalo una vez, tocá "Guardar como atajo" y marcá "Se repite todos los meses" con el día y el monto previsto. En Ajustes › Atajos, ✎ lo modifica.</li>
-              <li>En Movimientos aparece "Para confirmar este mes" con cada uno: "Cargar" completa el formulario con la fecha y el monto previsto para que lo revises (el de este mes puede ser distinto) y tocás Agregar. Nunca se carga solo. Se da por cargado cuando hay un movimiento del mismo tipo, con las mismas cuentas y un concepto que empieza igual.</li>
+              <li>En Movimientos › pestaña "A pagar" aparece "Para confirmar este mes" con cada uno: "Cargar" completa el formulario con la fecha y el monto previsto para que lo revises (el de este mes puede ser distinto) y tocás Agregar. Nunca se carga solo. Se da por cargado cuando hay un movimiento del mismo tipo, con las mismas cuentas y un concepto que empieza igual.</li>
               <li>Avisos te recuerda los que vencen en 3 días o ya pasaron sin cargar.</li>
               <li><b>¿Llegamos a fin de mes?</b> (Indicadores, en el mes de hoy): lo disponible en efectivo, bancos y billeteras, más lo que falta cobrar y menos lo que falta pagar este mes (los movimientos que se repiten sin cargar, las facturas a pagar que vencen, los resúmenes de tarjeta y las cuotas de préstamos que vencen). Es un flujo de fondos (lo que entra y sale de plata), no el resultado: una compra con tarjeta es gasto del mes, pero la plata sale cuando se paga el resumen. Los gastos que no se repiten no están: dejá un margen.</li></ul></details>
             <details><summary>Préstamos y cronograma</summary><ul>
@@ -546,7 +556,7 @@
               <li>Cómo sigue: compra → cierre → vencimiento. Lo que comprás hasta el día de cierre entra en ese resumen; el resumen cierra (por ejemplo el 27/12) y se paga al vencimiento (por ejemplo el 10/01). Por eso cada resumen se llama por el mes en que se paga: "A pagar en ene 27", con "cierra 27/12/26 · vence 10/01/27" al lado. La deuda nace el día de la compra (el gasto es de diciembre) y la plata sale cuando pagás (enero).</li>
               <li>Al pagar el resumen usá "Pago de tarjeta": baja la deuda y sale la plata de la cuenta. Los impuestos y cargos del resumen van en el mismo movimiento.</li>
               <li>Si la compra es en cuotas, cargala una sola vez, el día de la compra, con el monto TOTAL y la cantidad en "Cuotas" (por ejemplo 6; "1/6" es lo mismo). Hogareña reparte el total en los resúmenes siguientes: la cuota 1 en el resumen de la fecha de compra, la 2 en el siguiente, y así. El gasto cuenta completo el mes de la compra.</li>
-              <li>En Movimientos, debajo de la lista, "Cuotas de este mes" muestra las cuotas que entran en los resúmenes del mes que mirás (por tarjeta, con "cuota 3/6" y el total), igual que en Tarjetas a pagar. La cuota 1 de una compra hecha ese mismo mes aparece con la etiqueta "compra de este mes", para compararlas con el resumen de la tarjeta. Las devoluciones en la tarjeta (monto negativo) se descuentan del resumen de su fecha. El gasto igual cuenta completo el día de la compra; las cuotas solo sirven para saber cuánto vas a pagar en cada resumen.</li>
+              <li>En Movimientos › pestaña "A pagar", "Cuotas de este mes" muestra las cuotas que entran en los resúmenes del mes que mirás (por tarjeta, con "cuota 3/6" y el total), igual que en Tarjetas a pagar. La cuota 1 de una compra hecha ese mismo mes aparece con la etiqueta "compra de este mes", para compararlas con el resumen de la tarjeta. Las devoluciones en la tarjeta (monto negativo) se descuentan del resumen de su fecha. El gasto igual cuenta completo el día de la compra; las cuotas solo sirven para saber cuánto vas a pagar en cada resumen.</li>
               <li>En Indicadores › Tarjetas a pagar ves cada resumen, nombrado por el mes en que se paga ("A pagar en ene 27"): cuándo cierra, cuándo vence, cuánto falta pagar y el detalle con las cuotas. Cada compra entra en el resumen del mes si es hasta el día de cierre; si es después, en el siguiente. Los pagos cancelan primero el resumen más viejo. Para cargar el pago, abrí el resumen y tocá "💳 Registrar pago": se completa el Pago de tarjeta con la tarjeta, lo que falta pagar y la fecha de vencimiento (cambiala si pagaste otro día); elegís la cuenta de la que sale y tocás Agregar. Antes de completarlo te pregunta si querés hacerlo, por si lo tocaste sin querer, y después de Agregar podés deshacerlo.</li>
               <li>Como el cierre y el vencimiento cambian un poco cada mes, cargá las fechas reales de cada resumen: en Tarjetas a pagar tocá "📅 Cargar fechas de los resúmenes" (o en Ajustes, el menú ⋯ de la tarjeta). Se ven como dd/mm/aa. Los meses sin fecha cargada usan el día fijo de la tarjeta (✎ Modificar) y se marcan "estimado". En Avisos te avisa unos días antes del vencimiento y cuando un resumen quedó sin pagar.</li>
               <li>Lo que debe cada tarjeta se ve en Balance › Saldos de cuentas.</li></ul></details>

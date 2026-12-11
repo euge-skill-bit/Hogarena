@@ -2,7 +2,7 @@
 // App web sin compilación: habla con un Apps Script pegado a una planilla de Google Sheets.
 'use strict';
 
-const VERSION = '2.27.0';
+const VERSION = '2.28.0';
 // Versión mínima del script que esta app necesita (la manda `estado`).
 const VERSION_SCRIPT = 18;
 const LS_CONFIG = 'hog.config';
@@ -698,14 +698,17 @@ function renderMovimientos() {
   $('#sub-planilla').hidden = app.sub !== 'planilla';
   $('#sub-diario').hidden = app.sub !== 'diario';
   $('#sub-mayor').hidden = app.sub !== 'mayor';
-  $('#filtros').hidden = app.sub === 'mayor';
+  $('#sub-apagar').hidden = app.sub !== 'apagar';
+  $('#filtros').hidden = app.sub === 'mayor' || app.sub === 'apagar';
   if (app.sub !== 'planilla' && !app.editando) cerrarFormCelular();
   $('#barra-nuevo').hidden = app.sub !== 'planilla' && !$('#form-mov').classList.contains('abierto');
-  $('#chips-filtros').hidden = app.sub === 'mayor';
+  $('#chips-filtros').hidden = app.sub === 'mayor' || app.sub === 'apagar';
   const vb = $('#volver-balance');
   vb.hidden = !app.desdeBalance;
   if (app.desdeBalance) $('#volver-balance-txt').textContent = `Mostrando ${chipsTexto().join(' · ')} de ${nombreMes(app.mes)}`;
-  if (app.sub === 'planilla') { renderPlanilla(lista); renderCuotasMes(); renderRecurrentes(); renderFacturas(); }
+  // "A pagar" (2.28.0): facturas, cuotas del mes y lo que se repite, en su propia pestaña; la Planilla muestra un resumen.
+  renderCuotasMes(); renderRecurrentes(); renderFacturas(); renderResumenAPagar();
+  if (app.sub === 'planilla') renderPlanilla(lista);
   if (app.sub === 'diario') renderDiario(lista);
   if (app.sub === 'mayor') renderMayor();
   $('#fab-voz').hidden = !Voz.disponible();
