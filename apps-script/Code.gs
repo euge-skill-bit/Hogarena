@@ -68,13 +68,15 @@ const HOJAS = {
     cols: ['cuit', 'concepto', 'categoria', 'medio', 'actualizado', 'usuario'],
     texto: ['cuit', 'categoria', 'medio'],
   },
-  // Facturas a pagar (script v17): se anotan al llegar, con monto y vencimiento, SIN asiento (criterio de lo
-  // percibido, como la planilla de la familia). Al pagarlas se carga el gasto con el medio elegido y la fila queda con
-  // `pagado` = id de ese asiento. Borrar el asiento (Deshacer) la vuelve a dejar pendiente.
+  // Facturas a pagar (script v17; devengado desde v18, decisión de la usuaria). Al anotar la factura se carga el gasto
+  // con la fecha de la factura contra "Servicios e impuestos a pagar" (pasivo, uso deuda): `asiento` = id de ese
+  // asiento y `fecha` = fecha de la factura. Al pagarla, el pago cancela la deuda y la fila queda con `pagado` = id del
+  // pago. Borrar el pago (Deshacer) o anularlo la vuelve a dejar pendiente. Las filas sin `asiento` son de la v17
+  // (lo percibido): al pagarlas se carga el gasto directo.
   vencimientos: {
     nombre: 'Vencimientos',
-    cols: ['id', 'concepto', 'cuenta', 'monto', 'vencimiento', 'medio', 'notas', 'pagado', 'usuario', 'actualizado'],
-    texto: ['id', 'concepto', 'cuenta', 'vencimiento', 'medio', 'notas', 'pagado'],
+    cols: ['id', 'concepto', 'cuenta', 'monto', 'vencimiento', 'medio', 'notas', 'pagado', 'usuario', 'actualizado', 'asiento', 'fecha'],
+    texto: ['id', 'concepto', 'cuenta', 'vencimiento', 'medio', 'notas', 'pagado', 'asiento', 'fecha'],
   },
   historial: {
     nombre: 'Historial',
@@ -283,6 +285,10 @@ const ACCIONES = {
 
     const filas = leer('asientos');
     const viejas = filas.filter((f) => f.id === a.id);
+    // El gasto de una factura a pagar (v18) se cambia desde la factura, para que no se desarmen.
+    if (viejas.length && !d._factura && leer('vencimientos').some((v) => v.asiento === a.id)) {
+      throw new Error('Ese gasto es de una factura a pagar: cambialo desde Movimientos › Facturas a pagar.');
+    }
     let numero;
     let creado = ahoraIso();
     if (viejas.length) {
@@ -326,6 +332,9 @@ const ACCIONES = {
       throw new Error('Ese asiento es de un mes cerrado y no se puede borrar: anulalo con un contraasiento.');
     }
     if (lineas[0].tipo === 'apertura') exigirPin(d.pin);
+    if (!d._factura && leer('vencimientos').some((v) => v.asiento === id)) {
+      throw new Error('Ese gasto es de una factura a pagar: borrala desde Movimientos › Facturas a pagar.');
+    }
     insertar('historial', {
       fecha: ahoraIso(), accion: 'asiento borrado', usuario, detalle: 'N.º ' + lineas[0].numero + ': ' + describir(lineas),
     });
@@ -349,6 +358,9 @@ const ACCIONES = {
     if (o.tipo === 'apertura') throw new Error('El asiento de apertura no se anula: corregilo con un ajuste.');
     if (o.anula) throw new Error('Ese asiento ya es una anulación.');
     if (filas.some((f) => f.anula === id)) throw new Error('Ese asiento ya fue anulado.');
+    if (!d._factura && leer('vencimientos').some((v) => v.asiento === id)) {
+      throw new Error('Ese gasto es de una factura a pagar: anulalo borrando la factura en Movimientos › Facturas a pagar.');
+    }
     const fecha = /^\d{4}-\d{2}-\d{2}$/.test(String(d.fecha || '')) ? String(d.fecha) : hoy();
     if (mesesCerrados().has(fecha.slice(0, 7))) throw new Error('El mes ' + fecha.slice(0, 7) + ' está cerrado: la anulación va con fecha de un mes abierto.');
     if (fecha < o.fecha) throw new Error('La anulación no puede tener fecha anterior al asiento que anula.');
@@ -361,7 +373,8 @@ const ACCIONES = {
       id: nuevo, numero, linea: i + 1, fecha, concepto: ('Anulación: ' + o.concepto).slice(0, 100), cuenta: l.cuenta,
       debe: num(l.haber) || '', haber: num(l.debe) || '', tipo: 'ajuste', cuotas: '',
       notas: ('Contraasiento del asiento del ' + dd + ' (N.º interno ' + o.numero + ')').slice(0, 200),
-      usuario, conciliado: '', origen: 'sistema', creado: ahora, actualizado: ahora, vencimiento: '',
+      // Conserva el vencimiento (v18): así la anulación descuenta en las compensaciones del mismo mes.
+      usuario, conciliado: '', origen: 'sistema', creado: ahora, actualizado: ahora, vencimiento: l.vencimiento || '',
       moneda: l.moneda || '', montoOrig: l.moneda ? l.montoOrig : '', cotizacion: l.moneda ? l.cotizacion : '', anula: id,
     }));
     insertarVarias('asientos', nuevas);
@@ -574,33 +587,87 @@ const ACCIONES = {
     return { id: a.id };
   },
 
-  /** Factura a pagar (script v17): { id, concepto, cuenta, monto, vencimiento, medio, notas }. Alta o edición; no hace asiento. */
+  /**
+   * Factura a pagar (devengado, script v18): { id, concepto, cuenta, deuda, monto, fecha, vencimiento, medio, notas }.
+   * `deuda`: cuenta del pasivo que dice "a pagar"; si no viene, "Servicios e impuestos a pagar" (se crea sola).
+   * Alta: carga el gasto con la fecha de la factura, categoría (D) / Servicios e impuestos a pagar (H). Edición en un
+   * mes abierto: reemplaza ese asiento (con Historial). Si el gasto es de un mes cerrado solo cambian el medio y las notas.
+   */
   vencimientoGuardar: (d, usuario) => {
     const v = {
-      id: texto(d.id, 40) || nuevoId(), concepto: texto(d.concepto, 80), cuenta: texto(d.cuenta, 20),
-      monto: num(d.monto) > 0 ? redondear(num(d.monto)) : '', vencimiento: texto(d.vencimiento, 10),
-      medio: texto(d.medio, 20), notas: texto(d.notas, 200), pagado: '', usuario, actualizado: ahoraIso(),
+      id: texto(d.id, 30) || nuevoId(), concepto: texto(d.concepto, 80), cuenta: texto(d.cuenta, 20),
+      monto: redondear(num(d.monto)), fecha: texto(d.fecha, 10) || hoy(), vencimiento: texto(d.vencimiento, 10),
+      medio: texto(d.medio, 20), notas: texto(d.notas, 200), pagado: '', asiento: '', usuario, actualizado: ahoraIso(),
     };
     if (!v.concepto) throw new Error('Falta el concepto de la factura');
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(v.fecha)) throw new Error('Falta la fecha de la factura');
     if (!/^\d{4}-\d{2}-\d{2}$/.test(v.vencimiento)) throw new Error('Falta la fecha de vencimiento');
+    if (!(v.monto > 0)) throw new Error('Falta el monto de la factura');
     const cuentas = mapaCuentas();
-    if (v.cuenta && (!cuentas[v.cuenta] || cuentas[v.cuenta].tipo !== 'gasto')) throw new Error('La categoría tiene que ser de gasto');
+    const hoja = (c) => !Object.keys(cuentas).some((k) => cuentas[k].padre === c);
+    if (!cuentas[v.cuenta] || cuentas[v.cuenta].tipo !== 'gasto' || !hoja(v.cuenta)) throw new Error('Elegí la categoría de gasto de la factura');
     if (v.medio && !cuentas[v.medio]) throw new Error('El medio de pago no existe');
     const ya = leer('vencimientos').find((x) => x.id === v.id);
-    if (ya) {
-      if (ya.pagado) throw new Error('Esa factura ya está pagada: para cambiarla, borrá el pago.');
-      v._fila = ya._fila; escribir('vencimientos', v);
-    } else insertar('vencimientos', v);
-    return { id: v.id };
+    const filas = leer('asientos');
+    if (ya && pagoVigente(ya, filas)) throw new Error('Esa factura ya está pagada: para cambiarla, borrá el pago.');
+    const viejas = ya && ya.asiento ? filas.filter((f) => f.id === ya.asiento) : [];
+    const cerrados = mesesCerrados();
+    if (viejas.length && cerrados.has(viejas[0].fecha.slice(0, 7))) {
+      // El gasto quedó en un mes cerrado: no se toca el asiento; solo lo que no es contable.
+      const deudaAntes = (viejas.find((f) => num(f.haber)) || {}).cuenta;
+      if (v.concepto !== ya.concepto || v.cuenta !== ya.cuenta || v.monto !== num(ya.monto) || v.fecha !== ya.fecha || v.vencimiento !== ya.vencimiento
+        || (d.deuda && String(d.deuda) !== deudaAntes)) {
+        throw new Error('El gasto de esa factura es de un mes cerrado: solo se pueden cambiar el medio y las notas. Para corregir el resto, borrala (se anula) y anotala de nuevo.');
+      }
+      Object.assign(ya, { medio: v.medio, notas: v.notas, usuario, actualizado: v.actualizado });
+      escribir('vencimientos', ya);
+      return { id: ya.id, asiento: ya.asiento };
+    }
+    if (cerrados.has(v.fecha.slice(0, 7))) throw new Error('El mes ' + v.fecha.slice(0, 7) + ' está cerrado: la factura va con fecha de un mes abierto.');
+    const deudaVieja = viejas.find((f) => num(f.haber) && cuentas[f.cuenta] && cuentas[f.cuenta].tipo === 'pasivo');
+    // Cualquier cuenta del pasivo que diga "a pagar" (pedido de la usuaria): servicios, cuotas de actividades…
+    const pedida = texto(d.deuda, 20);
+    if (pedida) {
+      const c = cuentas[pedida];
+      if (!c || c.tipo !== 'pasivo' || !hoja(pedida) || c.activa === 'no' || c.moneda || !/a pagar/i.test(c.nombre)) {
+        throw new Error('La cuenta de la deuda tiene que ser del Pasivo, en pesos y decir "a pagar" en el nombre');
+      }
+    }
+    const deuda = pedida || (deudaVieja ? deudaVieja.cuenta : cuentaFacturasAPagar(usuario));
+    v.asiento = viejas.length ? ya.asiento : 'fa-' + v.id;
+    const dd = v.vencimiento.split('-').reverse().join('/');
+    ACCIONES.asientoGuardar({
+      id: v.asiento, fecha: v.fecha, concepto: v.concepto, tipo: 'gasto', cuotas: '', origen: 'manual', vencimiento: v.vencimiento,
+      notas: ('Factura a pagar, vence el ' + dd + (v.notas ? ' · ' + v.notas : '')).slice(0, 200),
+      lineas: [{ cuenta: v.cuenta, debe: v.monto }, { cuenta: deuda, haber: v.monto }], _factura: true,
+    }, usuario);
+    if (ya) { v._fila = ya._fila; escribir('vencimientos', v); } else insertar('vencimientos', v);
+    return { id: v.id, asiento: v.asiento, deuda };
   },
 
+  /**
+   * Borra una factura sin pagar. Su gasto se borra si el mes está abierto; si está cerrado se anula con un
+   * contraasiento con fecha `fecha` (hoy, por defecto), que tiene que ser de un mes abierto.
+   */
   vencimientoBorrar: (d, usuario) => {
     const ya = leer('vencimientos').find((x) => x.id === texto(d.id, 40));
     if (!ya) return {};
-    if (ya.pagado) throw new Error('Esa factura ya está pagada: no se borra (borrá el pago si fue un error).');
-    insertar('historial', { fecha: ahoraIso(), accion: 'factura a pagar borrada', usuario, detalle: ya.concepto + ' ' + ya.monto + ' vto ' + ya.vencimiento });
+    const filas = leer('asientos');
+    if (pagoVigente(ya, filas)) throw new Error('Esa factura ya está pagada: no se borra (borrá el pago si fue un error).');
+    let gasto = '';
+    const lineas = ya.asiento ? filas.filter((f) => f.id === ya.asiento) : [];
+    if (lineas.length && !filas.some((f) => f.anula === ya.asiento)) {
+      if (mesesCerrados().has(lineas[0].fecha.slice(0, 7))) {
+        ACCIONES.asientoAnular({ id: ya.asiento, fecha: d.fecha, _factura: true }, usuario);
+        gasto = 'anulado';
+      } else {
+        ACCIONES.asientoBorrar({ id: ya.asiento, _factura: true }, usuario);
+        gasto = 'borrado';
+      }
+    }
+    insertar('historial', { fecha: ahoraIso(), accion: 'factura a pagar borrada', usuario, detalle: ya.concepto + ' ' + ya.monto + ' vto ' + ya.vencimiento + (gasto ? ' (gasto ' + gasto + ')' : '') });
     borrarFilas('vencimientos', [ya]);
-    return {};
+    return { gasto };
   },
 
   atajoBorrar: (d) => {
@@ -932,8 +999,8 @@ function estado(mes) {
     cronogramas: leer('cronogramas').map((r) => ({ prestamo: r.prestamo, cuota: num(r.cuota), vencimiento: r.vencimiento, monto: num(r.monto) })),
     comercios: leer('comercios').map((r) => ({ cuit: r.cuit, concepto: r.concepto, categoria: r.categoria, medio: r.medio })),
     // Facturas a pagar (v17): las pendientes y las pagadas de los últimos 3 meses.
-    vencimientos: leer('vencimientos').filter((v) => !v.pagado || v.vencimiento >= mesMenos(hoy().slice(0, 7), 2) + '-01')
-      .map((v) => ({ id: v.id, concepto: v.concepto, cuenta: v.cuenta, monto: num(v.monto), vencimiento: v.vencimiento, medio: v.medio, notas: v.notas, pagado: v.pagado, usuario: v.usuario })),
+    // Desde v18 también la fecha de la factura, el id de su gasto (devengado) y la cuenta de la deuda.
+    vencimientos: facturasEstado(filas),
     cotizaciones: cotizacionesAlDia(false),
     ipc: ipcAlDia(false),
     config: configFamilia(),
@@ -950,7 +1017,7 @@ function estado(mes) {
     pendientesConciliar,
     anulados,
     ejercicios: ejerciciosCerrados(todas),
-    version: 17,
+    version: 18,
   };
 }
 
@@ -972,6 +1039,37 @@ function numerosEjercicio(filas, anio) {
 }
 
 /** Cuenta de patrimonio donde se acumulan los resultados de cada ejercicio; la crea si no existe. */
+/**
+ * Pasivo de las facturas devengadas (script v18): la deuda a pagar de servicios o impuestos que ya exista (la primera
+ * activa, sin subcuentas) o, si no hay, "Servicios e impuestos a pagar" en el Pasivo, con uso deuda.
+ */
+function cuentaFacturasAPagar(usuario) {
+  const cuentas = leer('cuentas');
+  const hoja = (c) => !cuentas.some((x) => x.padre === c.codigo);
+  const c = cuentas.find((x) => x.tipo === 'pasivo' && x.activa !== 'no' && !x.moneda && hoja(x) && /a pagar/i.test(x.nombre) && /servicio|impuesto/i.test(x.nombre));
+  if (c) return c.codigo;
+  return guardarCuenta({ nombre: 'Servicios e impuestos a pagar', padre: '2', uso: 'deuda' }, usuario).codigo;
+}
+
+/** Facturas para la app: las pendientes y las pagadas que vencían desde hace 2 meses, con el pago vigente. */
+function facturasEstado(filas) {
+  const desde = mesMenos(hoy().slice(0, 7), 2) + '-01';
+  const deudaDe = {};
+  filas.forEach((f) => { if (num(f.haber) && String(f.id).indexOf('fa-') === 0 && String(f.cuenta).charAt(0) === '2') deudaDe[f.id] = f.cuenta; });
+  return leer('vencimientos').map((v) => Object.assign({}, v, { pagado: pagoVigente(v, filas) ? v.pagado : '' }))
+    .filter((v) => !v.pagado || v.vencimiento >= desde)
+    .map((v) => ({
+      id: v.id, concepto: v.concepto, cuenta: v.cuenta, monto: num(v.monto), fecha: v.fecha || '', vencimiento: v.vencimiento,
+      medio: v.medio, notas: v.notas, pagado: v.pagado, usuario: v.usuario, asiento: v.asiento || '', deuda: deudaDe[v.asiento] || '',
+    }));
+}
+
+/** Si la factura tiene un pago que sigue en pie (no se borró ni se anuló). */
+function pagoVigente(v, filas) {
+  if (!v.pagado) return false;
+  return filas.some((f) => f.id === v.pagado) && !filas.some((f) => f.anula === v.pagado);
+}
+
 function cuentaResultadosNoAsignados(usuario) {
   const cuentas = leer('cuentas');
   const hoja = (c) => !cuentas.some((x) => x.padre === c.codigo);

@@ -142,7 +142,7 @@
           <summary>Facturas a pagar <small id="venc-total"></small></summary>
           <div id="venc-lista" class="rec-lista"></div>
           <div class="botones"><button type="button" id="btn-venc-nueva" class="secundario">＋ Anotar una factura</button></div>
-          <p class="nota">Lo anotado acá no es un movimiento todavía: el gasto se registra recién al tocar "Pagar", con el medio con que la pagues.</p>
+          <p class="nota">Al anotarla se registra el gasto con la fecha de la factura, contra la cuenta a pagar. "Pagar" registra el pago con el medio que uses ese día; ↻ anota otra igual.</p>
         </details>
         <details class="tarjeta cuotas-mes" id="recurrentes-mes" hidden open>
           <summary>Para confirmar este mes <small id="recurrentes-total"></small></summary>
@@ -456,16 +456,21 @@
               <li>Si te equivocaste, tocá Deshacer en el aviso, o editá el movimiento con doble clic (en el celular, tocándolo).</li>
               <li>Los atajos cargan de un toque las combinaciones de siempre. Se crean con "Guardar como atajo".</li></ul></details>
             <details><summary>Facturas a pagar (telefonía, servicios, impuestos)</summary><ul>
-              <li>Para llevar la lista de lo que hay que pagar, como en una planilla con fecha de vencimiento y fecha de pago: Movimientos › "Facturas a pagar" › "＋ Anotar una factura". Ponés concepto, categoría, monto y vencimiento (y, si querés, con qué pensás pagarla).</li>
-              <li>Anotarla no hace ningún asiento: todavía no es un gasto registrado. Aparece en la lista ordenada por vencimiento, en rojo si ya venció, y en Avisos 3 días antes.</li>
-              <li>Cuando la pagás, tocá "Pagar": se completa el formulario de Gasto con la categoría, el monto, el vencimiento y la fecha de hoy. Elegí el medio con que la pagaste de verdad (puede ser otro) y tocá Agregar. Ahí se registra el gasto y la factura queda "pagada". Si deshacés o borrás ese pago, la factura vuelve a quedar pendiente.</li>
-              <li>Criterio: el gasto se registra cuando se paga (lo percibido), igual que en la planilla de siempre. Una factura que llegó y no se pagó a fin de mes no figura en el resultado de ese mes; en una casa la diferencia es chica y se compensa al mes siguiente. Si alguna vez querés el criterio de lo devengado (reconocer la deuda al llegar la factura), se hace con una cuenta de "Deudas a pagar" (ver "Créditos a cobrar, deudas a pagar y percepciones").</li>
-              <li>Para lo que se repite todos los meses con el mismo día (alquiler, expensas), también sirven los "Movimientos que se repiten".</li></ul></details>
+              <li>Para llevar la lista de lo que hay que pagar, como en una planilla con fecha de vencimiento y fecha de pago: Movimientos › "Facturas a pagar" › "＋ Anotar una factura". Ponés concepto, categoría, monto, fecha de la factura y vencimiento (y, si querés, con qué pensás pagarla).</li>
+              <li><b>Criterio de lo devengado</b>: al anotarla se registra el gasto con la fecha de la factura, contra la deuda. Por ejemplo, Telefonía (Debe) / Servicios e impuestos a pagar (Haber). Esa cuenta de pasivo se crea sola la primera vez. Así el gasto queda en el mes de la factura aunque se pague después, y lo que se debe figura en el Estado patrimonial.</li>
+              <li>La factura aparece en Movimientos › "Facturas a pagar" (arriba de la planilla), ordenada por vencimiento (en rojo si ya venció), en Avisos 3 días antes y en "¿Llegamos a fin de mes?". Lo pendiente de cada cuenta a pagar es su saldo; Ajustes › Control de la contabilidad avisa si no coinciden.</li>
+              <li>Cuando la pagás, tocá "Pagar": elegís la fecha y con qué la pagaste de verdad (puede ser otro medio que el previsto, también una tarjeta). Se registra el pago: Servicios e impuestos a pagar (Debe) / el medio (Haber), sin volver a contar el gasto. Si la pagás con tarjeta, la deuda pasa a la tarjeta y entra en su resumen. Si cobraron recargo por pagar tarde, ponelo en "Recargo por mora": va a intereses en el mismo asiento.</li>
+              <li>Deshacer o borrar el pago deja la factura pendiente otra vez. El gasto y el pago de una factura se cambian desde la lista (✎), no desde la Planilla, para que no se desarmen.</li>
+              <li>Borrar una factura sin pagar borra también su gasto. Si el gasto es de un mes cerrado, se anula con un contraasiento con fecha de hoy y de esa factura solo se pueden cambiar el medio previsto y las notas.</li>
+              <li><b>Compensaciones</b>: el .xlsx toma los impuestos y servicios por el <b>mes de vencimiento</b>, aunque la factura sea del mes anterior. Lo que no tiene vencimiento va por el mes en que se cargó.</li>
+              <li><b>Varias cuentas a pagar</b>: cualquier cuenta del Pasivo que diga "a pagar" en el nombre funciona igual. Por ejemplo, para las cuotas de actividades (fijas pero con monto que cambia) creá en Ajustes › 2 Pasivo una cuenta "Cuotas de actividades a pagar" (clase deuda) y elegila en "Cuenta a pagar" al anotar. Si no elegís, va a "Servicios e impuestos a pagar".</li>
+              <li><b>Repetir</b> (↻ en cada factura de la lista, pagada o no) abre una factura nueva con el mismo concepto, categoría, cuenta a pagar, medio y monto: cambiás el monto si hace falta y ponés las fechas.</li>
+              <li>Para lo que se repite todos los meses con el mismo día (alquiler, expensas), también sirven los "Movimientos que se repiten". Si para esa categoría anotaste una factura que vence en el mes, el movimiento que se repite se da por cargado.</li></ul></details>
             <details><summary>Movimientos que se repiten y fin de mes</summary><ul>
               <li>Para lo que se paga o se cobra todos los meses (alquiler, expensas, sueldo, colegio), cargalo una vez, tocá "Guardar como atajo" y marcá "Se repite todos los meses" con el día y el monto previsto. En Ajustes › Atajos, ✎ lo modifica.</li>
               <li>En Movimientos aparece "Para confirmar este mes" con cada uno: "Cargar" completa el formulario con la fecha y el monto previsto para que lo revises (el de este mes puede ser distinto) y tocás Agregar. Nunca se carga solo. Se da por cargado cuando hay un movimiento del mismo tipo, con las mismas cuentas y un concepto que empieza igual.</li>
               <li>Avisos te recuerda los que vencen en 3 días o ya pasaron sin cargar.</li>
-              <li><b>¿Llegamos a fin de mes?</b> (Indicadores, en el mes de hoy): lo disponible en efectivo, bancos y billeteras, más lo que falta cobrar y menos lo que falta pagar este mes (los movimientos que se repiten sin cargar, los resúmenes de tarjeta y las cuotas de préstamos que vencen). Es un flujo de fondos (lo que entra y sale de plata), no el resultado: una compra con tarjeta es gasto del mes, pero la plata sale cuando se paga el resumen. Los gastos que no se repiten no están: dejá un margen.</li></ul></details>
+              <li><b>¿Llegamos a fin de mes?</b> (Indicadores, en el mes de hoy): lo disponible en efectivo, bancos y billeteras, más lo que falta cobrar y menos lo que falta pagar este mes (los movimientos que se repiten sin cargar, las facturas a pagar que vencen, los resúmenes de tarjeta y las cuotas de préstamos que vencen). Es un flujo de fondos (lo que entra y sale de plata), no el resultado: una compra con tarjeta es gasto del mes, pero la plata sale cuando se paga el resumen. Los gastos que no se repiten no están: dejá un margen.</li></ul></details>
             <details><summary>Préstamos y cronograma</summary><ul>
               <li>En Indicadores › Préstamos ves cada préstamo: lo prestado, el capital que falta pagar, el total de cuotas y los intereses.</li>
               <li>Si tenés el cronograma del banco, cargalo con "📅 Cronograma" (o en Ajustes, menú ⋯ del préstamo): con el vencimiento y el monto de cada cuota la app calcula capital e intereses y te muestra la próxima cuota.</li>
@@ -594,9 +599,9 @@
               <li>Con el ejercicio cerrado no se pueden reabrir sus meses. Para corregir, "Reabrir el ejercicio" (con el PIN) quita esos tres asientos; después reabrís el mes, corregís y volvés a cerrar.</li></ul></details>
             <details><summary>Descargar (Excel, CSV y compensaciones)</summary><ul>
               <li>En Movimientos tocá "⬇ Descargar…" (también está en Ajustes › Datos). Elegís Desde y Hasta para bajar uno o varios meses (hasta 36), y qué querés: "Planilla" (los movimientos con las mismas columnas que ves en pantalla: fecha, rubro, categoría, concepto, monto con signo, medio, cuotas, notas y quién) o "Libro diario" (cada asiento con sus líneas, Debe y Haber). El formato puede ser Excel (.xlsx) o CSV. Si hay filtros puestos, podés bajar solo lo que coincide.</li>
-              <li>La opción "Compensaciones" arma un archivo con los impuestos y servicios pagados en el mes elegido (rubro Imp-Serv): tres columnas, "Vencimiento", "IMPUESTOS / SERVICIOS" y "Valor factura".</li>
-              <li>El vencimiento se carga en el movimiento: al elegir una categoría de Imp-Serv aparece el campo "Vencimiento".</li>
-              <li>Si alguno no tiene pago en el mes, queda vacío y Hogareña te avisa antes de descargar.</li></ul></details>
+              <li>La opción "Compensaciones" arma un archivo con los impuestos y servicios que vencen en el mes elegido (rubro Imp-Serv): tres columnas, "Vencimiento", "IMPUESTOS / SERVICIOS" y "Valor factura". Cada gasto va por el mes de su vencimiento (una factura de noviembre que vence en diciembre sale en diciembre); el que no tiene vencimiento, por el mes en que se cargó.</li>
+              <li>El vencimiento se carga en el movimiento (al elegir una categoría de Imp-Serv aparece el campo "Vencimiento") o en la factura a pagar.</li>
+              <li>Si alguno no tiene nada en el mes, queda vacío y Hogareña te avisa antes de descargar.</li></ul></details>
             <details><summary>Sin conexión</summary><ul>
               <li>Si no hay internet, lo que cargás queda guardado en el dispositivo y se manda solo al volver la conexión. Arriba se ve cuántos movimientos esperan.</li>
               <li>Crear cuentas, cerrar meses y respaldar necesitan conexión.</li></ul></details>
@@ -651,7 +656,7 @@
       <fieldset class="opciones-radio"><legend>Qué descargar</legend>
         <label><input type="radio" name="dsc-que" value="planilla" checked> <span><b>Planilla</b><small>Una fila por movimiento, con las mismas columnas que ves en Movimientos (fecha, rubro, categoría, concepto, monto, medio, cuotas, notas y quién).</small></span></label>
         <label><input type="radio" name="dsc-que" value="diario"> <span><b>Libro diario</b><small>Cada asiento con todas sus líneas: cuenta, Debe y Haber.</small></span></label>
-        <label><input type="radio" name="dsc-que" value="compensaciones"> <span><b>Compensaciones (.xlsx)</b><small>Impuestos y servicios pagados en el mes que estás mirando: vencimiento, nombre y valor de la factura.</small></span></label>
+        <label><input type="radio" name="dsc-que" value="compensaciones"> <span><b>Compensaciones (.xlsx)</b><small>Impuestos y servicios que vencen en el mes que estás mirando: vencimiento, nombre y valor de la factura.</small></span></label>
       </fieldset>
       <fieldset class="opciones-radio" id="dsc-formato"><legend>Formato</legend>
         <label><input type="radio" name="dsc-formato" value="xlsx" checked> <span><b>Excel (.xlsx)</b><small>Se abre con las columnas y los montos listos.</small></span></label>
@@ -828,16 +833,37 @@
   <dialog id="dlg-venc" class="dialogo">
     <form method="dialog" class="dlg-cuerpo">
       <div class="dlg-cabeza"><h2 id="venc-titulo">Anotar una factura a pagar</h2><button type="button" class="icono" data-cerrar aria-label="Cerrar">×</button></div>
-      <p class="nota">Queda en la lista "Facturas a pagar" y en Avisos hasta que la pagues. No hace asiento: el gasto se registra al pagarla.</p>
+      <p class="nota" id="venc-nota">Se registra el gasto con la fecha de la factura, contra "Servicios e impuestos a pagar" (lo devengado). Queda en la lista y en Avisos hasta que la pagues.</p>
       <label>Concepto<input id="venc-concepto" maxlength="80" placeholder="ej. Telefonía noviembre" required></label>
-      <label>Categoría<select id="venc-cuenta"></select></label>
       <div class="fila-campos">
-        <label>Monto<input id="venc-monto" inputmode="decimal" placeholder="$ 0,00"></label>
+        <label>Categoría del gasto<select id="venc-cuenta"></select></label>
+        <label>Cuenta a pagar<select id="venc-deuda"></select></label>
+      </div>
+      <div class="fila-campos">
+        <label>Monto<input id="venc-monto" inputmode="decimal" placeholder="$ 0,00" required></label>
+        <label>Fecha de la factura<input id="venc-emision" type="date" required></label>
         <label>Vence<input id="venc-fecha" type="date" required></label>
       </div>
       <label>Medio con que pensás pagarla (opcional)<select id="venc-medio"></select></label>
       <label>Notas<input id="venc-notas" maxlength="200"></label>
       <div class="botones fin"><button type="button" data-cerrar class="secundario">Cancelar</button><button value="ok" class="primario">Guardar</button></div>
+    </form>
+  </dialog>
+
+  <dialog id="dlg-venc-pago" class="dialogo">
+    <form method="dialog" class="dlg-cuerpo">
+      <div class="dlg-cabeza"><h2 id="vp-titulo">Pagar la factura</h2><button type="button" class="icono" data-cerrar aria-label="Cerrar">×</button></div>
+      <p class="nota" id="vp-desc"></p>
+      <div class="fila-campos">
+        <label>Fecha de pago<input id="vp-fecha" type="date" required></label>
+        <label>Pagada con<select id="vp-medio" required></select></label>
+      </div>
+      <div class="fila-campos">
+        <label>Recargo por mora (opcional)<input id="vp-recargo" inputmode="decimal" placeholder="$ 0,00"></label>
+        <label id="vp-lbl-cuenta">Cuenta del recargo<select id="vp-cuenta"></select></label>
+      </div>
+      <p class="nota" id="vp-asiento"></p>
+      <div class="botones fin"><button type="button" data-cerrar class="secundario">Cancelar</button><button value="ok" class="primario">Registrar el pago</button></div>
     </form>
   </dialog>
 

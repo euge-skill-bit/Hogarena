@@ -2,9 +2,9 @@
 // App web sin compilación: habla con un Apps Script pegado a una planilla de Google Sheets.
 'use strict';
 
-const VERSION = '2.24.0';
+const VERSION = '2.25.0';
 // Versión mínima del script que esta app necesita (la manda `estado`).
-const VERSION_SCRIPT = 17;
+const VERSION_SCRIPT = 18;
 const LS_CONFIG = 'hog.config';
 const LS_CACHE = 'hog.cache';
 const LS_COLA = 'hog.cola';
@@ -1175,7 +1175,6 @@ function limpiarForm(mantenerFecha) {
   app.origen = 'manual';
   app.ticketCuit = null;
   app.editando = null;
-  app.pagandoVenc = null;
   renderForm();
 }
 
@@ -1207,8 +1206,6 @@ async function guardarMovimiento(otro) {
     cuotas: app.tipo === 'gasto' || app.tipo === 'prestamo' ? $('#m-cuotas').value.trim() : '', notas: $('#m-notas').value.trim(),
     origen: antes ? antes.origen || 'manual' : app.origen, vencimiento,
   };
-  // Pago de una factura anotada (script v17): el script la marca como pagada con este asiento.
-  if (!antes && app.pagandoVenc && app.tipo === 'gasto' && !$('#form-precarga').hidden) datos.pagaVencimiento = app.pagandoVenc;
   const ult = leerLS(LS_ULTIMOS, {});
   ult[app.tipo] = { medio: m.medio };
   guardarLS(LS_ULTIMOS, ult);
@@ -1302,6 +1299,10 @@ function asientoPorId(id) {
 function editar(id) {
   const a = asientoPorId(id);
   if (!a) return;
+  // Facturas a pagar (2.25.0): su gasto se cambia desde la factura y su pago se borra y se vuelve a hacer.
+  const fac = facturaDeAsiento(id);
+  if (fac && fac.asiento === id) { dialogoFactura(fac); return; }
+  if (fac && !mesCerrado(a.fecha.slice(0, 7))) { toast('Es el pago de una factura: si está mal, borralo (la factura vuelve a quedar pendiente) y pagala de nuevo desde Facturas a pagar.', true); return; }
   if (mesCerrado(a.fecha.slice(0, 7))) { anular(id); return; }
   if (!ETIQUETAS[a.tipo]) { toast('Los asientos de apertura, ajuste y arqueo no se editan: borralo y volvé a cargarlo.', true); return; }
   const m = C.leerLineas(a.tipo, a.lineas, esPrestamo);
@@ -1344,6 +1345,8 @@ function cancelarEdicion() {
 async function anular(id) {
   const a = asientoPorId(id);
   if (!a) return;
+  const fac = facturaDeAsiento(id);
+  if (fac && fac.asiento === id) return borrarFactura(fac.id);
   if ((app.estado.version || 0) < 15) { toast('Ese mes está cerrado. Para anular con contraasiento hay que pegar el script nuevo de la planilla (versión 15).', true); return; }
   if (!anulable(a)) { toast(((app.estado.anulados || {})[a.id]) ? 'Ese asiento ya está anulado.' : 'Ese asiento no se anula.', true); return; }
   const hoy = hoyIso();
@@ -1366,6 +1369,9 @@ async function borrar(id) {
   const a = asientoPorId(id);
   if (!a) return;
   if (mesCerrado(a.fecha.slice(0, 7))) return anular(id);
+  // El gasto de una factura a pagar se borra con la factura; el pago, al deshacerlo, la vuelve a dejar pagada.
+  const fac = facturaDeAsiento(id);
+  if (fac && fac.asiento === id) return borrarFactura(fac.id);
   const ok = await pedir({ titulo: 'Borrar movimiento', texto: `¿Borrar "${a.concepto}" del ${fechaCorta(a.fecha)}? Se puede deshacer enseguida.`, boton: 'Borrar', destructivo: true });
   if (!ok) return;
   let pin;
@@ -1374,6 +1380,7 @@ async function borrar(id) {
     if (!pin) return;
   }
   const copia = asientoADatos(a);
+  if (fac && fac.pagado === id) copia.pagaVencimiento = fac.id;
   try {
     await api('asientoBorrar', { id, pin });
     render();
@@ -1574,16 +1581,20 @@ function usarVoz() {
 
 // ───────────────────────── Compensaciones y CSV ─────────────────────────
 
-function datosCompensaciones() {
+/**
+ * Compensaciones (desde 2.25.0 por mes de vencimiento): cada línea de Imp-Serv va al mes de su vencimiento y, si no
+ * tiene, al de su fecha. Con facturas devengadas el gasto puede ser de hasta dos meses antes del vencimiento.
+ */
+function datosCompensaciones(lineas) {
   const rub = rubroImpServ();
   if (!rub) return null;
   // Las compensaciones siempre van en el orden a mano (el del formulario de la oficina).
   const cats = ordenManual(hojas(rub.codigo, true).filter((c) => c.codigo !== rub.codigo));
-  const lineas = (app.estado.asientos || []);
+  const delMes = (lineas || app.estado.asientos || []).filter((l) => String(l.vencimiento || l.fecha).slice(0, 7) === app.mes);
   return {
     rubro: rub,
     filas: cats.map((c) => {
-      const ls = lineas.filter((l) => l.cuenta === c.codigo);
+      const ls = delMes.filter((l) => l.cuenta === c.codigo);
       const total = C.pesos(ls.reduce((s, l) => s + C.centavos(l.debe) - C.centavos(l.haber), 0));
       const venc = ls.map((l) => l.vencimiento).filter(Boolean).sort().pop() || '';
       return { nombre: c.nombre, valor: total, vencimiento: venc };
@@ -1593,17 +1604,22 @@ function datosCompensaciones() {
 
 const fechaLarga = (iso) => (iso ? iso.split('-').reverse().join('/') : '');
 
-function abrirCompensaciones() {
+async function abrirCompensaciones() {
   if (!app.estado) return;
-  const d = datosCompensaciones();
-  if (!d) { toast('No hay un rubro de impuestos y servicios (por ejemplo "Imp-Serv") en el plan de cuentas.', true); return; }
-  $('#comp-desc').textContent = `${nombreMes(app.mes)} · rubro ${d.rubro.nombre}. Una fila por categoría, en el orden del plan de cuentas.`;
+  if (!rubroImpServ()) { toast('No hay un rubro de impuestos y servicios (por ejemplo "Imp-Serv") en el plan de cuentas.', true); return; }
+  let lineas;
+  try {
+    lineas = await lineasDeMeses(C.mesAnterior(C.mesAnterior(app.mes)), app.mes, () => {});
+  } catch (e) { toast('No se pudieron traer los meses anteriores: ' + e.message, true); return; }
+  const d = datosCompensaciones(lineas);
+  app.compDatos = d;
+  $('#comp-desc').textContent = `Vencen en ${nombreMes(app.mes)} · rubro ${d.rubro.nombre}. Una fila por categoría, en el orden del plan de cuentas.`;
   $('#lista-comp').innerHTML = d.filas.map((f) => `<tr><td>${fechaLarga(f.vencimiento) || '<span class="nota">—</span>'}</td><td>${esc(f.nombre)}</td>
-    <td class="num">${f.valor ? plata(f.valor) : '<span class="nota">sin pago</span>'}</td></tr>`).join('');
+    <td class="num">${f.valor ? plata(f.valor) : '<span class="nota">sin factura</span>'}</td></tr>`).join('');
   const sinPago = d.filas.filter((f) => !f.valor).map((f) => f.nombre);
   const sinVenc = d.filas.filter((f) => f.valor && !f.vencimiento).map((f) => f.nombre);
   const avisos = [];
-  if (sinPago.length) avisos.push(`Sin pago en el mes (quedan vacíos): ${sinPago.join(', ')}.`);
+  if (sinPago.length) avisos.push(`Sin nada que venza en el mes (quedan vacíos): ${sinPago.join(', ')}.`);
   if (sinVenc.length) avisos.push(`Sin fecha de vencimiento: ${sinVenc.join(', ')}.`);
   $('#comp-aviso').hidden = !avisos.length;
   $('#comp-aviso').textContent = avisos.join(' ');
@@ -1611,7 +1627,7 @@ function abrirCompensaciones() {
 }
 
 function descargarCompensaciones() {
-  const d = datosCompensaciones();
+  const d = app.compDatos || datosCompensaciones();
   const filas = [['Vencimiento', 'IMPUESTOS / SERVICIOS', 'Valor factura']]
     .concat(d.filas.map((f) => [fechaLarga(f.vencimiento), f.nombre, f.valor || '']));
   descargar(`compensaciones-${app.mes}.xlsx`, Xlsx.crear(nombreMes(app.mes), filas, { anchos: [14, 36, 18], moneda: [2] }));

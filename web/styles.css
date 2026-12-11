@@ -734,8 +734,8 @@ label.check input { width: 18px; height: 18px; min-height: 0; }
 #arr-filas input[readonly] { background: transparent; border-style: dashed; }
 
 /* Facturas a pagar (2.24.0) */
-#venc-lista .rec-fila { grid-template-columns: 72px 1fr auto auto auto auto; }
-#venc-lista .rec-fila.hecho { grid-template-columns: 72px 1fr auto auto; }
+#venc-lista .rec-fila { grid-template-columns: 72px 1fr auto auto auto auto auto; }
+#venc-lista .rec-fila.hecho { grid-template-columns: 72px 1fr auto auto auto; }
 #venc-lista .rec-nom small { color: var(--suave); }
 .etiqueta.negativo { background: #FDECEA; color: var(--negativo); }
 @media (max-width: 760px) { #venc-lista .rec-fila { grid-template-columns: 64px 1fr auto; } #venc-lista .rec-fila .num { grid-column: 2; } }

@@ -434,6 +434,9 @@ function fechaRecurrente(a, mes) {
 
 /** ¿Ya hay en el mes en pantalla un movimiento del mismo tipo, con las mismas cuentas y un concepto con la misma primera palabra? */
 function cargadoEnMes(a) {
+  // Una factura a pagar de esa categoría que vence en el mes ya lo cubre (2.25.0): no se cuenta dos veces.
+  if (a.tipo === 'gasto' && a.categoria && hayVencimientos()
+    && app.estado.vencimientos.some((v) => v.cuenta === a.categoria && v.vencimiento.slice(0, 7) === app.mes)) return true;
   const porId = {};
   (app.estado.asientos || []).forEach((l) => { (porId[l.id] = porId[l.id] || []).push(l); });
   const clave = sinAcentos(String(a.concepto || a.nombre || '')).split(/\s+/).find((w) => w.length >= 3) || '';
@@ -551,6 +554,11 @@ function flujoFondos() {
       }
     }));
   }
+  // Facturas a pagar que vencen hasta fin de mes (las vencidas también: siguen sin pagar).
+  facturasPendientes().filter((v) => v.vencimiento <= fin).forEach((v) => {
+    if (tarjetas().some((c) => c.codigo === v.medio)) return; // se piensa pagar con tarjeta: sale con el resumen
+    salidas.push({ t: `${v.concepto} (vence ${fechaDMA(v.vencimiento)})`, v: Number(v.monto) || 0 });
+  });
   prestamos().filter((c) => C.tipoDe(c.codigo) === 'pasivo' && cronogramaDe(c.codigo).length).forEach((c) => {
     const q = datosPrestamo(c.codigo).proxima;
     if (q && q.vencimiento && q.vencimiento <= fin) salidas.push({ t: `${c.nombre}, cuota ${q.cuota} (${fechaDMA(q.vencimiento)})`, v: q.monto });
@@ -754,14 +762,24 @@ async function abrirArranque() {
   } catch (e) { toast(e.message, true); }
 }
 
-// ───────────────────────── Facturas a pagar (2.24.0, script v17) ─────────────────────────
-// Pedido de la usuaria: anotar cada factura al llegar (monto y vencimiento) SIN asiento, verla en una lista y en
-// Avisos, y registrar el gasto recién al pagarla, con el medio que se use ese día (criterio de lo percibido).
+// ───────────────────────── Facturas a pagar (2.24.0; devengado desde 2.25.0, script v18) ─────────────────────────
+// Pedido de la usuaria: anotar cada factura al llegar (monto y vencimiento), verla en una lista y en Avisos, y
+// elegir el medio recién al pagarla. Criterio de lo devengado (decisión de la usuaria, 2.25.0): al anotarla el
+// script carga el gasto con la fecha de la factura contra "Servicios e impuestos a pagar" (pasivo, uso deuda) y al
+// pagarla se cancela la deuda: deuda (D) [+ recargo por mora a intereses (D)] / medio (H). Si se paga con tarjeta,
+// la deuda pasa a la tarjeta y entra en su resumen. Las facturas de la v17 (sin asiento) se pagan como gasto directo.
 
-const hayVencimientos = () => !!(app.estado && Array.isArray(app.estado.vencimientos));
+const hayVencimientos = () => !!(app.estado && Array.isArray(app.estado.vencimientos) && (app.estado.version || 0) >= 18);
 const facturasPendientes = () => (hayVencimientos() ? app.estado.vencimientos.filter((v) => !v.pagado) : [])
   .sort((a, b) => (a.vencimiento < b.vencimiento ? -1 : a.vencimiento > b.vencimiento ? 1 : 0));
 const diasHasta = (f) => Math.round((new Date(f + 'T00:00') - new Date(hoyIso() + 'T00:00')) / 86400000);
+/** La factura de la que es el gasto (asiento) o el pago (pagado) un asiento. */
+const facturaDeAsiento = (id) => ((app.estado && app.estado.vencimientos) || []).find((v) => v.asiento === id || v.pagado === id) || null;
+/** Cuentas del pasivo que dicen "a pagar" (pedido de la usuaria: todas siguen las reglas de las facturas). */
+const cuentasAPagar = () => cuentas().filter((c) => C.tipoDe(c.codigo) === 'pasivo' && esHoja(c.codigo) && activa(c) && !c.moneda
+  && /a pagar/.test(sinAcentos(c.nombre)));
+/** Mes del gasto de una factura (para saber si quedó en un mes cerrado). */
+const mesGastoFactura = (v) => (v.asiento ? String(v.fecha || '').slice(0, 7) : '');
 
 function renderFacturas() {
   const sec = $('#venc-sec');
@@ -776,68 +794,153 @@ function renderFacturas() {
   $('#venc-lista').innerHTML = pend.concat(pagadas).map((v) => {
     const n = diasHasta(v.vencimiento);
     const cuando = v.pagado ? '' : n < 0 ? `<span class="etiqueta negativo">vencida</span>` : n === 0 ? '<span class="etiqueta">vence hoy</span>' : n <= 3 ? `<span class="etiqueta">en ${n} ${n === 1 ? 'día' : 'días'}</span>` : '';
-    const cat = v.cuenta ? nombreCuenta(v.cuenta) : '';
+    const cat = [v.cuenta ? nombreCuenta(v.cuenta) : '', v.deuda && cuentasAPagar().length > 1 ? nombreCuenta(v.deuda) : ''].filter(Boolean).join(' · ');
+    const fac = v.fecha ? ` · factura del ${fechaDMA(v.fecha)}` : '';
     return `<div class="rec-fila${v.pagado ? ' hecho' : ''}" data-venc="${esc(v.id)}"><span class="rec-dia">${fechaDMA(v.vencimiento)}</span>
-      <span class="rec-nom">${esc(v.concepto)}${cat ? ` <small>${esc(cat)}</small>` : ''} ${cuando}</span>
+      <span class="rec-nom">${esc(v.concepto)}${cat ? ` <small>${esc(cat)}${fac}</small>` : ''} ${cuando}</span>
       <span class="num">${Number(v.monto) ? plata(v.monto) : ''}</span>
       ${v.pagado ? '<span class="etiqueta">pagada</span>'
-        : `<button type="button" class="secundario" data-venc-pagar>Pagar</button><button type="button" class="icono" data-venc-editar aria-label="Modificar">✎</button><button type="button" class="icono" data-venc-borrar aria-label="Borrar">🗑</button>`}</div>`;
+        : `<button type="button" class="secundario" data-venc-pagar>Pagar</button><button type="button" class="icono" data-venc-editar aria-label="Modificar">✎</button><button type="button" class="icono" data-venc-borrar aria-label="Borrar">🗑</button>`}<button type="button" class="icono" data-venc-repetir aria-label="Repetir: anotar otra igual" title="Repetir: anotar otra igual">↻</button></div>`;
   }).join('') || '<p class="nota">No hay facturas anotadas. Anotalas cuando llegan y pagalas desde acá.</p>';
 }
 
 async function dialogoFactura(base = {}) {
+  if (!hayVencimientos()) { toast('Para las facturas a pagar hay que pegar el script nuevo de la planilla (versión 18).', true); return; }
+  if (base.pagado) { toast('Esa factura ya está pagada: para cambiarla, borrá el pago (la factura vuelve a quedar pendiente).', true); return; }
   const dlg = $('#dlg-venc');
+  // Gasto en un mes cerrado: solo se cambian el medio previsto y las notas (el asiento no se toca).
+  const cerrado = !!(base.id && mesGastoFactura(base) && mesCerrado(mesGastoFactura(base)));
   $('#venc-titulo').textContent = base.id ? 'Modificar la factura' : 'Anotar una factura a pagar';
+  $('#venc-nota').textContent = cerrado
+    ? `El gasto de esta factura quedó en ${nombreMes(mesGastoFactura(base))}, que está cerrado: solo podés cambiar el medio previsto y las notas. Para corregir el resto, borrala (se anula) y anotala de nuevo.`
+    : base.id && !base.asiento
+      ? 'Esta factura se anotó sin asiento (versión anterior). Al guardarla se registra el gasto con la fecha de la factura, contra "Servicios e impuestos a pagar".'
+      : 'Se registra el gasto con la fecha de la factura, contra "Servicios e impuestos a pagar" (lo devengado). Queda en la lista y en Avisos hasta que la pagues.';
   $('#venc-concepto').value = base.concepto || '';
   $('#venc-cuenta').innerHTML = opcionesAgrupadas(categoriasGasto(), base.cuenta || '', 'Elegí…');
+  const aPagar = cuentasAPagar();
+  $('#venc-deuda').innerHTML = aPagar.length ? opcionesAgrupadas(aPagar, base.deuda || (aPagar.find((c) => /servicio|impuesto/.test(sinAcentos(c.nombre))) || aPagar[0]).codigo, '')
+    : '<option value="">Servicios e impuestos a pagar (se crea sola)</option>';
   $('#venc-monto').value = Number(base.monto) ? formato.format(Number(base.monto)) : '';
+  $('#venc-emision').value = base.fecha || (mesCerrado(hoyIso().slice(0, 7)) ? '' : hoyIso());
   $('#venc-fecha').value = base.vencimiento || '';
-  $('#venc-medio').innerHTML = opcionesAgrupadas(medios().concat(tarjetas(), deudas()), base.medio || '', 'Lo decido al pagar');
+  $('#venc-medio').innerHTML = opcionesAgrupadas(medios().concat(tarjetas()), base.medio || '', 'Lo decido al pagar');
   $('#venc-notas').value = base.notas || '';
+  ['#venc-concepto', '#venc-cuenta', '#venc-deuda', '#venc-monto', '#venc-emision', '#venc-fecha'].forEach((s) => { $(s).disabled = cerrado; });
   dlg.returnValue = '';
   dlg.showModal();
-  $('#venc-concepto').focus();
+  $(cerrado ? '#venc-medio' : '#venc-concepto').focus();
   const ok = await new Promise((res) => dlg.addEventListener('close', () => res(dlg.returnValue === 'ok'), { once: true }));
   if (!ok) return;
   const datos = {
-    id: base.id || nuevoId(), concepto: $('#venc-concepto').value.trim(), cuenta: $('#venc-cuenta').value,
-    monto: leerMonto($('#venc-monto').value) || '', vencimiento: $('#venc-fecha').value, medio: $('#venc-medio').value, notas: $('#venc-notas').value.trim(),
+    id: base.id || nuevoId(), concepto: $('#venc-concepto').value.trim(), cuenta: $('#venc-cuenta').value, deuda: cerrado ? '' : $('#venc-deuda').value,
+    monto: leerMonto($('#venc-monto').value) || 0, fecha: $('#venc-emision').value, vencimiento: $('#venc-fecha').value,
+    medio: $('#venc-medio').value, notas: $('#venc-notas').value.trim(),
   };
-  if (!datos.concepto || !datos.vencimiento) { toast('Faltan el concepto o el vencimiento', true); return; }
+  if (!datos.concepto || !datos.vencimiento || !datos.fecha) { toast('Faltan el concepto, la fecha de la factura o el vencimiento', true); return; }
+  if (!datos.cuenta || !(datos.monto > 0)) { toast('Faltan la categoría o el monto: con ellos se registra el gasto', true); return; }
+  if (!cerrado && mesCerrado(datos.fecha.slice(0, 7))) { toast(`${nombreMes(datos.fecha.slice(0, 7))} está cerrado: la factura va con fecha de un mes abierto.`, true); return; }
   try {
-    await api('vencimientoGuardar', datos);
+    const r = await api('vencimientoGuardar', datos);
     await cargar();
-    toast(base.id ? 'Factura modificada ✓' : 'Factura anotada ✓ (todavía no es un gasto: se registra al pagarla)');
+    const deuda = nombreCuenta(r.deuda || '') || 'Servicios e impuestos a pagar';
+    toast(cerrado ? 'Factura modificada ✓'
+      : `${base.id ? 'Factura modificada' : 'Factura anotada'} ✓: gasto de ${nombreMes(datos.fecha.slice(0, 7))} contra ${deuda}`);
   } catch (e) { toast(e.message, true); }
 }
 
 async function borrarFactura(id) {
   const v = app.estado.vencimientos.find((x) => x.id === id);
   if (!v) return;
-  if (!await pedir({ titulo: 'Borrar la factura', texto: `¿Borrar "${v.concepto}" de la lista? No hay asiento que borrar: todavía no estaba pagada.`, boton: 'Borrar', destructivo: true })) return;
-  try { await api('vencimientoBorrar', { id }); await cargar(); toast('Factura borrada'); } catch (e) { toast(e.message, true); }
+  if (v.pagado) { toast('Esa factura ya está pagada: primero borrá o anulá el pago.', true); return; }
+  const mes = mesGastoFactura(v);
+  const hoy = hoyIso();
+  let texto = `¿Borrar "${v.concepto}" de la lista? `;
+  if (!v.asiento) texto += 'No tiene asiento que borrar.';
+  else if (!mesCerrado(mes)) texto += `Se borra también su gasto del ${fechaDMA(v.fecha)} (y la deuda).`;
+  else {
+    if (mesCerrado(hoy.slice(0, 7))) { toast(`El gasto es de ${nombreMes(mes)}, que está cerrado, y para anularlo hace falta un mes abierto (${nombreMes(hoy.slice(0, 7))} también está cerrado).`, true); return; }
+    texto += `Su gasto es de ${nombreMes(mes)}, que está cerrado: no se borra, se anula con un contraasiento con fecha de hoy (${fechaDMA(hoy)}).`;
+  }
+  if (!await pedir({ titulo: 'Borrar la factura', texto, boton: 'Borrar', destructivo: true })) return;
+  try {
+    const r = await api('vencimientoBorrar', { id, fecha: hoy });
+    await cargar();
+    toast(r.gasto === 'anulado' ? 'Factura borrada: su gasto quedó anulado con un contraasiento' : r.gasto === 'borrado' ? 'Factura y gasto borrados' : 'Factura borrada');
+  } catch (e) { toast(e.message, true); }
 }
 
-/** Completa el formulario de Gasto con la factura; al guardarlo, la factura queda pagada (pagaVencimiento). */
-function pagarFactura(id) {
+/** Cuenta sugerida para el recargo por mora: la de intereses o comisiones. */
+const cuentaRecargo = () => (categoriasGasto().find((c) => /interes|comision|recargo|mora/.test(sinAcentos(c.nombre))) || {}).codigo || '';
+
+/** Asiento del pago de la factura `v` con lo elegido en el diálogo. */
+function lineasPagoFactura(v, medio, recargo, cuentaRec) {
+  const monto = C.centavos(v.monto);
+  const rec = C.centavos(recargo || 0);
+  const ls = [{ cuenta: v.asiento ? v.deuda : v.cuenta, debe: C.pesos(monto), haber: 0 }];
+  if (rec > 0) ls.push({ cuenta: cuentaRec, debe: C.pesos(rec), haber: 0 });
+  ls.push({ cuenta: medio, debe: 0, haber: C.pesos(monto + rec) });
+  return ls;
+}
+
+function previaPagoFactura(v) {
+  const medio = $('#vp-medio').value;
+  const rec = leerMonto($('#vp-recargo').value) || 0;
+  $('#vp-lbl-cuenta').hidden = !(rec > 0);
+  if (!medio) { $('#vp-asiento').textContent = ''; return; }
+  const ls = lineasPagoFactura(v, medio, rec, $('#vp-cuenta').value);
+  $('#vp-asiento').textContent = 'Asiento: ' + ls.map((l) => `${nombreCuenta(l.cuenta) || '¿cuenta?'} ${l.debe ? '(D) ' + plata(l.debe) : '(H) ' + plata(l.haber)}`).join(' · ')
+    + (tarjetas().some((c) => c.codigo === medio) ? '. Entra en el resumen de la tarjeta.' : '');
+}
+
+/** Pagar: diálogo propio (fecha, medio, recargo). Sin conexión queda en la cola, como cualquier movimiento. */
+async function pagarFactura(id) {
   const v = app.estado.vencimientos.find((x) => x.id === id);
-  if (!v) return;
-  if (app.editando) cancelarEdicion();
-  app.tipo = 'gasto';
-  renderForm();
-  if (v.cuenta) $('#m-categoria').value = v.cuenta;
-  if (v.medio) $('#m-medio').value = v.medio;
-  $('#m-concepto').value = v.concepto;
-  $('#m-fecha').value = hoyIso().slice(0, 7) === app.mes ? hoyIso() : fechaPorDefecto();
-  $('#m-monto').value = Number(v.monto) ? formato.format(Number(v.monto)) : '';
-  if (v.notas) $('#m-notas').value = v.notas;
-  renderForm();
-  if (!$('.c-vencimiento').hidden) $('#m-vencimiento').value = v.vencimiento;
-  app.pagandoVenc = v.id;
-  abrirFormCelular();
-  actualizarPrevia();
-  avisoPrecarga(`Pago de "${v.concepto}": todavía no se guardó. Elegí el medio con que la pagaste, revisá monto y fecha, y tocá Agregar.`);
-  $(v.medio ? '#m-monto' : '#m-medio').focus();
+  if (!v || v.pagado) return;
+  if (!Number(v.monto)) { toast('A esa factura le falta el monto: modificala (✎) antes de pagarla.', true); return; }
+  if (v.asiento && !v.deuda) { toast('No encuentro el gasto de esa factura en la planilla. Actualizá la pantalla y probá de nuevo.', true); return; }
+  if (!v.asiento && !v.cuenta) { toast('A esa factura le falta la categoría: modificala (✎) antes de pagarla.', true); return; }
+  const dlg = $('#dlg-venc-pago');
+  const hoy = hoyIso();
+  $('#vp-titulo').textContent = `Pagar "${v.concepto}"`;
+  $('#vp-desc').textContent = `${plata(v.monto)} · vence el ${fechaDMA(v.vencimiento)}. ` + (v.asiento
+    ? `El gasto ya está registrado (factura del ${fechaDMA(v.fecha)}): el pago cancela la deuda con "${nombreCuenta(v.deuda)}".`
+    : 'Se anotó sin asiento (versión anterior): el pago registra el gasto.');
+  $('#vp-fecha').value = mesCerrado(hoy.slice(0, 7)) ? '' : hoy;
+  $('#vp-medio').innerHTML = opcionesAgrupadas(medios().concat(tarjetas()), v.medio || '', 'Elegí…');
+  $('#vp-recargo').value = '';
+  $('#vp-cuenta').innerHTML = opcionesAgrupadas(categoriasGasto(), cuentaRecargo(), 'Elegí…');
+  previaPagoFactura(v);
+  const alCambiar = () => previaPagoFactura(v);
+  dlg.addEventListener('input', alCambiar);
+  dlg.addEventListener('change', alCambiar);
+  dlg.returnValue = '';
+  dlg.showModal();
+  $(v.medio ? '#vp-fecha' : '#vp-medio').focus();
+  const ok = await new Promise((res) => dlg.addEventListener('close', () => res(dlg.returnValue === 'ok'), { once: true }));
+  dlg.removeEventListener('input', alCambiar);
+  dlg.removeEventListener('change', alCambiar);
+  if (!ok) return;
+  const fecha = $('#vp-fecha').value;
+  const medio = $('#vp-medio').value;
+  const recargo = leerMonto($('#vp-recargo').value) || 0;
+  const cuentaRec = $('#vp-cuenta').value;
+  if (!fecha || !medio) { toast('Faltan la fecha o con qué la pagaste', true); return; }
+  if (mesCerrado(fecha.slice(0, 7))) { toast(`${nombreMes(fecha.slice(0, 7))} está cerrado: el pago va con fecha de un mes abierto.`, true); return; }
+  if (recargo < 0) { toast('El recargo va en positivo', true); return; }
+  if (recargo > 0 && !cuentaRec) { toast('Elegí la cuenta del recargo', true); return; }
+  if (monedaDe(medio)) { toast('Las facturas se pagan con cuentas en pesos. Si la pagaste en otra moneda, cargá el pago a mano.', true); return; }
+  const datos = {
+    id: nuevoId(), fecha, concepto: ('Pago ' + v.concepto).slice(0, 100), tipo: v.asiento ? 'transferencia' : 'gasto', cuotas: '',
+    notas: (`Factura que vencía el ${fechaDMA(v.vencimiento)}` + (recargo > 0 ? `, con recargo de ${plata(recargo)}` : '')).slice(0, 200),
+    origen: 'manual', vencimiento: v.asiento ? '' : v.vencimiento, lineas: lineasPagoFactura(v, medio, recargo, cuentaRec), pagaVencimiento: v.id,
+  };
+  try {
+    const j = await api('asientoGuardar', datos);
+    render();
+    ofrecerDeshacer(`Pago registrado${j.offline ? ' (sin conexión: se envía después)' : ' ✓'}`, () => api('asientoBorrar', { id: datos.id }).then(render));
+    if (!j.offline) refrescarPronto();
+  } catch (e) { toast(e.message, true); }
 }
 
 /** Avisos: facturas vencidas o que vencen en 3 días. */
@@ -847,6 +950,21 @@ function avisosFacturas(avisos) {
     const m = Number(v.monto) ? ` (${plata(v.monto)})` : '';
     if (n < 0) avisos.push(['🧾', `${v.concepto}${m} venció el ${fechaDMA(v.vencimiento)} y no está pagada (Movimientos › Facturas a pagar).`]);
     else if (n <= 3) avisos.push(['🧾', `${v.concepto}${m} ${n === 0 ? 'vence hoy' : `vence en ${n} ${n === 1 ? 'día' : 'días'}`}.`]);
+  });
+}
+
+/** Control: el total de las facturas devengadas pendientes es el saldo de su cuenta de deuda. */
+function controlFacturas(add) {
+  if (!hayVencimientos()) return;
+  const porDeuda = {};
+  app.estado.vencimientos.forEach((v) => { if (v.deuda) porDeuda[v.deuda] = porDeuda[v.deuda] || 0; });
+  facturasPendientes().forEach((v) => { if (v.deuda) porDeuda[v.deuda] += C.centavos(v.monto); });
+  Object.keys(porDeuda).forEach((c) => {
+    // Saldo a hoy (saldoHasta ya da el pasivo como "a pagar", en positivo).
+    const saldo = C.centavos(C.saldoHasta(app.estado.resumen, c, '9999-12'));
+    const ok = saldo === porDeuda[c];
+    add(ok, ok ? `${nombreCuenta(c)}: el saldo coincide con las facturas sin pagar (${plata(C.pesos(saldo))}).`
+      : `${nombreCuenta(c)} tiene un saldo de ${plata(C.pesos(saldo))} y las facturas sin pagar suman ${plata(C.pesos(porDeuda[c]))}: revisá si hay un movimiento cargado a mano en esa cuenta.`);
   });
 }
 
@@ -942,6 +1060,7 @@ function controlesSalud() {
   if (cuentasEnMoneda().length) add(revaluadoEn(mes), revaluadoEn(mes) ? `Las cuentas en moneda extranjera están revaluadas en ${nombreMes(mes)}.` : `Falta revaluar las cuentas en dólares y euros en ${nombreMes(mes)}.`);
   const aCobrar = creditos().filter((c) => C.centavos(C.saldoHasta(r, c.codigo, mes)) < 0);
   if (aCobrar.length) add(false, `Créditos con saldo negativo (se cobró más de lo devengado): ${aCobrar.map((c) => c.nombre).join(', ')}.`);
+  controlFacturas(add);
   add(!cola.length, cola.length ? `${cola.length} movimientos esperan para enviarse a la planilla (falta conexión).` : 'Todo lo cargado está en la planilla.');
   const v = (app.estado && app.estado.version) || 0;
   add(v >= VERSION_SCRIPT, v >= VERSION_SCRIPT ? `El script de la planilla está al día (versión ${v}).` : `El script de la planilla es viejo (versión ${v}, hace falta la ${VERSION_SCRIPT}): pegá el nuevo.`);
@@ -978,6 +1097,10 @@ document.addEventListener('DOMContentLoaded', () => {
     if (e.target.closest('[data-venc-pagar]')) pagarFactura(id);
     else if (e.target.closest('[data-venc-editar]')) dialogoFactura(app.estado.vencimientos.find((v) => v.id === id));
     else if (e.target.closest('[data-venc-borrar]')) borrarFactura(id);
+    else if (e.target.closest('[data-venc-repetir]')) {
+      const v = app.estado.vencimientos.find((x) => x.id === id);
+      if (v) dialogoFactura({ concepto: v.concepto, cuenta: v.cuenta, deuda: v.deuda, medio: v.medio, monto: v.monto, notas: v.notas });
+    }
   });
   $('#arr-mes').addEventListener('change', renderArranque);
   $('#arr-filas').addEventListener('input', difArranque);
