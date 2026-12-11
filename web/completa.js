@@ -808,7 +808,7 @@ function filtrosFacturas(todas) {
   const porNombre = (cods) => cods.map((c) => [c, nombreCuenta(c) || c]).sort((a, b) => a[1].localeCompare(b[1], 'es'));
   $('#venc-filtros').innerHTML = `
     <select data-vf="mes" aria-label="Mes">${opciones(unicos(mesFactura).sort().map((m) => [m, mesCorto(m)]), f.mes, 'Todos los meses')}</select>
-    <select data-vf="estado" aria-label="Estado">${opciones([['sin', 'Sin pagar (pendientes y vencidas)'], ['pendiente', 'Pendientes'], ['vencida', 'Vencidas'], ['pagada', 'Pagadas']], f.estado, 'Todos los estados')}</select>
+    <select data-vf="estado" aria-label="Estado">${opciones([['pagada', 'Pagadas'], ['pendiente', 'Pendientes'], ['sin', 'Sin pagar (pendientes y vencidas)'], ['vencida', 'Vencidas']], f.estado, 'Todos los estados')}</select>
     <select data-vf="cuenta" aria-label="Categoría">${opciones(porNombre(unicos((v) => v.cuenta)), f.cuenta, 'Todas las categorías')}</select>
     <select data-vf="deuda" aria-label="Cuenta a pagar">${opciones(porNombre(unicos((v) => v.deuda)), f.deuda, 'Todas las cuentas a pagar')}</select>
     <select data-vf="medio" aria-label="Medio de pago">${opciones(porNombre(unicos((v) => medioFactura(v))), f.medio, 'Todos los medios')}</select>
@@ -1194,10 +1194,10 @@ function controlFacturas(add) {
 // Para lo que no entra en ningún tipo (reclasificaciones, correcciones entre cuentas, ajustes de ejercicios
 // anteriores contra 3.x). Se elige cada cuenta y su Debe o Haber; tiene que balancear. Va con tipo "ajuste".
 
-const cuentasLibres = () => cuentas().filter((c) => esHoja(c.codigo) && activa(c) && c.codigo.length > 1).sort(porCodigo);
+const cuentasLibres = () => cuentas().filter((c) => esHoja(c.codigo) && activa(c) && c.codigo.length > 1).sort((a, b) => compararNombres(a.nombre, b.nombre));
 
 function filaLibre(l = {}) {
-  const ops = cuentasLibres().map((c) => `<option value="${c.codigo}"${c.codigo === l.cuenta ? ' selected' : ''}>${esc(c.codigo + ' ' + c.nombre)}</option>`).join('');
+  const ops = cuentasLibres().map((c) => `<option value="${c.codigo}"${c.codigo === l.cuenta ? ' selected' : ''}>${esc(c.nombre + ' (' + c.codigo + ')')}</option>`).join('');
   return `<tr><td><select class="lib-cuenta" aria-label="Cuenta"><option value="">Elegí…</option>${ops}</select></td>
     <td><input class="lib-debe" inputmode="decimal" placeholder="$ 0,00" aria-label="Debe" value="${l.debe ? formato.format(l.debe) : ''}"></td>
     <td><input class="lib-haber" inputmode="decimal" placeholder="$ 0,00" aria-label="Haber" value="${l.haber ? formato.format(l.haber) : ''}"></td>

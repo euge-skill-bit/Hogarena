@@ -2,7 +2,7 @@
 // App web sin compilación: habla con un Apps Script pegado a una planilla de Google Sheets.
 'use strict';
 
-const VERSION = '2.29.9';
+const VERSION = '2.29.10';
 // Versión mínima del script que esta app necesita (la manda `estado`).
 const VERSION_SCRIPT = 19;
 const LS_CONFIG = 'hog.config';
@@ -729,7 +729,7 @@ function renderFiltros() {
   if (document.activeElement !== $('#f-buscar')) $('#f-buscar').value = f.buscar; // no pisar lo que se está escribiendo
   const tipos = ['gasto', 'ingreso', 'pago_tarjeta', 'transferencia', 'prestamo', 'apertura', 'ajuste', 'arqueo'];
   $('#f-tipo').innerHTML = '<option value="">Todos los tipos</option>'
-    + tipos.map((t) => `<option value="${t}"${f.tipo === t ? ' selected' : ''}>${TIPOS_MOV[t]}</option>`).join('');
+    + tipos.slice().sort((x, y) => compararNombres(TIPOS_MOV[x], TIPOS_MOV[y])).map((t) => `<option value="${t}"${f.tipo === t ? ' selected' : ''}>${TIPOS_MOV[t]}</option>`).join('');
   const rubs = rubros('5').concat(rubros('4'));
   $('#f-rubro').innerHTML = '<option value="">Todos los rubros</option>'
     + porNombreAZ(rubs).map((c) => `<option value="${c.codigo}"${f.rubro === c.codigo ? ' selected' : ''}>${esc(c.nombre)}</option>`).join('');
@@ -739,7 +739,7 @@ function renderFiltros() {
     + porNombreAZ(medios().concat(tarjetas())).map((c) => `<option value="${c.codigo}"${f.medio === c.codigo ? ' selected' : ''}>${esc(c.nombre)}</option>`).join('');
   const quienes = [...new Set(((app.estado && app.estado.asientos) || []).map((l) => l.usuario).concat(config.nombre || '').filter(Boolean))];
   $('#f-quien').innerHTML = '<option value="">Todas las personas</option>'
-    + quienes.map((q) => `<option${f.quien === q ? ' selected' : ''}>${esc(q)}</option>`).join('');
+    + quienes.sort(compararNombres).map((q) => `<option${f.quien === q ? ' selected' : ''}>${esc(q)}</option>`).join('');
   renderChips();
 }
 
@@ -1005,7 +1005,7 @@ function renderForm() {
   }
   $('.c-vencimiento').hidden = !(t === 'gasto' && esImpServ($('#m-categoria').value));
   $('#lista-conceptos').innerHTML = ((app.estado && app.estado.conceptos) || []).slice(0, 300)
-    .map((c) => `<option value="${esc(c.concepto)}">`).join('');
+    .sort((a, b) => compararNombres(a.concepto, b.concepto)).map((c) => `<option value="${esc(c.concepto)}">`).join('');
   const cerrado = mesCerrado(app.mes) && !app.editando;
   $('#btn-guardar').disabled = false;
   $('#form-titulo').textContent = app.editando ? `Editando el N.º ${nroAsiento(app.editando)}` : 'Nuevo';
@@ -3434,7 +3434,7 @@ async function dialogoCuenta(tipo, codigo, opciones = {}) {
     $('#cuenta-uso').innerHTML = (tipo === 'sub-activo'
       ? [['medio', 'Plata disponible (banco, efectivo, billetera)'], ['inversion', 'Inversión (plazo fijo, fondo, acciones)'], ['bien', 'Bien de uso (auto, casa)'], ['credito', 'Crédito a cobrar (devengado, percepciones)'], ['prestamo', 'Préstamo dado']]
       : [['deuda', 'Deuda a pagar (devengado: servicios, impuestos)'], ['prestamo', 'Préstamo'], ['tarjeta', 'Tarjeta de crédito']])
-      .map(([v, t]) => `<option value="${v}">${t}</option>`).join('');
+      .sort((a, b) => compararNombres(a[1], b[1])).map(([v, t]) => `<option value="${v}">${t}</option>`).join('');
     $('#cuenta-uso').onchange = () => { $('#cuenta-campos-tarjeta').hidden = $('#cuenta-uso').value !== 'tarjeta'; };
     $('#cuenta-uso').onchange();
   }
@@ -3459,7 +3459,7 @@ async function dialogoCuenta(tipo, codigo, opciones = {}) {
         : tipo === 'bien' ? (grupoBienes() || { codigo: '+bienes' }).codigo : '';
   const etiquetaPadre = (p) => p === '+bienes' ? NOMBRE_BIENES + ' (se crea ahora)' : p === '1' ? 'Activo (nos deben / tenemos)' : p === '2' ? 'Pasivo (debemos)' : nombreCuenta(p);
   $('#cuenta-campo-padre').hidden = !padres.length;
-  $('#cuenta-padre').innerHTML = padres.map((p) => `<option value="${p}"${p === sugerido ? ' selected' : ''}>${esc(etiquetaPadre(p))}</option>`).join('');
+  $('#cuenta-padre').innerHTML = padres.slice().sort((a, b) => compararNombres(etiquetaPadre(a), etiquetaPadre(b))).map((p) => `<option value="${p}"${p === sugerido ? ' selected' : ''}>${esc(etiquetaPadre(p))}</option>`).join('');
   const dlg = $('#dlg-cuenta');
   dlg.returnValue = '';
   dlg.showModal();
