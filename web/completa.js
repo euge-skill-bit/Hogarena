@@ -879,19 +879,18 @@ async function dialogoFactura(base = {}) {
   $('#venc-nota').textContent = cerrado
     ? `El gasto de esta factura quedó en ${nombreMes(mesGastoFactura(base))}, que está cerrado: solo podés cambiar el medio previsto y las notas. Para corregir el resto, borrala (se anula) y anotala de nuevo.`
     : base.id && !base.asiento
-      ? 'Esta factura se anotó sin asiento (versión anterior). Al guardarla se registra el gasto con la fecha de la factura, contra "Servicios e impuestos a pagar".'
-      : 'Se registra el gasto con la fecha de la factura, contra "Servicios e impuestos a pagar" (lo devengado). Queda en la lista y en Avisos hasta que la pagues.';
+      ? 'Esta factura se anotó sin asiento (versión anterior). Al guardarla se registra el gasto en el mes del vencimiento, contra "Servicios e impuestos a pagar".'
+      : 'Se registra el gasto en el mes del vencimiento (día 1), contra la cuenta a pagar (lo devengado). Queda en la lista y en Avisos hasta que la pagues.';
   $('#venc-concepto').value = base.concepto || '';
   $('#venc-cuenta').innerHTML = opcionesAgrupadas(categoriasGasto(), base.cuenta || '', 'Elegí…');
   const aPagar = cuentasAPagar();
   $('#venc-deuda').innerHTML = aPagar.length ? opcionesAgrupadas(aPagar, base.deuda || (aPagar.find((c) => /servicio|impuesto/.test(sinAcentos(c.nombre))) || aPagar[0]).codigo, '')
     : '<option value="">Servicios e impuestos a pagar (se crea sola)</option>';
   $('#venc-monto').value = Number(base.monto) ? formato.format(Number(base.monto)) : '';
-  $('#venc-emision').value = base.fecha || (mesCerrado(hoyIso().slice(0, 7)) ? '' : hoyIso());
   $('#venc-fecha').value = base.vencimiento || '';
   $('#venc-medio').innerHTML = opcionesAgrupadas(medios().concat(tarjetas()), base.medio || '', 'Lo decido al pagar');
   $('#venc-notas').value = base.notas || '';
-  ['#venc-concepto', '#venc-cuenta', '#venc-deuda', '#venc-monto', '#venc-emision', '#venc-fecha'].forEach((s) => { $(s).disabled = cerrado; });
+  ['#venc-concepto', '#venc-cuenta', '#venc-deuda', '#venc-monto', '#venc-fecha'].forEach((s) => { $(s).disabled = cerrado; });
   dlg.returnValue = '';
   dlg.showModal();
   $(cerrado ? '#venc-medio' : '#venc-concepto').focus();
@@ -899,10 +898,13 @@ async function dialogoFactura(base = {}) {
   if (!ok) return;
   const datos = {
     id: base.id || nuevoId(), concepto: $('#venc-concepto').value.trim(), cuenta: $('#venc-cuenta').value, deuda: cerrado ? '' : $('#venc-deuda').value,
-    monto: leerMonto($('#venc-monto').value) || 0, fecha: $('#venc-emision').value, vencimiento: $('#venc-fecha').value,
+    monto: leerMonto($('#venc-monto').value) || 0, vencimiento: $('#venc-fecha').value,
     medio: $('#venc-medio').value, notas: $('#venc-notas').value.trim(),
   };
-  if (!datos.concepto || !datos.vencimiento || !datos.fecha) { toast('Faltan el concepto, la fecha de la factura o el vencimiento', true); return; }
+  if (!datos.concepto || !datos.vencimiento) { toast('Faltan el concepto o el vencimiento', true); return; }
+  // Sin fecha de factura (pedido de la usuaria, 2.29.7): el gasto va al día 1 del mes del vencimiento, el mismo mes de la
+  // columna Mes y de las compensaciones. Si se modifica sin cambiar el mes del vencimiento, conserva la fecha que tenía.
+  datos.fecha = base.fecha && base.fecha.slice(0, 7) === datos.vencimiento.slice(0, 7) ? base.fecha : datos.vencimiento.slice(0, 7) + '-01';
   if (!datos.cuenta || !(datos.monto > 0)) { toast('Faltan la categoría o el monto: con ellos se registra el gasto', true); return; }
   if (!cerrado && mesCerrado(datos.fecha.slice(0, 7))) { toast(`${nombreMes(datos.fecha.slice(0, 7))} está cerrado: la factura va con fecha de un mes abierto.`, true); return; }
   try {
@@ -969,7 +971,7 @@ async function pagarFactura(id) {
   const hoy = hoyIso();
   $('#vp-titulo').textContent = `Pagar "${v.concepto}"`;
   $('#vp-desc').textContent = `${plata(v.monto)} · vence el ${fechaDMA(v.vencimiento)}. ` + (v.asiento
-    ? `El gasto ya está registrado (factura del ${fechaDMA(v.fecha)}): el pago cancela la deuda con "${nombreCuenta(v.deuda)}".`
+    ? `El gasto ya está registrado (${nombreMes(String(v.fecha).slice(0, 7))}): el pago cancela la deuda con "${nombreCuenta(v.deuda)}".`
     : 'Se anotó sin asiento (versión anterior): el pago registra el gasto.');
   $('#vp-fecha').value = mesCerrado(hoy.slice(0, 7)) ? '' : hoy;
   $('#vp-medio').innerHTML = opcionesAgrupadas(medios().concat(tarjetas()), v.medio || '', 'Elegí…');
@@ -1018,31 +1020,33 @@ function sumarMeses(fecha, k) {
 
 /**
  * Clonar para el resto del año (2.26.0, pedido de la usuaria): desde la factura, una igual por cada mes siguiente
- * hasta diciembre del año de la factura, con el mismo día de factura y de vencimiento, monto, notas y cuentas.
+ * hasta diciembre del año del vencimiento, con el mismo día de vencimiento, monto, notas y cuentas.
  * Cada una registra su gasto en su mes (devengado). Saltea los meses cerrados y los que ya tienen una factura con el
  * mismo concepto y categoría. Usa la misma acción de siempre, una por mes (sin cambio de script).
  */
 async function clonarFacturaAnio(id) {
   const v = app.estado.vencimientos.find((x) => x.id === id);
   if (!v) return;
-  if (!v.fecha || !v.cuenta || !Number(v.monto)) { toast('A esa factura le faltan la fecha, la categoría o el monto: modificala (✎) antes de clonarla.', true); return; }
-  const mesFac = v.fecha.slice(0, 7);
+  if (!v.cuenta || !Number(v.monto)) { toast('A esa factura le faltan la categoría o el monto: modificala (✎) antes de clonarla.', true); return; }
+  const mesFac = mesFactura(v);
   // Desde la de diciembre se clona el año siguiente entero, enero a diciembre (pedido de la usuaria, 2.29.2).
   const anio = mesFac.slice(5) === '12' ? String(Number(mesFac.slice(0, 4)) + 1) : mesFac.slice(0, 4);
-  const ya = (f) => app.estado.vencimientos.some((x) => x.concepto === v.concepto && x.cuenta === v.cuenta && x.fecha && x.fecha.slice(0, 7) === f.slice(0, 7));
+  const ya = (venc) => app.estado.vencimientos.some((x) => x.concepto === v.concepto && x.cuenta === v.cuenta && mesFactura(x) === venc.slice(0, 7));
   const nuevas = [];
   const salteadas = [];
-  for (let k = 1; sumarMeses(v.fecha, k).slice(0, 4) === anio; k++) {
-    const fecha = sumarMeses(v.fecha, k);
-    if (mesCerrado(fecha.slice(0, 7)) || ya(fecha)) { salteadas.push(nombreMes(fecha.slice(0, 7))); continue; }
+  for (let k = 1; sumarMeses(v.vencimiento, k).slice(0, 4) <= anio; k++) {
+    if (sumarMeses(v.vencimiento, k).slice(0, 4) < anio) continue;
+    const vencimiento = sumarMeses(v.vencimiento, k);
+    const fecha = vencimiento.slice(0, 7) + '-01'; // el gasto, el día 1 del mes del vencimiento (2.29.7)
+    if (mesCerrado(fecha.slice(0, 7)) || ya(vencimiento)) { salteadas.push(nombreMes(vencimiento.slice(0, 7))); continue; }
     nuevas.push({ id: nuevoId(), concepto: v.concepto, cuenta: v.cuenta, deuda: v.deuda || '', monto: Number(v.monto), fecha,
-      vencimiento: sumarMeses(v.vencimiento, k), medio: v.medio || '', notas: v.notas || '' });
+      vencimiento, medio: v.medio || '', notas: v.notas || '' });
   }
   if (!nuevas.length) { toast(`Los meses que quedan de ${anio} ya tienen esta factura (o están cerrados).`, true); return; }
   const deuda = nombreCuenta(v.deuda) || 'Servicios e impuestos a pagar';
   const ok = await pedir({
     titulo: 'Clonar para el resto del año',
-    texto: `Se anotan ${nuevas.length} facturas "${v.concepto}" de ${plata(v.monto)}, de ${nombreMes(nuevas[0].fecha.slice(0, 7))} a ${nombreMes(nuevas[nuevas.length - 1].fecha.slice(0, 7))}, con el mismo día de factura y de vencimiento y las mismas notas. Cada una registra su gasto en su mes contra ${deuda}. Cuando llegue cada factura real, si el monto cambió, corregilo con ✎.`
+    texto: `Se anotan ${nuevas.length} facturas "${v.concepto}" de ${plata(v.monto)}, de ${nombreMes(nuevas[0].fecha.slice(0, 7))} a ${nombreMes(nuevas[nuevas.length - 1].fecha.slice(0, 7))}, con el mismo día de vencimiento y las mismas notas. Cada una registra su gasto en su mes contra ${deuda}. Cuando llegue cada factura real, si el monto cambió, corregilo con ✎.`
       + (salteadas.length ? ` Se saltean (ya la tienen o están cerrados): ${salteadas.join(', ')}.` : ''),
     boton: `Anotar ${nuevas.length}`,
   });
