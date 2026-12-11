@@ -2,7 +2,7 @@
 // App web sin compilación: habla con un Apps Script pegado a una planilla de Google Sheets.
 'use strict';
 
-const VERSION = '2.29.5';
+const VERSION = '2.29.6';
 // Versión mínima del script que esta app necesita (la manda `estado`).
 const VERSION_SCRIPT = 18;
 const LS_CONFIG = 'hog.config';
@@ -718,7 +718,7 @@ function renderMovimientos() {
 
 function renderFiltros() {
   const f = app.filtros;
-  $('#f-buscar').value = f.buscar;
+  if (document.activeElement !== $('#f-buscar')) $('#f-buscar').value = f.buscar; // no pisar lo que se está escribiendo
   const tipos = ['gasto', 'ingreso', 'pago_tarjeta', 'transferencia', 'prestamo', 'apertura', 'ajuste', 'arqueo'];
   $('#f-tipo').innerHTML = '<option value="">Todos los tipos</option>'
     + tipos.map((t) => `<option value="${t}"${f.tipo === t ? ' selected' : ''}>${TIPOS_MOV[t]}</option>`).join('');
@@ -3918,6 +3918,9 @@ function conectarEventos() {
   // Movimientos
   $$('#v-movimientos [data-sub]').forEach((b) => b.addEventListener('click', () => { app.sub = b.dataset.sub; renderMovimientos(); }));
   $('#filtros').addEventListener('submit', aplicarFiltros);
+  // Filtros al instante, como en A pagar (2.29.6, unificado por pedido de la usuaria): sin botón Buscar.
+  $('#filtros').addEventListener('change', (e) => { if (e.target.matches('select')) aplicarFiltros(); });
+  $('#f-buscar').addEventListener('input', () => { clearTimeout(app.filtroT); app.filtroT = setTimeout(aplicarFiltros, 300); });
   $('#f-rubro').addEventListener('change', () => {
     const r = $('#f-rubro').value;
     const cats = r ? hojas(r, true).filter((c) => c.codigo !== r) : categoriasGasto().concat(categoriasIngreso());
