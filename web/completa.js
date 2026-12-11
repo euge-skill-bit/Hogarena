@@ -781,30 +781,84 @@ const cuentasAPagar = () => cuentas().filter((c) => C.tipoDe(c.codigo) === 'pasi
 /** Mes del gasto de una factura (para saber si quedó en un mes cerrado). */
 const mesGastoFactura = (v) => (v.asiento ? String(v.fecha || '').slice(0, 7) : '');
 
+/** Mes de una factura: el de su vencimiento (así se agrupan los pagos y las compensaciones). */
+const mesFactura = (v) => v.vencimiento.slice(0, 7);
+const mesCorto = (m) => `${MESES[Number(m.slice(5, 7)) - 1].slice(0, 3)} ${m.slice(2, 4)}`;
+const estadoFactura = (v) => (v.pagado ? 'pagada' : diasHasta(v.vencimiento) < 0 ? 'vencida' : 'pendiente');
+
+/** Columnas de la grilla: clave, título y valor para ordenar. */
+const COLS_FACTURAS = [
+  ['mes', 'Mes', (v) => mesFactura(v)],
+  ['vence', 'Vence', (v) => v.vencimiento],
+  ['concepto', 'Concepto', (v) => sinAcentos(v.concepto)],
+  ['categoria', 'Categoría', (v) => sinAcentos(nombreCuenta(v.cuenta) || '')],
+  ['deuda', 'Cuenta a pagar', (v) => sinAcentos(nombreCuenta(v.deuda) || '')],
+  ['fecha', 'Factura del', (v) => v.fecha || ''],
+  ['medio', 'Medio de pago', (v) => sinAcentos(nombreCuenta(v.medio) || '')],
+  ['monto', 'Monto', (v) => Number(v.monto) || 0],
+  ['estado', 'Estado', (v) => ({ vencida: 0, pendiente: 1, pagada: 2 })[estadoFactura(v)]],
+];
+
+/** Filtros de la grilla (en memoria, por pantalla): mes, estado, categoría, cuenta a pagar, medio y texto. */
+function filtrosFacturas(todas) {
+  const f = app.vencF || (app.vencF = { mes: '', estado: '', cuenta: '', deuda: '', medio: '', texto: '', orden: 'vence', dir: 1 });
+  const opciones = (lista, valor, todos) => `<option value="">${todos}</option>` + lista.map(([k, t]) => `<option value="${esc(k)}"${k === valor ? ' selected' : ''}>${esc(t)}</option>`).join('');
+  const unicos = (fn) => [...new Set(todas.map(fn).filter(Boolean))];
+  const porNombre = (cods) => cods.map((c) => [c, nombreCuenta(c) || c]).sort((a, b) => a[1].localeCompare(b[1], 'es'));
+  $('#venc-filtros').innerHTML = `
+    <select data-vf="mes" aria-label="Mes">${opciones(unicos(mesFactura).sort().map((m) => [m, mesCorto(m)]), f.mes, 'Todos los meses')}</select>
+    <select data-vf="estado" aria-label="Estado">${opciones([['sin', 'Sin pagar'], ['vencida', 'Vencidas'], ['pagada', 'Pagadas']], f.estado, 'Todos los estados')}</select>
+    <select data-vf="cuenta" aria-label="Categoría">${opciones(porNombre(unicos((v) => v.cuenta)), f.cuenta, 'Todas las categorías')}</select>
+    <select data-vf="deuda" aria-label="Cuenta a pagar">${opciones(porNombre(unicos((v) => v.deuda)), f.deuda, 'Todas las cuentas a pagar')}</select>
+    <select data-vf="medio" aria-label="Medio de pago">${opciones(porNombre(unicos((v) => v.medio)), f.medio, 'Todos los medios')}</select>
+    <input data-vf="texto" type="search" placeholder="Buscar concepto o nota" aria-label="Buscar concepto o nota" value="${esc(f.texto)}">
+    ${f.mes || f.estado || f.cuenta || f.deuda || f.medio || f.texto ? '<button type="button" class="enlace" data-vf-limpiar>Quitar filtros</button>' : ''}`;
+  const t = sinAcentos(f.texto.trim());
+  return todas.filter((v) => (!f.mes || mesFactura(v) === f.mes)
+    && (!f.estado || (f.estado === 'sin' ? !v.pagado : estadoFactura(v) === f.estado))
+    && (!f.cuenta || v.cuenta === f.cuenta) && (!f.deuda || v.deuda === f.deuda) && (!f.medio || v.medio === f.medio)
+    && (!t || sinAcentos(v.concepto + ' ' + (v.notas || '')).includes(t)));
+}
+
 function renderFacturas() {
   const sec = $('#venc-sec');
   if (!sec) return;
   sec.hidden = !hayVencimientos();
   if (sec.hidden) return;
   const pend = facturasPendientes();
-  // Además de las pendientes, las pagadas que vencían en el mes que se mira (para ver qué se pagó).
-  const pagadas = app.estado.vencimientos.filter((v) => v.pagado && v.vencimiento.slice(0, 7) === app.mes);
   const total = pend.reduce((s, v) => s + C.centavos(v.monto), 0);
   $('#venc-total').textContent = pend.length ? `${pend.length} sin pagar · ${plata(C.pesos(total))}` : 'nada pendiente ✓';
-  // Grilla con encabezado (pedido de la usuaria): se ve todo sin entrar a modificar, también el medio previsto.
-  const filas = pend.concat(pagadas).map((v) => {
+  // Todas las que trae la planilla: las sin pagar y las pagadas de los últimos meses (2.29.0: con filtros y orden).
+  const todas = app.estado.vencimientos.slice();
+  const lista = filtrosFacturas(todas);
+  const f = app.vencF;
+  const col = COLS_FACTURAS.find((c) => c[0] === f.orden) || COLS_FACTURAS[1];
+  lista.sort((a, b) => {
+    const x = col[2](a);
+    const y = col[2](b);
+    return (x < y ? -1 : x > y ? 1 : (a.vencimiento < b.vencimiento ? -1 : a.vencimiento > b.vencimiento ? 1 : 0)) * f.dir;
+  });
+  const filas = lista.map((v) => {
     const n = diasHasta(v.vencimiento);
     const cuando = v.pagado ? '<span class="etiqueta">pagada</span>' : n < 0 ? '<span class="etiqueta negativo">vencida</span>' : n === 0 ? '<span class="etiqueta">vence hoy</span>' : n <= 3 ? `<span class="etiqueta">en ${n} ${n === 1 ? 'día' : 'días'}</span>` : '<span class="nota">pendiente</span>';
     const acciones = (v.pagado ? ''
       : '<button type="button" class="secundario" data-venc-pagar>Pagar</button><button type="button" class="icono" data-venc-editar aria-label="Modificar" title="Modificar">✎</button><button type="button" class="icono" data-venc-borrar aria-label="Borrar" title="Borrar">🗑</button>')
       + '<button type="button" class="icono" data-venc-repetir aria-label="Repetir: anotar otra igual" title="Repetir: anotar otra igual">↻</button><button type="button" class="icono" data-venc-clonar aria-label="Clonar para el resto del año" title="Clonar para el resto del año">⧉</button>';
-    return `<tr data-venc="${esc(v.id)}"${v.pagado ? ' class="hecho"' : ''}><td data-l="Vence">${fechaDMA(v.vencimiento)}</td><td>${esc(v.concepto)}${v.notas ? `<br><small class="nota">${esc(v.notas)}</small>` : ''}</td>
-      <td data-l="Categoría">${esc(v.cuenta ? nombreCuenta(v.cuenta) : '')}</td><td data-l="Cuenta a pagar">${esc(v.deuda ? nombreCuenta(v.deuda) : '')}</td><td data-l="Factura del">${v.fecha ? fechaDMA(v.fecha) : ''}</td>
-      <td data-l="Medio de pago">${v.medio ? esc(nombreCuenta(v.medio)) : '<span class="nota">—</span>'}</td><td class="num">${Number(v.monto) ? plata(v.monto) : ''}</td><td>${cuando}</td><td class="venc-acc">${acciones}</td></tr>`;
+    return `<tr data-venc="${esc(v.id)}"${v.pagado ? ' class="hecho"' : ''}><td data-l="Mes" class="v-mes">${mesCorto(mesFactura(v))}</td><td data-l="Vence">${fechaDMA(v.vencimiento)}</td>
+      <td class="v-concepto">${esc(v.concepto)}${v.notas ? `<br><small class="nota">${esc(v.notas)}</small>` : ''}</td>
+      <td data-l="Categoría" class="v-angosta">${esc(v.cuenta ? nombreCuenta(v.cuenta) : '')}</td><td data-l="Cuenta a pagar" class="v-angosta">${esc(v.deuda ? nombreCuenta(v.deuda) : '')}</td><td data-l="Factura del">${v.fecha ? fechaDMA(v.fecha) : ''}</td>
+      <td data-l="Medio de pago">${v.medio ? esc(nombreCuenta(v.medio)) : '<span class="nota">—</span>'}</td><td class="num">${Number(v.monto) ? plata(v.monto) : ''}</td><td class="v-estado">${cuando}</td><td class="venc-acc">${acciones}</td></tr>`;
   }).join('');
-  $('#venc-lista').innerHTML = filas
-    ? `<div class="tabla-caja"><table class="tabla venc-tabla"><thead><tr><th>Vence</th><th>Concepto</th><th>Categoría</th><th>Cuenta a pagar</th><th>Factura del</th><th>Medio de pago</th><th class="num">Monto</th><th>Estado</th><th>Acciones</th></tr></thead><tbody>${filas}</tbody></table></div>`
-    : '<p class="nota">No hay facturas anotadas. Anotalas cuando llegan y pagalas desde acá.</p>';
+  const suma = lista.reduce((s, v) => s + C.centavos(v.monto), 0);
+  const th = COLS_FACTURAS.map(([k, t]) => {
+    const activo = k === f.orden;
+    const flecha = activo ? (f.dir > 0 ? ' ▲' : ' ▼') : '';
+    return `<th class="${k === 'monto' ? 'num ' : ''}${k === 'categoria' || k === 'deuda' ? 'v-angosta' : ''}" aria-sort="${activo ? (f.dir > 0 ? 'ascending' : 'descending') : 'none'}"><button type="button" class="th-orden" data-vorden="${k}" title="Ordenar por ${t.toLowerCase()}">${t}${flecha}</button></th>`;
+  }).join('');
+  $('#venc-lista').innerHTML = !todas.length ? '<p class="nota">No hay facturas anotadas. Anotalas cuando llegan y pagalas desde acá.</p>'
+    : !filas ? '<p class="nota">Ninguna factura coincide con los filtros.</p>'
+      : `<div class="tabla-caja"><table class="tabla venc-tabla"><thead><tr>${th}<th>Acciones</th></tr></thead><tbody>${filas}</tbody>
+        <tfoot><tr><td colspan="7">${lista.length} ${lista.length === 1 ? 'factura' : 'facturas'}${lista.length !== todas.length ? ` de ${todas.length}` : ''}</td><td class="num">${plata(C.pesos(suma))}</td><td colspan="2"></td></tr></tfoot></table></div>`;
 }
 
 async function dialogoFactura(base = {}) {
@@ -1169,6 +1223,23 @@ document.addEventListener('DOMContentLoaded', () => {
   $('#btn-asiento-libre').addEventListener('click', abrirAsientoLibre);
   $('#btn-arranque').addEventListener('click', abrirArranque);
   $('#btn-venc-nueva').addEventListener('click', () => dialogoFactura());
+  // Filtros y orden de la grilla de facturas (2.29.0).
+  $('#venc-filtros').addEventListener('change', (e) => { const k = e.target.dataset.vf; if (k && k !== 'texto') { app.vencF[k] = e.target.value; renderFacturas(); } });
+  $('#venc-filtros').addEventListener('input', (e) => {
+    if (e.target.dataset.vf !== 'texto') return;
+    app.vencF.texto = e.target.value;
+    clearTimeout(app.vencT);
+    app.vencT = setTimeout(() => { renderFacturas(); const i = $('#venc-filtros [data-vf="texto"]'); i.focus(); i.setSelectionRange(i.value.length, i.value.length); }, 250);
+  });
+  $('#venc-filtros').addEventListener('click', (e) => { if (e.target.closest('[data-vf-limpiar]')) { Object.assign(app.vencF, { mes: '', estado: '', cuenta: '', deuda: '', medio: '', texto: '' }); renderFacturas(); } });
+  $('#venc-lista').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-vorden]');
+    if (!b) return;
+    const k = b.dataset.vorden;
+    app.vencF.dir = app.vencF.orden === k ? -app.vencF.dir : 1;
+    app.vencF.orden = k;
+    renderFacturas();
+  });
   $('#btn-ver-apagar').addEventListener('click', () => { app.sub = 'apagar'; renderMovimientos(); });
   $('#venc-lista').addEventListener('click', (e) => {
     const fila = e.target.closest('[data-venc]');

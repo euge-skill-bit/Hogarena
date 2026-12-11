@@ -738,7 +738,7 @@ label.check input { width: 18px; height: 18px; min-height: 0; }
 
 /* Facturas a pagar como grilla con encabezado (2.27.0) */
 .venc-tabla td { white-space: nowrap; }
-.venc-tabla td:nth-child(2) { white-space: normal; min-width: 160px; }
+.venc-tabla td.v-concepto { white-space: normal; min-width: 160px; }
 .venc-tabla tr.hecho td { color: var(--suave); }
 .venc-tabla .venc-acc { text-align: right; }
 .venc-tabla .venc-acc button { margin-left: 4px; }
@@ -752,16 +752,24 @@ label.check input { width: 18px; height: 18px; min-height: 0; }
   .venc-tabla, .venc-tabla tbody, .venc-tabla tr, .venc-tabla td { display: block; }
   .venc-tabla tr { display: grid; grid-template-columns: 1fr auto; gap: 2px 10px; padding: 10px; border-bottom: 1px solid #EEF0F3; }
   .venc-tabla td { border: 0; padding: 0; white-space: normal; }
-  .venc-tabla td:nth-child(2) { grid-column: 1; grid-row: 1; font-weight: 600; min-width: 0; }
+  .venc-tabla td.v-concepto { grid-column: 1; grid-row: 1; font-weight: 600; min-width: 0; }
+  .venc-tabla tfoot tr { display: flex; justify-content: space-between; }
+  .venc-tabla tfoot td:empty { display: none; }
   .venc-tabla td.num { grid-column: 2; grid-row: 1; text-align: right; }
   .venc-tabla td[data-l] { grid-column: 1 / -1; font-size: 13px; }
   .venc-tabla td[data-l]::before { content: attr(data-l) ": "; color: var(--suave); }
-  .venc-tabla td:nth-child(8) { grid-column: 1 / -1; }
+  .venc-tabla td.v-estado { grid-column: 1 / -1; }
   .venc-tabla .venc-acc { grid-column: 1 / -1; text-align: left; margin-top: 6px; }
   .venc-tabla .venc-acc button:first-child { margin-left: 0; }
 }
 @media (min-width: 761px) {
   /* Categoría y Cuenta a pagar más angostas (pedido de la usuaria, 2.28.1): el nombre largo pasa a dos renglones. */
-  .venc-tabla td:nth-child(3), .venc-tabla td:nth-child(4) { white-space: normal; max-width: 120px; font-size: 13px; line-height: 1.25; }
-  .venc-tabla th:nth-child(3), .venc-tabla th:nth-child(4) { white-space: normal; max-width: 120px; }
+  .venc-tabla td.v-angosta { white-space: normal; max-width: 120px; font-size: 13px; line-height: 1.25; }
+  .venc-tabla th.v-angosta { white-space: normal; max-width: 120px; }
 }
+
+/* Facturas: filtros y orden (2.29.0) */
+.venc-filtros { margin: 4px 0 10px; }
+.venc-filtros select, .venc-filtros input { max-width: 200px; }
+.th-orden { background: none; border: 0; padding: 0; font: inherit; color: inherit; cursor: pointer; text-align: inherit; white-space: inherit; }
+.th-orden:hover { color: var(--texto); text-decoration: underline; }
