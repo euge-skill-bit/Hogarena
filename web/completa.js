@@ -1020,7 +1020,8 @@ async function clonarFacturaAnio(id) {
   if (!v) return;
   if (!v.fecha || !v.cuenta || !Number(v.monto)) { toast('A esa factura le faltan la fecha, la categoría o el monto: modificala (✎) antes de clonarla.', true); return; }
   const mesFac = v.fecha.slice(0, 7);
-  const anio = mesFac.slice(0, 4);
+  // Desde la de diciembre se clona el año siguiente entero, enero a diciembre (pedido de la usuaria, 2.29.2).
+  const anio = mesFac.slice(5) === '12' ? String(Number(mesFac.slice(0, 4)) + 1) : mesFac.slice(0, 4);
   const ya = (f) => app.estado.vencimientos.some((x) => x.concepto === v.concepto && x.cuenta === v.cuenta && x.fecha && x.fecha.slice(0, 7) === f.slice(0, 7));
   const nuevas = [];
   const salteadas = [];
@@ -1030,7 +1031,7 @@ async function clonarFacturaAnio(id) {
     nuevas.push({ id: nuevoId(), concepto: v.concepto, cuenta: v.cuenta, deuda: v.deuda || '', monto: Number(v.monto), fecha,
       vencimiento: sumarMeses(v.vencimiento, k), medio: v.medio || '', notas: v.notas || '' });
   }
-  if (!nuevas.length) { toast(mesFac.slice(5) === '12' ? 'Es la factura de diciembre: no quedan meses del año para clonar.' : 'Los meses que quedan del año ya tienen esta factura (o están cerrados).', true); return; }
+  if (!nuevas.length) { toast(`Los meses que quedan de ${anio} ya tienen esta factura (o están cerrados).`, true); return; }
   const deuda = nombreCuenta(v.deuda) || 'Servicios e impuestos a pagar';
   const ok = await pedir({
     titulo: 'Clonar para el resto del año',
