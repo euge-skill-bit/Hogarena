@@ -791,17 +791,20 @@ function renderFacturas() {
   const pagadas = app.estado.vencimientos.filter((v) => v.pagado && v.vencimiento.slice(0, 7) === app.mes);
   const total = pend.reduce((s, v) => s + C.centavos(v.monto), 0);
   $('#venc-total').textContent = pend.length ? `${pend.length} sin pagar · ${plata(C.pesos(total))}` : 'nada pendiente ✓';
-  $('#venc-lista').innerHTML = pend.concat(pagadas).map((v) => {
+  // Grilla con encabezado (pedido de la usuaria): se ve todo sin entrar a modificar, también el medio previsto.
+  const filas = pend.concat(pagadas).map((v) => {
     const n = diasHasta(v.vencimiento);
-    const cuando = v.pagado ? '' : n < 0 ? `<span class="etiqueta negativo">vencida</span>` : n === 0 ? '<span class="etiqueta">vence hoy</span>' : n <= 3 ? `<span class="etiqueta">en ${n} ${n === 1 ? 'día' : 'días'}</span>` : '';
-    const cat = [v.cuenta ? nombreCuenta(v.cuenta) : '', v.deuda && cuentasAPagar().length > 1 ? nombreCuenta(v.deuda) : ''].filter(Boolean).join(' · ');
-    const fac = v.fecha ? ` · factura del ${fechaDMA(v.fecha)}` : '';
-    return `<div class="rec-fila${v.pagado ? ' hecho' : ''}" data-venc="${esc(v.id)}"><span class="rec-dia">${fechaDMA(v.vencimiento)}</span>
-      <span class="rec-nom">${esc(v.concepto)}${cat ? ` <small>${esc(cat)}${fac}</small>` : ''} ${cuando}</span>
-      <span class="num">${Number(v.monto) ? plata(v.monto) : ''}</span>
-      ${v.pagado ? '<span class="etiqueta">pagada</span>'
-        : `<button type="button" class="secundario" data-venc-pagar>Pagar</button><button type="button" class="icono" data-venc-editar aria-label="Modificar">✎</button><button type="button" class="icono" data-venc-borrar aria-label="Borrar">🗑</button>`}<button type="button" class="icono" data-venc-repetir aria-label="Repetir: anotar otra igual" title="Repetir: anotar otra igual">↻</button><button type="button" class="icono" data-venc-clonar aria-label="Clonar para el resto del año" title="Clonar para el resto del año">⧉</button></div>`;
-  }).join('') || '<p class="nota">No hay facturas anotadas. Anotalas cuando llegan y pagalas desde acá.</p>';
+    const cuando = v.pagado ? '<span class="etiqueta">pagada</span>' : n < 0 ? '<span class="etiqueta negativo">vencida</span>' : n === 0 ? '<span class="etiqueta">vence hoy</span>' : n <= 3 ? `<span class="etiqueta">en ${n} ${n === 1 ? 'día' : 'días'}</span>` : '<span class="nota">pendiente</span>';
+    const acciones = (v.pagado ? ''
+      : '<button type="button" class="secundario" data-venc-pagar>Pagar</button><button type="button" class="icono" data-venc-editar aria-label="Modificar" title="Modificar">✎</button><button type="button" class="icono" data-venc-borrar aria-label="Borrar" title="Borrar">🗑</button>')
+      + '<button type="button" class="icono" data-venc-repetir aria-label="Repetir: anotar otra igual" title="Repetir: anotar otra igual">↻</button><button type="button" class="icono" data-venc-clonar aria-label="Clonar para el resto del año" title="Clonar para el resto del año">⧉</button>';
+    return `<tr data-venc="${esc(v.id)}"${v.pagado ? ' class="hecho"' : ''}><td>${fechaDMA(v.vencimiento)}</td><td>${esc(v.concepto)}${v.notas ? `<br><small class="nota">${esc(v.notas)}</small>` : ''}</td>
+      <td>${esc(v.cuenta ? nombreCuenta(v.cuenta) : '')}</td><td>${esc(v.deuda ? nombreCuenta(v.deuda) : '')}</td><td>${v.fecha ? fechaDMA(v.fecha) : ''}</td>
+      <td>${v.medio ? esc(nombreCuenta(v.medio)) : '<span class="nota">—</span>'}</td><td class="num">${Number(v.monto) ? plata(v.monto) : ''}</td><td>${cuando}</td><td class="venc-acc">${acciones}</td></tr>`;
+  }).join('');
+  $('#venc-lista').innerHTML = filas
+    ? `<div class="tabla-caja"><table class="tabla venc-tabla"><thead><tr><th>Vence</th><th>Concepto</th><th>Categoría</th><th>Cuenta a pagar</th><th>Factura del</th><th>Medio de pago</th><th class="num">Monto</th><th>Estado</th><th>Acciones</th></tr></thead><tbody>${filas}</tbody></table></div>`
+    : '<p class="nota">No hay facturas anotadas. Anotalas cuando llegan y pagalas desde acá.</p>';
 }
 
 async function dialogoFactura(base = {}) {
