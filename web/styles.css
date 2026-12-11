@@ -782,3 +782,4 @@ label.check input { width: 18px; height: 18px; min-height: 0; }
   .venc-tabla .venc-acc .secundario { padding: 6px 10px; min-height: 32px; }
   .venc-tabla td, .venc-tabla th { padding-left: 8px; padding-right: 8px; }
 }
+.venc-chips { margin: -2px 0 10px; }

@@ -801,7 +801,8 @@ const COLS_FACTURAS = [
 
 /** Filtros de la grilla (en memoria, por pantalla): mes, estado, categoría, cuenta a pagar, medio y texto. */
 function filtrosFacturas(todas) {
-  const f = app.vencF || (app.vencF = { mes: '', estado: '', cuenta: '', deuda: '', medio: '', texto: '', orden: 'vence', dir: 1 });
+  // Por defecto, solo las sin pagar (pedido de la usuaria, 2.29.4); se ve como chip y se quita con ×.
+  const f = app.vencF || (app.vencF = { mes: '', estado: 'sin', cuenta: '', deuda: '', medio: '', texto: '', orden: 'vence', dir: 1 });
   const opciones = (lista, valor, todos) => `<option value="">${todos}</option>` + lista.map(([k, t]) => `<option value="${esc(k)}"${k === valor ? ' selected' : ''}>${esc(t)}</option>`).join('');
   const unicos = (fn) => [...new Set(todas.map(fn).filter(Boolean))];
   const porNombre = (cods) => cods.map((c) => [c, nombreCuenta(c) || c]).sort((a, b) => a[1].localeCompare(b[1], 'es'));
@@ -812,7 +813,12 @@ function filtrosFacturas(todas) {
     <select data-vf="deuda" aria-label="Cuenta a pagar">${opciones(porNombre(unicos((v) => v.deuda)), f.deuda, 'Todas las cuentas a pagar')}</select>
     <select data-vf="medio" aria-label="Medio de pago">${opciones(porNombre(unicos((v) => v.medio)), f.medio, 'Todos los medios')}</select>
     <input data-vf="texto" type="search" placeholder="Buscar concepto o nota" aria-label="Buscar concepto o nota" value="${esc(f.texto)}">
-    ${f.mes || f.estado || f.cuenta || f.deuda || f.medio || f.texto ? '<button type="button" class="enlace" data-vf-limpiar>Quitar filtros</button>' : ''}`;
+`;
+  const ESTADOS = { sin: 'Sin pagar', vencida: 'Vencidas', pagada: 'Pagadas' };
+  const etiquetas = { mes: mesCorto, estado: (x) => ESTADOS[x], cuenta: nombreCuenta, deuda: nombreCuenta, medio: nombreCuenta, texto: (x) => `"${x}"` };
+  const chips = Object.keys(etiquetas).filter((k) => f[k] && String(f[k]).trim())
+    .map((k) => `<span class="chip">${esc(etiquetas[k](f[k]) || f[k])}<button type="button" data-vf-quitar="${k}" aria-label="Quitar filtro">×</button></span>`);
+  $('#venc-chips').innerHTML = chips.length ? chips.join('') + '<button type="button" class="enlace" data-vf-limpiar>Limpiar filtros</button>' : '';
   const t = sinAcentos(f.texto.trim());
   return todas.filter((v) => (!f.mes || mesFactura(v) === f.mes)
     && (!f.estado || (f.estado === 'sin' ? !v.pagado : estadoFactura(v) === f.estado))
@@ -1232,7 +1238,11 @@ document.addEventListener('DOMContentLoaded', () => {
     clearTimeout(app.vencT);
     app.vencT = setTimeout(() => { renderFacturas(); const i = $('#venc-filtros [data-vf="texto"]'); i.focus(); i.setSelectionRange(i.value.length, i.value.length); }, 250);
   });
-  $('#venc-filtros').addEventListener('click', (e) => { if (e.target.closest('[data-vf-limpiar]')) { Object.assign(app.vencF, { mes: '', estado: '', cuenta: '', deuda: '', medio: '', texto: '' }); renderFacturas(); } });
+  $('#venc-chips').addEventListener('click', (e) => {
+    const q = e.target.closest('[data-vf-quitar]');
+    if (q) { app.vencF[q.dataset.vfQuitar] = ''; renderFacturas(); }
+    if (e.target.closest('[data-vf-limpiar]')) { Object.assign(app.vencF, { mes: '', estado: '', cuenta: '', deuda: '', medio: '', texto: '' }); renderFacturas(); }
+  });
   $('#venc-lista').addEventListener('click', (e) => {
     const b = e.target.closest('[data-vorden]');
     if (!b) return;
