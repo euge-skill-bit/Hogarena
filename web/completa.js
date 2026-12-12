@@ -1655,6 +1655,8 @@ document.addEventListener('DOMContentLoaded', () => {
 // del Estado de resultados (er-rubro + er-cuenta) se mueven en bloque. El orden se recuerda en memoria
 // por grilla y se vuelve a aplicar cuando la grilla se redibuja. Facturas a pagar tiene su propio orden.
 const ordenGrillas = new Map(); // clave de la grilla → { col, dir }
+// 2.37.2, pedido de la usuaria: el Diario arranca ordenado por N.º de asiento, del más nuevo al más viejo.
+ordenGrillas.set('#lista-diario', { col: 0, dir: -1 });
 
 function claveGrilla(t) {
   if (t.id) return '#' + t.id;
