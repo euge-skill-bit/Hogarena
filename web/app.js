@@ -2,7 +2,7 @@
 // App web sin compilación: habla con un Apps Script pegado a una planilla de Google Sheets.
 'use strict';
 
-const VERSION = '2.37.0';
+const VERSION = '2.37.1';
 // Versión mínima del script que esta app necesita (la manda `estado`).
 const VERSION_SCRIPT = 23;
 const LS_CONFIG = 'hog.config';
@@ -4127,7 +4127,25 @@ function conectarEventos() {
   });
   $('#aj-conexion').open = !(config.url && config.clave);
   $('#buscar-cuenta').addEventListener('input', (e) => { buscarCuenta = e.target.value; renderClasificadores(); });
-  $('#ver-bajas').addEventListener('change', (e) => { guardarLS(LS_VER_BAJAS, e.target.checked); renderClasificadores(); });
+  $('#ver-bajas').addEventListener('change', (e) => {
+    guardarLS(LS_VER_BAJAS, e.target.checked);
+    // 2.37.1: el plan arranca contraído, así que las dadas de baja quedaban adentro de cajas y grupos plegados
+    // y parecía que el interruptor no hacía nada. Al prenderlo se abre el camino hasta cada una.
+    if (e.target.checked) {
+      const bajas = cuentas().filter((c) => !activaSola(c) && c.codigo !== '4.9' && c.codigo !== '5.9');
+      if (!bajas.length) toast('No hay cuentas dadas de baja.');
+      bajas.forEach((c) => {
+        const partes = c.codigo.split('.');
+        planCerradas = planCerradas.filter((r) => r !== partes[0]);
+        for (let i = 1; i < partes.length; i++) {
+          const madre = partes.slice(0, i).join('.');
+          if (i > 1 && !gruposAbiertos.includes(madre)) gruposAbiertos.push(madre);
+        }
+      });
+      if (bajas.length) toast(`${bajas.length} ${bajas.length === 1 ? 'cuenta dada de baja' : 'cuentas dadas de baja'}, con la etiqueta "de baja".`);
+    }
+    renderClasificadores();
+  });
   // Plegar o desplegar una caja del plan de cuentas se recuerda en el dispositivo (sin búsqueda activa).
   $('#clasificadores').addEventListener('toggle', (e) => {
     const d = e.target.closest('details[data-raiz]');
