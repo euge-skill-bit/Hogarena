@@ -2,7 +2,7 @@
 // App web sin compilación: habla con un Apps Script pegado a una planilla de Google Sheets.
 'use strict';
 
-const VERSION = '2.44.0';
+const VERSION = '2.44.1';
 // Versión mínima del script que esta app necesita (la manda `estado`).
 const VERSION_SCRIPT = 28;
 const LS_CONFIG = 'hog.config';
@@ -3158,8 +3158,16 @@ function renderAjustes() {
   $('#lista-atajos').innerHTML = (e.atajos || []).map((a) => `<div class="fila-lista"><span>${esc(a.nombre)} <span class="nota">${esc(TIPOS_MOV[a.tipo] || '')} · ${esc(nombreCuenta(a.categoria))}${Number(a.dia) ? ` · 🔁 todos los meses el día ${Number(a.dia)}${Number(a.monto) ? ', ' + plata(a.monto) : ''}` : ''}</span></span>
     <button class="icono" data-editar-atajo="${esc(a.id)}" aria-label="Modificar atajo">✎</button><button class="icono" data-borrar-atajo="${esc(a.id)}" aria-label="Borrar atajo">🗑</button></div>`).join('') || '<p class="nota">No hay atajos.</p>';
   const meses = C.mesesHasta(hoyIso().slice(0, 7), 12).reverse();
-  $('#lista-cierres').innerHTML = meses.map((m) => `<div class="fila-lista"><span>${nombreMes(m)} ${mesCerrado(m) ? '🔒 cerrado' : '<span class="nota">abierto</span>'}</span>
-    <button class="secundario" data-cierre="${m}">${mesCerrado(m) ? 'Reabrir' : 'Cerrar'}</button></div>`).join('');
+  // 2.44.1 (pedido de la usuaria): candado en vez de botón. Cerrado → candado cerrado, tocarlo reabre;
+  // abierto → candado abierto, tocarlo cierra. El texto de la izquierda sigue diciendo el estado.
+  const CAND_CERRADO = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>';
+  const CAND_ABIERTO = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 7.5-2"/></svg>';
+  $('#lista-cierres').innerHTML = meses.map((m) => {
+    const c = mesCerrado(m);
+    const accion = c ? `Reabrir ${nombreMes(m)} (con PIN)` : `Cerrar ${nombreMes(m)} (con PIN)`;
+    return `<div class="fila-lista"><span>${nombreMes(m)} <span class="nota">${c ? 'cerrado' : 'abierto'}</span></span>
+    <button type="button" class="icono candado-mes ${c ? 'cerrado' : 'abierto'}" data-cierre="${m}" title="${accion}" aria-label="${accion}">${c ? CAND_CERRADO : CAND_ABIERTO}</button></div>`;
+  }).join('');
 }
 
 const BASE = ['1', '2', '3', '4', '5', '3.1', '4.9', '5.9'];

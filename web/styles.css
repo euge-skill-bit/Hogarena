@@ -1115,3 +1115,10 @@ summary:hover::before, button:hover > .chev { border-color: var(--texto, #1f2933
 /* 2.42.2, pedido de la usuaria: "Liquidación del mes" con un tono azul claro (distinto del violeta de Clonar). */
 #btn-liquidacion { color: var(--ico-azul); background: var(--ico-azul-f); border-color: color-mix(in srgb, var(--ico-azul) 30%, transparent); }
 #btn-liquidacion:hover:not(:disabled) { background: color-mix(in srgb, var(--ico-azul-f) 70%, var(--ico-azul) 12%); }
+
+/* 2.44.1: Cierres de mes con candado (cerrado ámbar: tocar reabre; abierto verde: tocar cierra). */
+.candado-mes { width: 44px; height: 44px; border-radius: 10px; }
+.candado-mes svg { width: 20px; height: 20px; }
+.candado-mes.cerrado { color: var(--ico-ambar); background: var(--ico-ambar-f); }
+.candado-mes.abierto { color: var(--ico-verde); background: var(--ico-verde-f); }
+.candado-mes:hover { filter: brightness(.95); box-shadow: inset 0 0 0 1px currentColor; }
