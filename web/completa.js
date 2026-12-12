@@ -585,8 +585,8 @@ function renderFlujo() {
   const lista = (xs) => xs.length ? xs.map((x) => `<div class="conc-fila"><span>${esc(x.t)}</span><span class="num">${plata(x.v)}</span></div>`).join('') : '<p class="nota">Nada.</p>';
   $('#ind-flujo').innerHTML = `<div class="conc">
     <div class="conc-fila fuerte"><span>Disponible hoy (efectivo, bancos y billeteras)</span><span class="num">${plata(f.disponible)}</span></div>
-    <h3>Falta cobrar</h3>${lista(f.entradas)}
-    <h3>Falta pagar</h3>${lista(f.salidas)}
+    <div class="flujo-lista"><h3>Falta cobrar</h3>${lista(f.entradas)}
+    <h3>Falta pagar</h3>${lista(f.salidas)}</div>
     <div class="conc-fila fuerte ${C.centavos(f.final) < 0 ? 'negativo' : ''}"><span>Quedaría a fin de ${MESES[Number(f.mes.slice(5)) - 1]}</span><span class="num">${plata(f.final)}</span></div></div>
     <p class="nota">${C.centavos(f.final) < 0 ? '⚠ No alcanza: van a necesitar plata de una inversión, un ahorro o un préstamo, o postergar algún pago. ' : ''}Cuenta los movimientos que se repiten (con monto) que todavía no cargaste, los resúmenes de tarjeta y las cuotas de préstamos que vencen este mes. Los gastos que no se repiten no están: sumá un margen.</p>`;
 }

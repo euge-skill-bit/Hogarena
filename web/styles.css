@@ -823,13 +823,13 @@ label.check input { width: 18px; height: 18px; min-height: 0; }
 .tabla-caja { max-height: var(--alto-caja); }
 .tabla thead th { background: var(--cabeza-tabla); color: #4A5563; }
 .tabla tfoot td, .tabla tfoot th { background: var(--cabeza-tabla); }
-#saldos-cuentas, #patrimonio, #ind-flujo, #ind-tarjetas, #ind-prestamos, #ind-inflacion, #ind-fijos, #ind-categorias,
+#saldos-cuentas, #patrimonio, #ind-tarjetas, #ind-prestamos, #ind-inflacion, #ind-fijos, #ind-categorias,
 #ind-top, #ind-avisos, #cuotas-mes-lista, #recurrentes-lista, #mayor-lista, #clasificadores {
   max-height: var(--alto-caja); overflow: auto; overscroll-behavior: contain;
 }
 #ind-anual .tabla-caja, #ind-inversiones .tabla-caja { max-height: var(--alto-caja); }
 /* Dentro de un recuadro que ya se desplaza, la grilla no lleva su propio scroll (sin scroll doble). */
-:is(#ind-prestamos, #ind-tarjetas, #ind-flujo, #saldos-cuentas, #patrimonio, #cuotas-mes-lista, #recurrentes-lista) .tabla-caja { max-height: none; }
+:is(#ind-prestamos, #ind-tarjetas, #saldos-cuentas, #patrimonio, #cuotas-mes-lista, #recurrentes-lista) .tabla-caja { max-height: none; }
 .ind-medio, .ind-abajo { align-items: stretch; }
 @media (max-width: 700px) {
   :root { --alto-caja: 70vh; }
@@ -889,3 +889,12 @@ button.secundario:is([data-venc-pagar], [data-venc-confirmar], [data-pagar-resum
   .mayor-detalle { display: flex; flex-direction: column; height: calc(var(--alto-caja) + 56px); min-height: 0; }
   .mayor-detalle .tabla-caja { flex: 1; min-height: 0; max-height: none; }
 }
+/* Indicadores (2.36.2, pedido de la usuaria): Gastos por rubro, Dónde más gastan y Avisos con el mismo alto fijo y
+   desplazamiento interno, así Avisos no estira la fila. */
+.ind-abajo > .tarjeta { display: flex; flex-direction: column; height: min(400px, 60vh); min-height: 0; }
+.ind-abajo > .tarjeta > div { flex: 1; min-height: 0; max-height: none; overflow: auto; overscroll-behavior: contain; }
+@media (max-width: 760px) { .ind-abajo > .tarjeta { height: auto; max-height: 70vh; } }
+/* ¿Llegamos a fin de mes? (2.36.2): Disponible hoy y Quedaría a fin de mes siempre a la vista; lo que falta cobrar y
+   pagar se desplaza en el medio. */
+.flujo-lista { max-height: min(340px, 50vh); overflow: auto; overscroll-behavior: contain; border-bottom: 1px solid var(--borde); }
+.flujo-lista h3:first-child { margin-top: 8px; }
