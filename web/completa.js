@@ -1396,6 +1396,12 @@ function renderResumenAPagar() {
   $('#apagar-cuenta').textContent = n;
   $('#apagar-cuenta').setAttribute('aria-label', `${n} para atender`);
   $('#apagar-vacio').hidden = !($('#venc-sec').hidden && $('#recurrentes-mes').hidden && $('#cuotas-mes').hidden);
+  // Índice arriba (2.33.1, pedido de la usuaria: la grilla quedaba larga y no se llegaba a lo de abajo): un botón por
+  // sección visible, con su cantidad o total; lleva a la sección y la abre.
+  const secs = [['venc-sec', 'Facturas', pend.length ? `${pend.length} sin pagar` : ''], ['cuotas-mes', 'Cuotas de tarjeta', $('#cuotas-mes-total').textContent.replace(/^[·\s]+/, '')],
+    ['recurrentes-mes', 'Para confirmar', rec ? String(rec) : '']].filter(([id]) => !$('#' + id).hidden);
+  $('#apagar-indice').hidden = secs.length < 2;
+  $('#apagar-indice').innerHTML = secs.map(([id, t, x]) => `<button type="button" class="chip-ir" data-ir-sec="${id}">${t}${x ? ` <small>${esc(x)}</small>` : ''}</button>`).join('');
 }
 
 /** Avisos: facturas vencidas o que vencen en 3 días. */
@@ -1549,6 +1555,13 @@ document.addEventListener('DOMContentLoaded', () => {
   $('#btn-venc-nueva').addEventListener('click', () => dialogoFactura());
   $('#btn-venc-clonar-todas').addEventListener('click', () => clonarTodas());
   $('#btn-liquidacion').addEventListener('click', abrirLiquidacion);
+  $('#apagar-indice').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-ir-sec]');
+    if (!b) return;
+    const sec = $('#' + b.dataset.irSec);
+    sec.open = true;
+    sec.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  });
   $('#btn-liq-descargar').addEventListener('click', descargarLiquidacion);
   $('#btn-liq-reintegro').addEventListener('click', registrarReintegro);
   $('#btn-venc-confirmar').addEventListener('click', () => confirmarDebitos(app.estado.vencimientos.filter(debitoAConfirmar).map((v) => v.id)));

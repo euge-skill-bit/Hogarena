@@ -783,3 +783,23 @@ label.check input { width: 18px; height: 18px; min-height: 0; }
   .venc-tabla td, .venc-tabla th { padding-left: 8px; padding-right: 8px; }
 }
 .venc-chips { margin: -2px 0 10px; }
+
+/* A pagar (2.33.1): índice de secciones arriba, barra de botones compacta y grilla con alto máximo (desplaza adentro,
+   con el encabezado fijo), así se llega rápido a Cuotas y Para confirmar. */
+.apagar-indice { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 12px; position: sticky; top: 0; z-index: 3; background: var(--fondo, #F6F7F9); padding: 6px 0; }
+.apagar-indice .chip-ir { min-height: 36px; padding: 6px 12px; border-radius: 999px; border: 1px solid #D5DAE1; background: #fff; cursor: pointer; font: inherit; }
+.apagar-indice .chip-ir small { color: var(--suave); margin-left: 4px; }
+.venc-barra { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
+.venc-barra button { margin: 0; }
+#venc-lista .tabla-caja { max-height: min(60vh, 560px); overflow: auto; }
+#venc-lista .venc-tabla thead th { position: sticky; top: 0; z-index: 1; background: #fff; }
+#venc-lista .venc-tabla tfoot td { position: sticky; bottom: 0; background: #fff; }
+@media (max-width: 700px) {
+  .apagar-indice .chip-ir { min-height: 44px; }
+  #venc-lista .tabla-caja { max-height: 65vh; }
+}
+@media (max-width: 700px) {
+  .venc-filtros { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  .venc-filtros select, .venc-filtros input { width: 100%; min-width: 0; max-width: none; }
+  .venc-filtros input[type=search] { grid-column: 1 / -1; }
+}
