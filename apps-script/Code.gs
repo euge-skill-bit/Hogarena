@@ -75,7 +75,7 @@ const HOJAS = {
   // (lo percibido): al pagarlas se carga el gasto directo.
   vencimientos: {
     nombre: 'Vencimientos',
-    cols: ['id', 'concepto', 'cuenta', 'monto', 'vencimiento', 'medio', 'notas', 'pagado', 'usuario', 'actualizado', 'asiento', 'fecha'],
+    cols: ['id', 'concepto', 'cuenta', 'monto', 'vencimiento', 'medio', 'notas', 'pagado', 'usuario', 'actualizado', 'asiento', 'fecha', 'debito'],
     texto: ['id', 'concepto', 'cuenta', 'vencimiento', 'medio', 'notas', 'pagado', 'asiento', 'fecha'],
   },
   historial: {
@@ -598,6 +598,7 @@ const ACCIONES = {
       id: texto(d.id, 30) || nuevoId(), concepto: texto(d.concepto, 80), cuenta: texto(d.cuenta, 20),
       monto: redondear(num(d.monto)), fecha: texto(d.fecha, 10) || hoy(), vencimiento: texto(d.vencimiento, 10),
       medio: texto(d.medio, 20), notas: texto(d.notas, 200), pagado: '', asiento: '', usuario, actualizado: ahoraIso(),
+      debito: d.debito ? 'si' : '', // v20: se paga sola por débito automático en `medio` (se confirma desde la app)
     };
     if (!v.concepto) throw new Error('Falta el concepto de la factura');
     if (!/^\d{4}-\d{2}-\d{2}$/.test(v.fecha)) throw new Error('Falta la fecha de la factura');
@@ -607,6 +608,7 @@ const ACCIONES = {
     const hoja = (c) => !Object.keys(cuentas).some((k) => cuentas[k].padre === c);
     if (!cuentas[v.cuenta] || cuentas[v.cuenta].tipo !== 'gasto' || !hoja(v.cuenta)) throw new Error('Elegí la categoría de gasto de la factura');
     if (v.medio && !cuentas[v.medio]) throw new Error('El medio de pago no existe');
+    if (v.debito && !v.medio) throw new Error('Con débito automático, elegí la cuenta donde se debita');
     const ya = leer('vencimientos').find((x) => x.id === v.id);
     const filas = leer('asientos');
     if (ya && pagoVigente(ya, filas)) throw new Error('Esa factura ya está pagada: para cambiarla, borrá el pago.');
@@ -619,7 +621,7 @@ const ACCIONES = {
         || (d.deuda && String(d.deuda) !== deudaAntes)) {
         throw new Error('El gasto de esa factura es de un mes cerrado: solo se pueden cambiar el medio y las notas. Para corregir el resto, borrala (se anula) y anotala de nuevo.');
       }
-      Object.assign(ya, { medio: v.medio, notas: v.notas, usuario, actualizado: v.actualizado });
+      Object.assign(ya, { medio: v.medio, notas: v.notas, debito: v.debito, usuario, actualizado: v.actualizado });
       escribir('vencimientos', ya);
       return { id: ya.id, asiento: ya.asiento };
     }
@@ -1017,7 +1019,7 @@ function estado(mes) {
     pendientesConciliar,
     anulados,
     ejercicios: ejerciciosCerrados(todas),
-    version: 19,
+    version: 20,
   };
 }
 
@@ -1065,7 +1067,7 @@ function facturasEstado(filas) {
     .map((v) => ({
       id: v.id, concepto: v.concepto, cuenta: v.cuenta, monto: num(v.monto), fecha: v.fecha || '', vencimiento: v.vencimiento,
       medio: v.medio, notas: v.notas, pagado: v.pagado, usuario: v.usuario, asiento: v.asiento || '', deuda: deudaDe[v.asiento] || '',
-      medioPago: v.pagado ? haberDe[v.pagado] || '' : '',
+      medioPago: v.pagado ? haberDe[v.pagado] || '' : '', debito: v.debito === 'si' ? 'si' : '',
     }));
 }
 

@@ -785,7 +785,14 @@ const mesGastoFactura = (v) => (v.asiento ? String(v.fecha || '').slice(0, 7) : 
 const mesFactura = (v) => v.vencimiento.slice(0, 7);
 // Con mayúscula inicial (pedido de la usuaria): "Dic 26".
 const mesCorto = (m) => { const n = MESES[Number(m.slice(5, 7)) - 1]; return `${n.charAt(0).toUpperCase()}${n.slice(1, 3)} ${m.slice(2, 4)}`; };
-const estadoFactura = (v) => (v.pagado ? 'pagada' : diasHasta(v.vencimiento) < 0 ? 'vencida' : 'pendiente');
+/**
+ * Débito automático (2.30.0, script v20, decisión de la usuaria): la factura se paga sola el día del vencimiento con
+ * `medio`. Desde ese día queda "Débito a confirmar" hasta que se confirma (un toque, o todos juntos): no se registra solo
+ * porque el débito puede rebotar o venir por otro monto, y se controla contra el extracto.
+ */
+const hayDebitos = () => ((app.estado && app.estado.version) || 0) >= 20;
+const debitoAConfirmar = (v) => !v.pagado && v.debito === 'si' && !!v.medio && diasHasta(v.vencimiento) <= 0;
+const estadoFactura = (v) => (v.pagado ? 'pagada' : debitoAConfirmar(v) ? 'confirmar' : diasHasta(v.vencimiento) < 0 ? 'vencida' : 'pendiente');
 
 /** Columnas de la grilla: clave, título y valor para ordenar. */
 const COLS_FACTURAS = [
@@ -796,7 +803,7 @@ const COLS_FACTURAS = [
   ['deuda', 'Cuenta a pagar', (v) => sinAcentos(nombreCuenta(v.deuda) || '')],
   ['medio', 'Medio de pago', (v) => sinAcentos(nombreCuenta(medioFactura(v)) || '')],
   ['monto', 'Monto', (v) => Number(v.monto) || 0],
-  ['estado', 'Estado', (v) => ({ vencida: 0, pendiente: 1, pagada: 2 })[estadoFactura(v)]],
+  ['estado', 'Estado', (v) => ({ confirmar: 0, vencida: 0, pendiente: 1, pagada: 2 })[estadoFactura(v)]],
 ];
 
 /** Filtros de la grilla (en memoria, por pantalla): mes, estado, categoría, cuenta a pagar, medio y texto. */
@@ -808,13 +815,13 @@ function filtrosFacturas(todas) {
   const porNombre = (cods) => cods.map((c) => [c, nombreCuenta(c) || c]).sort((a, b) => a[1].localeCompare(b[1], 'es'));
   $('#venc-filtros').innerHTML = `
     <select data-vf="mes" aria-label="Mes">${opciones(unicos(mesFactura).sort().map((m) => [m, mesCorto(m)]), f.mes, 'Todos los meses')}</select>
-    <select data-vf="estado" aria-label="Estado">${opciones([['pagada', 'Pagadas'], ['pendiente', 'Pendientes'], ['sin', 'Sin pagar (pendientes y vencidas)'], ['vencida', 'Vencidas']], f.estado, 'Todos los estados')}</select>
+    <select data-vf="estado" aria-label="Estado">${opciones([['confirmar', 'Débitos a confirmar'], ['pagada', 'Pagadas'], ['pendiente', 'Pendientes'], ['sin', 'Sin pagar (pendientes y vencidas)'], ['vencida', 'Vencidas']], f.estado, 'Todos los estados')}</select>
     <select data-vf="cuenta" aria-label="Categoría">${opciones(porNombre(unicos((v) => v.cuenta)), f.cuenta, 'Todas las categorías')}</select>
     <select data-vf="deuda" aria-label="Cuenta a pagar">${opciones(porNombre(unicos((v) => v.deuda)), f.deuda, 'Todas las cuentas a pagar')}</select>
     <select data-vf="medio" aria-label="Medio de pago">${opciones(porNombre(unicos((v) => medioFactura(v))), f.medio, 'Todos los medios')}</select>
     <input data-vf="texto" type="search" placeholder="Buscar concepto o nota" aria-label="Buscar concepto o nota" value="${esc(f.texto)}">
 `;
-  const ESTADOS = { sin: 'Sin pagar', pendiente: 'Pendientes', vencida: 'Vencidas', pagada: 'Pagadas' };
+  const ESTADOS = { sin: 'Sin pagar', confirmar: 'Débitos a confirmar', pendiente: 'Pendientes', vencida: 'Vencidas', pagada: 'Pagadas' };
   const etiquetas = { mes: mesCorto, estado: (x) => ESTADOS[x], cuenta: nombreCuenta, deuda: nombreCuenta, medio: nombreCuenta, texto: (x) => `"${x}"` };
   const chips = Object.keys(etiquetas).filter((k) => f[k] && String(f[k]).trim())
     .map((k) => `<span class="chip">${esc(etiquetas[k](f[k]) || f[k])}<button type="button" data-vf-quitar="${k}" aria-label="Quitar filtro">×</button></span>`);
@@ -838,6 +845,9 @@ function renderFacturas() {
   const todas = app.estado.vencimientos.slice();
   const lista = filtrosFacturas(todas);
   app.vencLista = lista;
+  const aConfirmar = todas.filter(debitoAConfirmar).length;
+  $('#btn-venc-confirmar').hidden = !aConfirmar;
+  $('#btn-venc-confirmar').textContent = `✓ Confirmar débitos (${aConfirmar})`;
   const f = app.vencF;
   const col = COLS_FACTURAS.find((c) => c[0] === f.orden) || COLS_FACTURAS[1];
   lista.sort((a, b) => {
@@ -848,10 +858,14 @@ function renderFacturas() {
   const filas = lista.map((v) => {
     const n = diasHasta(v.vencimiento);
     // Los mismos tres estados que el filtro: Pendiente (con cuántos días faltan si son 3 o menos), Vencida, Pagada.
-    const cuando = v.pagado ? '<span class="etiqueta">Pagada</span>' : n < 0 ? '<span class="etiqueta negativo">Vencida</span>'
-      : `<span class="nota">Pendiente</span>${n === 0 ? ' <span class="etiqueta">vence hoy</span>' : n <= 3 ? ` <span class="etiqueta">en ${n} ${n === 1 ? 'día' : 'días'}</span>` : ''}`;
+    const deb = v.debito === 'si' && !v.pagado ? ' <span class="etiqueta">débito aut.</span>' : '';
+    const cuando = v.pagado ? '<span class="etiqueta">Pagada</span>' : debitoAConfirmar(v) ? '<span class="etiqueta negativo">Débito a confirmar</span>'
+      : n < 0 ? '<span class="etiqueta negativo">Vencida</span>'
+        : `<span class="nota">Pendiente</span>${deb}${n === 0 ? ' <span class="etiqueta">vence hoy</span>' : n <= 3 ? ` <span class="etiqueta">en ${n} ${n === 1 ? 'día' : 'días'}</span>` : ''}`;
     const acciones = (v.pagado ? ''
-      : '<button type="button" class="secundario" data-venc-pagar>Pagar</button><button type="button" class="icono" data-venc-editar aria-label="Modificar" title="Modificar">✎</button><button type="button" class="icono" data-venc-borrar aria-label="Borrar" title="Borrar">🗑</button>')
+      : (debitoAConfirmar(v) ? '<button type="button" class="secundario" data-venc-confirmar title="Registrar el pago por débito con la fecha del vencimiento">Confirmar débito</button>'
+        : '<button type="button" class="secundario" data-venc-pagar>Pagar</button>')
+      + '<button type="button" class="icono" data-venc-editar aria-label="Modificar" title="Modificar">✎</button><button type="button" class="icono" data-venc-borrar aria-label="Borrar" title="Borrar">🗑</button>')
       + '<button type="button" class="icono" data-venc-repetir aria-label="Repetir: anotar otra igual" title="Repetir: anotar otra igual">↻</button><button type="button" class="icono" data-venc-clonar aria-label="Clonar para el resto del año" title="Clonar para el resto del año">⧉</button>';
     return `<tr data-venc="${esc(v.id)}"${v.pagado ? ' class="hecho"' : ''}><td data-l="Mes" class="v-mes">${mesCorto(mesFactura(v))}</td><td data-l="Vence">${fechaDMA(v.vencimiento)}</td>
       <td class="v-concepto">${esc(v.concepto)}${v.notas ? `<br><small class="nota">${esc(v.notas)}</small>` : ''}</td>
@@ -890,6 +904,8 @@ async function dialogoFactura(base = {}) {
   $('#venc-monto').value = Number(base.monto) ? formato.format(Number(base.monto)) : '';
   $('#venc-fecha').value = base.vencimiento || '';
   $('#venc-medio').innerHTML = opcionesAgrupadas(medios().concat(tarjetas()), base.medio || '', 'Lo decido al pagar');
+  $('#venc-campo-debito').hidden = !hayDebitos();
+  $('#venc-debito').checked = base.debito === 'si';
   $('#venc-notas').value = base.notas || '';
   ['#venc-concepto', '#venc-cuenta', '#venc-deuda', '#venc-monto', '#venc-fecha'].forEach((s) => { $(s).disabled = cerrado; });
   dlg.returnValue = '';
@@ -900,8 +916,9 @@ async function dialogoFactura(base = {}) {
   const datos = {
     id: base.id || nuevoId(), concepto: $('#venc-concepto').value.trim(), cuenta: $('#venc-cuenta').value, deuda: cerrado ? '' : $('#venc-deuda').value,
     monto: leerMonto($('#venc-monto').value) || 0, vencimiento: $('#venc-fecha').value,
-    medio: $('#venc-medio').value, notas: $('#venc-notas').value.trim(),
+    medio: $('#venc-medio').value, notas: $('#venc-notas').value.trim(), debito: hayDebitos() && $('#venc-debito').checked ? 'si' : '',
   };
+  if (datos.debito && !datos.medio) { toast('Con débito automático, elegí en "Medio de pago" la cuenta o tarjeta donde se debita', true); return; }
   if (!datos.concepto || !datos.vencimiento) { toast('Faltan el concepto o el vencimiento', true); return; }
   // Sin fecha de factura (pedido de la usuaria, 2.29.7): el gasto va al día 1 del mes del vencimiento, el mismo mes de la
   // columna Mes y de las compensaciones. Si se modifica sin cambiar el mes del vencimiento, conserva la fecha que tenía.
@@ -1011,6 +1028,51 @@ async function pagarFactura(id) {
   } catch (e) { toast(e.message, true); }
 }
 
+/**
+ * Confirmar débitos automáticos: registra el pago de cada factura con su medio y la fecha del vencimiento (si ese mes
+ * está cerrado, con la de hoy). Mismo asiento que "Pagar": cuenta a pagar (D) / medio (H). Uno por uno, encolable.
+ */
+async function confirmarDebitos(ids) {
+  const hoy = hoyIso();
+  const lista = ids.map((id) => app.estado.vencimientos.find((x) => x.id === id)).filter((v) => v && debitoAConfirmar(v));
+  if (!lista.length) { toast('No hay débitos para confirmar.', true); return; }
+  const malas = lista.filter((v) => (v.asiento && !v.deuda) || monedaDe(v.medio) || !Number(v.monto));
+  if (malas.length) { toast(`Revisá ${malas.map((v) => `"${v.concepto}"`).join(', ')} con ✎ (falta el monto, la cuenta a pagar o el medio es en otra moneda), o pagalas con Pagar.`, true); return; }
+  const fechaDe = (v) => (!mesCerrado(v.vencimiento.slice(0, 7)) ? v.vencimiento : !mesCerrado(hoy.slice(0, 7)) ? hoy : '');
+  if (lista.some((v) => !fechaDe(v))) { toast(`El mes de hoy (${nombreMes(hoy.slice(0, 7))}) está cerrado: abrilo para registrar los débitos.`, true); return; }
+  const total = lista.reduce((s, v) => s + C.centavos(v.monto), 0);
+  const detalle = lista.map((v) => `${v.concepto} ${plata(v.monto)} (${fechaDMA(fechaDe(v))}, ${nombreCuenta(v.medio)})`).join('; ');
+  const ok = await pedir({
+    titulo: lista.length === 1 ? 'Confirmar el débito' : `Confirmar ${lista.length} débitos`,
+    texto: `Se registra el pago por débito automático de: ${detalle}. Total ${plata(C.pesos(total))}. Cada pago cancela la deuda de su factura con la cuenta donde se debitó. Si en el extracto el monto fue otro, cancelá y corregilo con ✎ antes de confirmar.`,
+    boton: lista.length === 1 ? 'Confirmar' : `Confirmar ${lista.length}`,
+  });
+  if (!ok) return;
+  let hechos = 0;
+  const ids2 = [];
+  try {
+    for (const v of lista) {
+      const datos = {
+        id: nuevoId(), fecha: fechaDe(v), concepto: ('Pago ' + v.concepto).slice(0, 100), tipo: v.asiento ? 'transferencia' : 'gasto', cuotas: '',
+        notas: `Débito automático, factura que vencía el ${fechaDMA(v.vencimiento)}`.slice(0, 200), origen: 'manual',
+        vencimiento: v.asiento ? '' : v.vencimiento, lineas: lineasPagoFactura(v, v.medio, 0, ''), pagaVencimiento: v.id,
+      };
+      if (lista.length > 1) toast(`Confirmando ${hechos + 1} de ${lista.length}…`);
+      const j = await api('asientoGuardar', datos);
+      ids2.push([datos.id, j.offline]);
+      hechos++;
+    }
+    render();
+    const offline = ids2.some((x) => x[1]);
+    ofrecerDeshacer(`${hechos === 1 ? 'Débito confirmado' : `${hechos} débitos confirmados`}${offline ? ' (sin conexión: se envía después)' : ' ✓'}`,
+      () => Promise.all(ids2.map(([id]) => api('asientoBorrar', { id }))).then(render));
+    if (!offline) refrescarPronto();
+  } catch (e) {
+    render();
+    toast(`Se confirmaron ${hechos} de ${lista.length}. Falló: ${e.message}`, true);
+  }
+}
+
 /** Misma fecha corrida `k` meses (el día se ajusta al último del mes si no existe, ej. 31 → 28/02). */
 function sumarMeses(fecha, k) {
   let mes = fecha.slice(0, 7);
@@ -1056,7 +1118,7 @@ function planClon(v, claves, anioPedido) {
     if (mesCerrado(fecha.slice(0, 7)) || claves.has(clave)) { salteadas.push(nombreMes(vencimiento.slice(0, 7))); continue; }
     claves.add(clave);
     nuevas.push({ id: nuevoId(), concepto: v.concepto, cuenta: v.cuenta, deuda: v.deuda || '', monto: Number(v.monto), fecha,
-      vencimiento, medio: v.medio || '', notas: v.notas || '' });
+      vencimiento, medio: v.medio || '', notas: v.notas || '', debito: v.debito || '' });
   }
   return { anio, nuevas, salteadas };
 }
@@ -1170,6 +1232,8 @@ function avisosFacturas(avisos) {
   facturasPendientes().forEach((v) => {
     const n = diasHasta(v.vencimiento);
     const m = Number(v.monto) ? ` (${plata(v.monto)})` : '';
+    if (debitoAConfirmar(v)) { avisos.push(['🏦', `Débito de ${v.concepto}${m} del ${fechaDMA(v.vencimiento)} en ${nombreCuenta(v.medio)}: confirmalo en A pagar cuando lo veas en el extracto.`]); return; }
+    if (v.debito === 'si') { if (n <= 3) avisos.push(['🏦', `${v.concepto}${m} se debita ${n === 0 ? 'hoy' : `en ${n} ${n === 1 ? 'día' : 'días'}`} de ${nombreCuenta(v.medio)}: que haya saldo.`]); return; }
     if (n < 0) avisos.push(['🧾', `${v.concepto}${m} venció el ${fechaDMA(v.vencimiento)} y no está pagada (Movimientos › Facturas a pagar).`]);
     else if (n <= 3) avisos.push(['🧾', `${v.concepto}${m} ${n === 0 ? 'vence hoy' : `vence en ${n} ${n === 1 ? 'día' : 'días'}`}.`]);
   });
@@ -1313,6 +1377,7 @@ document.addEventListener('DOMContentLoaded', () => {
   $('#btn-arranque').addEventListener('click', abrirArranque);
   $('#btn-venc-nueva').addEventListener('click', () => dialogoFactura());
   $('#btn-venc-clonar-todas').addEventListener('click', () => clonarTodas());
+  $('#btn-venc-confirmar').addEventListener('click', () => confirmarDebitos(app.estado.vencimientos.filter(debitoAConfirmar).map((v) => v.id)));
   // Filtros y orden de la grilla de facturas (2.29.0).
   $('#venc-filtros').addEventListener('change', (e) => { const k = e.target.dataset.vf; if (k && k !== 'texto') { app.vencF[k] = e.target.value; renderFacturas(); } });
   $('#venc-filtros').addEventListener('input', (e) => {
@@ -1340,12 +1405,13 @@ document.addEventListener('DOMContentLoaded', () => {
     if (!fila) return;
     const id = fila.dataset.venc;
     if (e.target.closest('[data-venc-pagar]')) pagarFactura(id);
+    else if (e.target.closest('[data-venc-confirmar]')) confirmarDebitos([id]);
     else if (e.target.closest('[data-venc-editar]')) dialogoFactura(app.estado.vencimientos.find((v) => v.id === id));
     else if (e.target.closest('[data-venc-borrar]')) borrarFactura(id);
     else if (e.target.closest('[data-venc-clonar]')) clonarFacturaAnio(id);
     else if (e.target.closest('[data-venc-repetir]')) {
       const v = app.estado.vencimientos.find((x) => x.id === id);
-      if (v) dialogoFactura({ concepto: v.concepto, cuenta: v.cuenta, deuda: v.deuda, medio: v.medio, monto: v.monto, notas: v.notas });
+      if (v) dialogoFactura({ concepto: v.concepto, cuenta: v.cuenta, deuda: v.deuda, medio: v.medio, monto: v.monto, notas: v.notas, debito: v.debito });
     }
   });
   $('#arr-mes').addEventListener('change', renderArranque);
