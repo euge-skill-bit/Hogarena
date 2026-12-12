@@ -799,6 +799,8 @@ const hayDebitos = () => ((app.estado && app.estado.version) || 0) >= 20;
  */
 const hayCompartidas = () => ((app.estado && app.estado.version) || 0) >= 21;
 const hayPagaOtro = () => ((app.estado && app.estado.version) || 0) >= 22;
+/** v23: una factura pagada se puede marcar como compartida (y cambiar sus notas). */
+const hayCompartirPagada = () => ((app.estado && app.estado.version) || 0) >= 23;
 /** Lo que le toca a la casa de una factura (2.33.3, pedido de la usuaria): el total menos la parte de la otra persona. */
 const miParte = (v) => (v.comparte ? C.pesos(C.centavos(v.monto) - C.centavos(parteAjena(v.monto, v.parte))) : Number(v.monto) || 0);
 const parteAjena = (monto, parte) => C.pesos(Math.round(C.centavos(monto) * (Number(parte) || 0) / 100));
@@ -876,7 +878,7 @@ function renderFacturas() {
       : v.paga === 'otro' ? `<span class="etiqueta" title="Tu parte (${plata(C.pesos(C.centavos(v.monto) - C.centavos(parteAjena(v.monto, v.parte))))}) se la debés en ${esc(nombreCuenta(v.comparte))}">La paga la otra persona</span>` : debitoAConfirmar(v) ? '<span class="etiqueta negativo">Débito a confirmar</span>'
       : n < 0 ? '<span class="etiqueta negativo">Vencida</span>'
         : `<span class="nota">Pendiente</span>${deb}${n === 0 ? ' <span class="etiqueta">vence hoy</span>' : n <= 3 ? ` <span class="etiqueta">en ${n} ${n === 1 ? 'día' : 'días'}</span>` : ''}`;
-    const acciones = (v.pagado ? ''
+    const acciones = (v.pagado ? (hayCompartirPagada() ? '<button type="button" class="icono" data-venc-editar aria-label="Modificar (notas y si es compartida)" title="Modificar (notas y si es compartida)">✎</button>' : '')
       : (v.paga === 'otro' ? '' : debitoAConfirmar(v) ? '<button type="button" class="secundario" data-venc-confirmar title="Registrar el pago por débito con la fecha del vencimiento">Confirmar débito</button>'
         : '<button type="button" class="secundario" data-venc-pagar>Pagar</button>')
       + '<button type="button" class="icono" data-venc-editar aria-label="Modificar" title="Modificar">✎</button><button type="button" class="icono" data-venc-borrar aria-label="Borrar" title="Borrar">🗑</button>')
@@ -900,12 +902,16 @@ function renderFacturas() {
 
 async function dialogoFactura(base = {}) {
   if (!hayVencimientos()) { toast('Para las facturas a pagar hay que pegar el script nuevo de la planilla (versión 18).', true); return; }
-  if (base.pagado) { toast('Esa factura ya está pagada: para cambiarla, borrá el pago (la factura vuelve a quedar pendiente).', true); return; }
+  const pagada = !!(base.id && base.pagado);
+  if (pagada && !hayCompartirPagada()) { toast('Esa factura ya está pagada: para cambiarla, borrá el pago (la factura vuelve a quedar pendiente).', true); return; }
   const dlg = $('#dlg-venc');
   // Gasto en un mes cerrado: solo se cambian el medio previsto y las notas (el asiento no se toca).
   const cerrado = !!(base.id && mesGastoFactura(base) && mesCerrado(mesGastoFactura(base)));
-  $('#venc-titulo').textContent = base.id ? 'Modificar la factura' : 'Anotar una factura a pagar';
-  $('#venc-nota').textContent = cerrado
+  $('#venc-titulo').textContent = pagada ? 'Modificar la factura pagada' : base.id ? 'Modificar la factura' : 'Anotar una factura a pagar';
+  $('#venc-nota').textContent = pagada
+    ? (cerrado ? `Esta factura ya está pagada y su gasto quedó en ${nombreMes(mesGastoFactura(base))}, que está cerrado: solo podés cambiar las notas.`
+      : 'Esta factura ya está pagada: podés cambiar las notas y marcarla como compartida (tu parte queda como gasto y la de la otra persona pasa a la cuenta corriente, a cobrar). El pago no cambia. Para cambiar el resto, borrá el pago.')
+    : cerrado
     ? `El gasto de esta factura quedó en ${nombreMes(mesGastoFactura(base))}, que está cerrado: solo podés cambiar el medio previsto y las notas. Para corregir el resto, borrala (se anula) y anotala de nuevo.`
     : base.id && !base.asiento
       ? 'Esta factura se anotó sin asiento (versión anterior). Al guardarla se registra el gasto en el mes del vencimiento, contra "Servicios e impuestos a pagar".'
@@ -948,10 +954,12 @@ async function dialogoFactura(base = {}) {
   $('#venc-compartida').disabled = cerrado;
   $('#venc-parte').disabled = cerrado;
   $('#venc-comparte').disabled = cerrado;
-  $('#venc-paga').disabled = cerrado;
+  $('#venc-paga').disabled = cerrado || pagada;
   $('#venc-debito').checked = base.debito === 'si';
+  $('#venc-debito').disabled = pagada;
+  $('#venc-medio').disabled = pagada;
   $('#venc-notas').value = base.notas || '';
-  ['#venc-concepto', '#venc-cuenta', '#venc-deuda', '#venc-monto', '#venc-fecha'].forEach((s) => { $(s).disabled = cerrado; });
+  ['#venc-concepto', '#venc-cuenta', '#venc-deuda', '#venc-monto', '#venc-fecha'].forEach((s) => { $(s).disabled = cerrado || pagada; });
   dlg.returnValue = '';
   dlg.showModal();
   $(cerrado ? '#venc-medio' : '#venc-concepto').focus();
@@ -983,7 +991,7 @@ async function dialogoFactura(base = {}) {
     const r = await api('vencimientoGuardar', datos);
     await cargar();
     const deuda = datos.paga === 'otro' ? nombreCuenta(datos.comparte) || 'la cuenta corriente' : nombreCuenta(r.deuda || '') || 'Servicios e impuestos a pagar';
-    toast(cerrado ? 'Factura modificada ✓'
+    toast(pagada ? (datos.compartida ? `Factura marcada como compartida ✓: ${plata(parteAjena(datos.monto, datos.parte))} pasan a ${nombreCuenta(datos.comparte) || 'la cuenta corriente'}` : 'Factura modificada ✓') : cerrado ? 'Factura modificada ✓'
       : `${base.id ? 'Factura modificada' : 'Factura anotada'} ✓: gasto de ${nombreMes(datos.fecha.slice(0, 7))} contra ${deuda}`);
   } catch (e) { toast(e.message, true); }
 }

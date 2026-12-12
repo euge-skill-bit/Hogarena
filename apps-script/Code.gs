@@ -632,9 +632,33 @@ const ACCIONES = {
     }
     const ya = leer('vencimientos').find((x) => x.id === v.id);
     const filas = leer('asientos');
-    if (ya && pagoVigente(ya, filas)) throw new Error('Esa factura ya está pagada: para cambiarla, borrá el pago.');
     const viejas = ya && ya.asiento ? filas.filter((f) => f.id === ya.asiento) : [];
     const cerrados = mesesCerrados();
+    if (ya && pagoVigente(ya, filas)) {
+      // v23 (pedido de la usuaria): una factura pagada solo puede marcarse (o desmarcarse) como compartida y cambiar
+      // las notas. El gasto se rearma con la parte ajena en la cuenta corriente; la deuda sigue por el total, así el
+      // pago (deuda / medio) no cambia. Si el gasto es de un mes cerrado, no se toca.
+      if (!viejas.length) throw new Error('Esa factura se pagó como gasto directo (versión anterior): no se puede marcar como compartida.');
+      const nada = v.concepto !== ya.concepto || v.cuenta !== ya.cuenta || v.monto !== num(ya.monto) || v.vencimiento !== ya.vencimiento || v.paga;
+      if (nada) throw new Error('Esa factura ya está pagada: solo se pueden cambiar las notas y si es compartida. Para cambiar el resto, borrá el pago.');
+      const cambia = v.comparte !== (ya.comparte || '') || num(v.parte) !== num(ya.parte);
+      if (cambia && cerrados.has(viejas[0].fecha.slice(0, 7))) {
+        throw new Error('El gasto de esa factura es de un mes cerrado: no se puede marcar como compartida. Cargá el reintegro de la otra persona como Ingreso o reabrí el mes.');
+      }
+      Object.assign(ya, { notas: v.notas, comparte: v.comparte, parte: v.comparte ? v.parte : 0, usuario, actualizado: v.actualizado });
+      if (cambia) {
+        const deudaPaga = (viejas.find((f) => num(f.haber) && cuentas[f.cuenta] && cuentas[f.cuenta].tipo === 'pasivo') || {}).cuenta;
+        if (!deudaPaga) throw new Error('No se encontró la cuenta a pagar del gasto de esa factura.');
+        const dd = ya.vencimiento.split('-').reverse().join('/');
+        ACCIONES.asientoGuardar({
+          id: ya.asiento, fecha: viejas[0].fecha, concepto: ya.concepto, tipo: 'gasto', cuotas: '', origen: 'manual', vencimiento: ya.vencimiento,
+          notas: ('Factura a pagar, vence el ' + dd + (ya.comparte ? ' · compartida, ' + num(ya.parte) + ' % a cobrar' : '') + (ya.notas ? ' · ' + ya.notas : '')).slice(0, 200),
+          lineas: lineasFactura(Object.assign({}, ya, { monto: num(ya.monto), paga: '' }), deudaPaga), _factura: true,
+        }, usuario);
+      }
+      escribir('vencimientos', ya);
+      return { id: ya.id, asiento: ya.asiento, deuda: '' };
+    }
     if (viejas.length && cerrados.has(viejas[0].fecha.slice(0, 7))) {
       // El gasto quedó en un mes cerrado: no se toca el asiento; solo lo que no es contable.
       const deudaAntes = (viejas.find((f) => num(f.haber)) || {}).cuenta;
@@ -1040,7 +1064,7 @@ function estado(mes) {
     pendientesConciliar,
     anulados,
     ejercicios: ejerciciosCerrados(todas),
-    version: 22,
+    version: 23,
   };
 }
 
