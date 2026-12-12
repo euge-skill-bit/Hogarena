@@ -803,3 +803,15 @@ label.check input { width: 18px; height: 18px; min-height: 0; }
   .venc-filtros select, .venc-filtros input { width: 100%; min-width: 0; max-width: none; }
   .venc-filtros input[type=search] { grid-column: 1 / -1; }
 }
+
+/* Todas las grillas con alto máximo (2.33.2, pedido de la usuaria: "van a crecer mucho"): se desplazan adentro, con el
+   encabezado (y el pie de totales) siempre a la vista, igual que la de facturas. En la Balance la primera columna
+   también queda fija, así que la esquina va por encima de las dos. */
+.tabla-caja { max-height: min(65vh, 620px); overflow: auto; }
+.dialogo .tabla-caja { max-height: 50vh; }
+.tabla thead th { position: sticky; top: 0; z-index: 2; }
+.tabla tfoot td, .tabla tfoot th { position: sticky; bottom: 0; z-index: 2; background: #FAFBFC; }
+#tabla-balance thead th:first-child { z-index: 3; }
+@media (max-width: 700px) {
+  .tabla-caja { max-height: 70vh; }
+}

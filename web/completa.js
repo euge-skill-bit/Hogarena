@@ -1172,7 +1172,7 @@ function renderLiquidacion() {
   app.liq = d;
   const filas = (xs, conValor) => xs.map((x) => `<tr><td>${x.vencimiento ? fechaDMA(x.vencimiento) : fechaDMA(x.fecha)}</td><td>${esc(x.concepto)}</td>${conValor ? `<td class="num">${x.valor ? plata(x.valor) : ''}</td>` : ''}<td class="num">${plata(x.monto)}</td></tr>`).join('')
     || `<tr><td colspan="${conValor ? 4 : 3}" class="nota">Nada este mes.</td></tr>`;
-  const seccion = (titulo, xs, total, conValor, col) => `<h3>${titulo}</h3><div class="tabla-scroll"><table class="tabla"><thead><tr><th>Fecha</th><th>Concepto</th>${conValor ? '<th class="num">Valor factura</th>' : ''}<th class="num">${col}</th></tr></thead>
+  const seccion = (titulo, xs, total, conValor, col) => `<h3>${titulo}</h3><div class="tabla-caja"><table class="tabla"><thead><tr><th>Fecha</th><th>Concepto</th>${conValor ? '<th class="num">Valor factura</th>' : ''}<th class="num">${col}</th></tr></thead>
     <tbody>${filas(xs, conValor)}</tbody><tfoot><tr><td colspan="${conValor ? 3 : 2}">Subtotal</td><td class="num">${plata(total)}</td></tr></tfoot></table></div>`;
   const nombre = nombreCuenta(cta);
   const queda = C.centavos(d.final);
