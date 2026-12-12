@@ -2,7 +2,7 @@
 // App web sin compilación: habla con un Apps Script pegado a una planilla de Google Sheets.
 'use strict';
 
-const VERSION = '2.37.4';
+const VERSION = '2.37.5';
 // Versión mínima del script que esta app necesita (la manda `estado`).
 const VERSION_SCRIPT = 24;
 const LS_CONFIG = 'hog.config';
@@ -184,6 +184,11 @@ const bienes = () => ordenar(cuentas().filter((c) => c.uso === 'bien' && activa(
 const NOMBRE_BIENES = 'Bienes de uso';
 const esGrupoBienes = (c) => !!c && c.padre === '1' && !c.uso && /bien/i.test(c.nombre);
 const grupoBienes = () => hijos('1').find((c) => esGrupoBienes(c) && activa(c));
+// 2.37.5, pedido de la usuaria contadora: los créditos a cobrar (activo corriente) van dentro del rubro "Créditos",
+// igual que los bienes dentro de "Bienes de uso"; "＋ Crédito a cobrar" lo crea si todavía no existe.
+const NOMBRE_CREDITOS = 'Créditos';
+const esGrupoCreditos = (c) => !!c && c.padre === '1' && !c.uso && /^cr[eé]ditos?\b/i.test(c.nombre);
+const grupoCreditos = () => hijos('1').find((c) => esGrupoCreditos(c) && activa(c));
 const categoriasGasto = () => hojas('5').filter((c) => c.codigo !== C.ARQUEO_FALTANTE);
 const categoriasIngreso = () => hojas('4').filter((c) => c.codigo !== C.ARQUEO_SOBRANTE);
 const rubros = (raiz) => hijos(raiz).filter((c) => c.codigo !== raiz + '.9');
@@ -3117,6 +3122,7 @@ function tipoParaGrupo(c) {
   }
   if (/pr[eé]stamo/i.test(c.nombre)) return 'prestamo';
   if (esGrupoBienes(c)) return 'bien';
+  if (esGrupoCreditos(c)) return 'credito';
   const pasivo = c.codigo.charAt(0) === '2';
   if (pasivo && /tarjeta/i.test(c.nombre)) return 'tarjeta';
   if (!pasivo && /invers/i.test(c.nombre)) return 'inversion';
@@ -3456,6 +3462,7 @@ async function dialogoCuenta(tipo, codigo, opciones = {}) {
   $('#cuenta-fijo').checked = !!(editando && editando.fijo === 'si');
   let padres = [];
   if (tipo === 'medio' || tipo === 'inversion' || tipo === 'credito') padres = ['1'].concat(hijos('1').filter((c) => !c.uso && !esGrupoBienes(c)).map((c) => c.codigo));
+  if (tipo === 'credito' && !grupoCreditos()) padres = ['+creditos'].concat(padres);
   // Bienes: van dentro de "Bienes de uso"; si todavía no existe, se ofrece crearlo junto con el bien.
   if (tipo === 'bien') padres = (grupoBienes() ? [] : ['+bienes']).concat(hijos('1').filter((c) => !c.uso && activa(c)).map((c) => c.codigo), ['1']);
   if (eligeUso) padres = [codigo];
@@ -3465,8 +3472,9 @@ async function dialogoCuenta(tipo, codigo, opciones = {}) {
   const sugerido = codigo && padres.includes(codigo) ? codigo : tipo === 'medio' ? (hijos('1').find((c) => /dispon/i.test(c.nombre)) || {}).codigo
     : tipo === 'tarjeta' ? (hijos('2').find((c) => /tarjeta/i.test(c.nombre)) || {}).codigo
       : tipo === 'inversion' ? (hijos('1').find((c) => /invers/i.test(c.nombre)) || {}).codigo
-        : tipo === 'bien' ? (grupoBienes() || { codigo: '+bienes' }).codigo : '';
-  const etiquetaPadre = (p) => p === '+bienes' ? NOMBRE_BIENES + ' (se crea ahora)' : p === '1' ? 'Activo (nos deben / tenemos)' : p === '2' ? 'Pasivo (debemos)' : nombreCuenta(p);
+        : tipo === 'bien' ? (grupoBienes() || { codigo: '+bienes' }).codigo
+          : tipo === 'credito' ? (grupoCreditos() || { codigo: '+creditos' }).codigo : '';
+  const etiquetaPadre = (p) => p === '+bienes' ? NOMBRE_BIENES + ' (se crea ahora)' : p === '+creditos' ? NOMBRE_CREDITOS + ' (se crea ahora)' : p === '1' ? 'Activo (nos deben / tenemos)' : p === '2' ? 'Pasivo (debemos)' : nombreCuenta(p);
   $('#cuenta-campo-padre').hidden = !padres.length;
   $('#cuenta-padre').innerHTML = padres.slice().sort((a, b) => compararNombres(etiquetaPadre(a), etiquetaPadre(b))).map((p) => `<option value="${p}"${p === sugerido ? ' selected' : ''}>${esc(etiquetaPadre(p))}</option>`).join('');
   const dlg = $('#dlg-cuenta');
@@ -3493,9 +3501,9 @@ async function dialogoCuenta(tipo, codigo, opciones = {}) {
   if (editando) datos.codigo = editando.codigo;
   else {
     datos.padre = tipo === 'rubro-gasto' ? '5' : tipo === 'rubro-ingreso' ? '4' : tipo === 'grupo-activo' ? '1' : tipo === 'grupo-pasivo' ? '2' : tipo === 'sub' ? codigo : $('#cuenta-padre').value;
-    if (datos.padre === '+bienes') {
+    if (datos.padre === '+bienes' || datos.padre === '+creditos') {
       try {
-        const g = await api('cuentaGuardar', { nombre: NOMBRE_BIENES, padre: '1', uso: '' });
+        const g = await api('cuentaGuardar', { nombre: datos.padre === '+bienes' ? NOMBRE_BIENES : NOMBRE_CREDITOS, padre: '1', uso: '' });
         datos.padre = g.codigo;
       } catch (e) { toast(e.message, true); return; }
     }

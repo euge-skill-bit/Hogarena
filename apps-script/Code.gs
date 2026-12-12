@@ -1130,7 +1130,10 @@ function cuentaCompartida(usuario) {
   const hoja = (c) => !cuentas.some((x) => x.padre === c.codigo);
   const c = cuentas.find((x) => x.uso === 'credito' && x.activa !== 'no' && !x.moneda && hoja(x) && /compartid|corriente/i.test(x.nombre));
   if (c) return c.codigo;
-  return guardarCuenta({ nombre: 'Cta. cte. gastos compartidos', padre: '1', uso: 'credito' }, usuario).codigo;
+  // v24: dentro del rubro "Créditos" del Activo (activo corriente), que se crea si no existe.
+  let g = cuentas.find((x) => x.padre === '1' && !x.uso && x.activa !== 'no' && /^cr[eé]ditos?\b/i.test(x.nombre));
+  if (!g) g = guardarCuenta({ nombre: 'Créditos', padre: '1', uso: '' }, usuario);
+  return guardarCuenta({ nombre: 'Cta. cte. gastos compartidos', padre: g.codigo, uso: 'credito' }, usuario).codigo;
 }
 
 /**
