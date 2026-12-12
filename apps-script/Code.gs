@@ -565,7 +565,8 @@ const ACCIONES = {
       // v26: una cuenta que en realidad era un instrumento (tarjeta de débito, débito automático) puede pasar a ser
       // instrumento de la cuenta bancaria que la reemplaza: sus movimientos quedan marcados con ese instrumento.
       let inst = '';
-      if (d.comoInstrumento && c.uso === 'medio' && r.uso === 'medio') {
+      // v27: también entre tarjetas de crédito (débito automático cargado a la tarjeta).
+      if (d.comoInstrumento && c.uso === r.uso && (c.uso === 'medio' || c.uso === 'tarjeta')) {
         const nombre = texto(d.nombreInstrumento || c.nombre, 60);
         const ya = leer('instrumentos').find((x) => x.cuenta === reemplazo && x.nombre.toLowerCase() === nombre.toLowerCase());
         if (ya) inst = ya.id;
@@ -700,7 +701,8 @@ const ACCIONES = {
     const cuentas = mapaCuentas();
     const cuenta = texto(d.cuenta, 20);
     const c = cuentas[cuenta];
-    if (!c || c.uso !== 'medio') throw new Error('El instrumento tiene que ser de una cuenta de plata disponible (banco, billetera o efectivo).');
+    // v27 (pedido de la usuaria): también de una tarjeta de crédito, para los débitos automáticos que se cargan a la tarjeta.
+    if (!c || (c.uso !== 'medio' && c.uso !== 'tarjeta')) throw new Error('El instrumento tiene que ser de una cuenta de plata disponible (banco, billetera o efectivo) o de una tarjeta de crédito.');
     const tipo = TIPOS_INSTRUMENTO.indexOf(d.tipo) >= 0 ? d.tipo : 'otro';
     const lista = leer('instrumentos');
     const id = texto(d.id, 40);
@@ -1226,7 +1228,7 @@ function estado(mes) {
     pendientesConciliar,
     anulados,
     ejercicios: ejerciciosCerrados(todas),
-    version: 26,
+    version: 27,
   };
 }
 

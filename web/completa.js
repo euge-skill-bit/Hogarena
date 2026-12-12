@@ -2072,8 +2072,16 @@ function renderInstrumentos() {
 
 function abrirInstrumentos(cod) {
   if (!hayInstrumentos()) { toast('Para usar instrumentos de pago hace falta el script nuevo (versión 26).', true); return; }
+  if ((cuenta(cod) || {}).uso === 'tarjeta' && (app.estado.version || 0) < 27) { toast('Para instrumentos en tarjetas de crédito hace falta el script nuevo (versión 27).', true); return; }
   instCuenta = cod;
   $('#inst-nombre').value = '';
+  // 2.43.0: en una tarjeta de crédito lo habitual es el débito automático (servicios cargados a la tarjeta).
+  const esTarjeta = (cuenta(cod) || {}).uso === 'tarjeta';
+  $('#inst-tipo').value = esTarjeta ? 'automatico' : 'debito';
+  $('#inst-nombre').placeholder = esTarjeta ? 'Ej.: Débito automático Visa' : 'Ej.: T. Déb. Visa';
+  $('#inst-nota').textContent = esTarjeta
+    ? 'Un débito automático cargado a la tarjeta no es una cuenta: el gasto va contra la tarjeta (entra en su resumen) y el movimiento recuerda que fue por débito automático.'
+    : 'Una tarjeta de débito o un débito automático no son cuentas: mueven esta cuenta. Al cargar un movimiento elegís el instrumento debajo de la cuenta; el asiento va contra la cuenta y el movimiento recuerda con qué pagaste.';
   renderInstrumentos();
   $('#dlg-instrumentos').showModal();
   setTimeout(() => $('#inst-nombre').focus(), 50);

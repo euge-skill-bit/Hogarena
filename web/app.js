@@ -2,9 +2,9 @@
 // App web sin compilación: habla con un Apps Script pegado a una planilla de Google Sheets.
 'use strict';
 
-const VERSION = '2.42.3';
+const VERSION = '2.43.0';
 // Versión mínima del script que esta app necesita (la manda `estado`).
-const VERSION_SCRIPT = 26;
+const VERSION_SCRIPT = 27;
 const LS_CONFIG = 'hog.config';
 const LS_CACHE = 'hog.cache';
 const LS_COLA = 'hog.cola';
@@ -164,6 +164,8 @@ const tarjetas = () => ordenar(cuentas().filter((c) => c.uso === 'tarjeta' && ac
 const prestamos = () => ordenar(cuentas().filter((c) => c.uso === 'prestamo' && activa(c) && esHoja(c.codigo)));
 // Instrumentos de pago (2.40.0, script v26): tarjeta de débito, débito automático… vinculados a una cuenta bancaria.
 const hayInstrumentos = () => ((app.estado && app.estado.version) || 0) >= 26;
+/** Script v27: instrumentos también en tarjetas de crédito (débitos automáticos cargados a la tarjeta). */
+const usoConInstrumentos = (c) => c && (c.uso === 'medio' || (c.uso === 'tarjeta' && ((app.estado && app.estado.version) || 0) >= 27));
 const instrumentos = () => (app.estado && app.estado.instrumentos) || [];
 const instrumento = (id) => instrumentos().find((x) => x.id === id);
 const instrumentosDe = (cod, todos) => instrumentos().filter((x) => x.cuenta === cod && (todos || x.activa !== 'no'))
@@ -3250,7 +3252,7 @@ function filaClas(c, nivelFila, opciones) {
       : c.uso === 'deuda' ? ' <span class="etiqueta">a pagar</span>'
       : c.regulariza ? ' <span class="etiqueta">regularizadora</span>'
       : c.fijo === 'si' ? ' <span class="etiqueta">fijo</span>' : '')
-    + (c.uso === 'medio' && instrumentosDe(c.codigo).length ? ` <span class="etiqueta" title="Instrumentos de pago: ${esc(instrumentosDe(c.codigo).map((i) => i.nombre).join(', '))}">💳 ${instrumentosDe(c.codigo).map((i) => esc(i.nombre)).join(' · ')}</span>` : '');
+    + (usoConInstrumentos(c) && instrumentosDe(c.codigo).length ? ` <span class="etiqueta" title="Instrumentos de pago: ${esc(instrumentosDe(c.codigo).map((i) => i.nombre).join(', '))}">💳 ${instrumentosDe(c.codigo).map((i) => esc(i.nombre)).join(' · ')}</span>` : '');
   const agregar = !on ? '' : sub ? `<button class="icono" data-sub-cuenta="${c.codigo}" title="Agregar categoría" aria-label="Agregar categoría en ${esc(c.nombre)}">＋</button>`
     : nuevaTipo ? `<button class="icono" data-nueva="${nuevaTipo}" data-padre="${c.codigo}" title="Agregar dentro" aria-label="Agregar dentro de ${esc(c.nombre)}">＋</button>` : '';
   const mover = modoOrden() === 'manual'
@@ -3362,7 +3364,7 @@ function abrirMenuCuenta(boton) {
     <button type="button" role="menuitem" data-editar-cuenta="${c.codigo}"><span class="mt"><span class="mi mi-editar" aria-hidden="true">✎</span>Modificar</span><small>Cambiar el nombre${c.uso === 'tarjeta' ? ', el cierre o el vencimiento' : ''}</small></button>
     <button type="button" role="menuitem" data-baja="${c.codigo}">${on ? '<span class="mt"><span class="mi mi-anular" aria-hidden="true">⊘</span>Dar de baja</span><small>Se oculta al cargar; no se pierde nada</small>' : '<span class="mt"><span class="mi mi-agregar" aria-hidden="true">↺</span>Volver a activar</span><small>Vuelve a aparecer al cargar</small>'}</button>
     ${puedeSaldoInicial(c) ? `<button type="button" role="menuitem" data-saldo-inicial="${c.codigo}"><span class="mt"><span class="mi mi-agregar" aria-hidden="true">⊕</span>Saldo inicial</span><small>Lo que tenía${C.tipoDe(c.codigo) === 'pasivo' ? ' de deuda' : ''} cuando empezaste a registrarla</small></button>` : ''}
-    ${c.uso === 'medio' && esHoja(c.codigo) && hayInstrumentos() ? `<button type="button" role="menuitem" data-instrumentos="${c.codigo}"><span class="mt"><span class="mi mi-agregar" aria-hidden="true">💳</span>Instrumentos de pago</span><small>Tarjeta de débito, débito automático… de esta cuenta</small></button>` : ''}
+    ${usoConInstrumentos(c) && esHoja(c.codigo) && hayInstrumentos() ? `<button type="button" role="menuitem" data-instrumentos="${c.codigo}"><span class="mt"><span class="mi mi-agregar" aria-hidden="true">💳</span>Instrumentos de pago</span><small>${c.uso === 'tarjeta' ? 'Débitos automáticos que se cargan a esta tarjeta' : 'Tarjeta de débito, débito automático… de esta cuenta'}</small></button>` : ''}
     ${c.uso === 'prestamo' ? `<button type="button" role="menuitem" data-cronograma="${c.codigo}"><span class="mt"><span class="mi mi-datos" aria-hidden="true">📅</span>Cronograma de cuotas</span><small>Vencimiento y monto de cada cuota, como te lo dio el banco</small></button>` : ''}
     ${c.uso === 'tarjeta' ? `<button type="button" role="menuitem" data-fechas-tarj="${c.codigo}"><span class="mt"><span class="mi mi-datos" aria-hidden="true">📅</span>Fechas de los resúmenes</span><small>Cierre y vencimiento de cada mes, como figuran en el resumen</small></button>` : ''}
     ${puedeAgrupar(c) ? `<button type="button" role="menuitem" data-agrupar="${c.codigo}"><span class="mt"><span class="mi mi-agregar" aria-hidden="true">▤</span>Meter en un rubro</span><small>Pasa a ser una subcuenta (${esc(c.codigo)} → ${esc(c.codigo)}.1 si el rubro es nuevo, con PIN)</small></button>` : ''}
@@ -3449,7 +3451,7 @@ async function eliminarCuenta(codigo) {
   // 2.40.0: una "cuenta" que era una tarjeta de débito o un débito automático pasa a ser instrumento de la cuenta bancaria.
   const r = cuenta(reemplazo) || {};
   let comoInstrumento = false;
-  if (hayInstrumentos() && c.uso === 'medio' && r.uso === 'medio') {
+  if (hayInstrumentos() && c.uso === r.uso && usoConInstrumentos(c)) {
     const resp = await pedir({
       titulo: `¿"${c.nombre}" era un instrumento de pago?`,
       texto: `Si "${c.nombre}" es una tarjeta de débito, un débito automático o una forma de pagar desde "${r.nombre}", conviene guardarla como instrumento de esa cuenta: los movimientos pasan a "${r.nombre}" y quedan marcados con "${c.nombre}".`,
