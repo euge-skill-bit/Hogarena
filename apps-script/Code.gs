@@ -585,6 +585,55 @@ const ACCIONES = {
   },
 
   /**
+   * v25, pedido de la usuaria contadora: cierra un hueco de la numeración. La cuenta (con sus subcuentas) pasa al
+   * primer código libre más bajo entre sus hermanas, y todo lo que la nombra (asientos, facturas, atajos, comercios,
+   * presupuesto, cronograma, resúmenes, regularizadoras) pasa al código nuevo. No cambia montos ni fechas, queda en el
+   * Historial y pide el PIN. Se rechaza si hay movimientos en meses cerrados: los libros cerrados no se tocan.
+   */
+  cuentaRecodificar: (d, usuario) => {
+    exigirPin(d.pin);
+    const codigo = String(d.codigo || '');
+    if (CUENTAS_BASE.some((b) => b[0] === codigo)) throw new Error('Esa cuenta la necesita la app y no cambia de código');
+    const cuentas = leer('cuentas');
+    const c = cuentas.find((x) => x.codigo === codigo);
+    if (!c) throw new Error('La cuenta ' + codigo + ' no existe');
+    const nuevo = codigoLibreAntes(cuentas, c);
+    if (!nuevo) throw new Error('No hay un código libre más bajo para "' + c.nombre + '"');
+    const enFamilia = (x) => x === codigo || String(x).indexOf(codigo + '.') === 0;
+    const mapa = {};
+    cuentas.filter((x) => enFamilia(x.codigo)).forEach((x) => { mapa[x.codigo] = nuevo + x.codigo.slice(codigo.length); });
+    const asientos = leer('asientos');
+    if (asientos.some((f) => f.cuenta === nuevo || String(f.cuenta).indexOf(nuevo + '.') === 0)) {
+      throw new Error('Hay movimientos viejos con el código ' + nuevo + ': no se puede usar');
+    }
+    const cerrados = mesesCerrados();
+    const usadas = asientos.filter((f) => mapa[f.cuenta]);
+    const enCerrados = usadas.map((f) => f.fecha.slice(0, 7)).filter((m, i, a) => cerrados.has(m) && a.indexOf(m) === i);
+    if (enCerrados.length) throw new Error('Tiene movimientos en meses cerrados (' + enCerrados.join(', ') + '): reabrilos primero o dejala como está.');
+    const ahora = ahoraIso();
+    cuentas.forEach((x) => {
+      let cambio = false;
+      if (mapa[x.codigo]) { x.codigo = mapa[x.codigo]; cambio = true; }
+      ['padre', 'regulariza'].forEach((k) => { if (mapa[x[k]]) { x[k] = mapa[x[k]]; cambio = true; } });
+      if (cambio) { x.actualizado = ahora; escribir('cuentas', x); }
+    });
+    usadas.forEach((f) => { f.cuenta = mapa[f.cuenta]; f.actualizado = ahora; escribir('asientos', f); });
+    [['vencimientos', ['cuenta', 'medio', 'comparte']], ['atajos', ['categoria', 'medio']], ['comercios', ['categoria', 'medio']],
+      ['presupuesto', ['cuenta']], ['cronogramas', ['prestamo']], ['resumenes', ['tarjeta']]].forEach(([k, campos]) => {
+      leer(k).forEach((f) => {
+        let cambio = false;
+        campos.forEach((x) => { if (mapa[f[x]]) { f[x] = mapa[f[x]]; cambio = true; } });
+        if (cambio) escribir(k, f);
+      });
+    });
+    insertar('historial', {
+      fecha: ahora, accion: 'código de cuenta cambiado', usuario,
+      detalle: Object.keys(mapa).map((k) => k + ' → ' + mapa[k]).join(', ') + ' ' + c.nombre + ' · ' + usadas.length + ' líneas de asientos',
+    });
+    return { codigo: nuevo, mapa, movidas: usadas.length };
+  },
+
+  /**
    * Guarda varias cuentas de una vez (la bienvenida). Cada una puede tener `ref` y su `padre`
    * puede ser un código o la `ref` de otra de la misma lista. Si ya existe con ese nombre, la reusa.
    */
@@ -1090,7 +1139,7 @@ function estado(mes) {
     pendientesConciliar,
     anulados,
     ejercicios: ejerciciosCerrados(todas),
-    version: 24,
+    version: 25,
   };
 }
 
@@ -1237,6 +1286,20 @@ function guardarCuenta(d, usuario) {
  * Desde el primer movimiento quedan fijos (las cuentas nuevas toman el siguiente libre).
  * Devuelve { codigoViejo: codigoNuevo } con los que cambiaron.
  */
+/** v25: el primer código libre entre las hermanas de `c` que sea más bajo que el suyo (o '' si no hay). */
+function codigoLibreAntes(cuentas, c) {
+  const padre = String(c.padre || '');
+  const n = Number(String(c.codigo).slice(padre.length + 1));
+  const fijas = CUENTAS_BASE.map((b) => b[0]);
+  for (let k = 1; k < n; k++) {
+    const cand = padre + '.' + k;
+    if (padre.indexOf('.') < 0 && k === 9) continue;
+    if (fijas.indexOf(cand) >= 0 || cuentas.some((x) => x.codigo === cand || x.codigo.indexOf(cand + '.') === 0)) continue;
+    return cand;
+  }
+  return '';
+}
+
 function renumerar() {
   const cambios = {};
   if (leer('asientos').length) return cambios;

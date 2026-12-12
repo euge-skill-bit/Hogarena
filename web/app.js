@@ -2,9 +2,9 @@
 // App web sin compilación: habla con un Apps Script pegado a una planilla de Google Sheets.
 'use strict';
 
-const VERSION = '2.37.5';
+const VERSION = '2.38.0';
 // Versión mínima del script que esta app necesita (la manda `estado`).
-const VERSION_SCRIPT = 24;
+const VERSION_SCRIPT = 25;
 const LS_CONFIG = 'hog.config';
 const LS_CACHE = 'hog.cache';
 const LS_COLA = 'hog.cola';
@@ -3288,6 +3288,7 @@ function abrirMenuCuenta(boton) {
     ${puedeSaldoInicial(c) ? `<button type="button" role="menuitem" data-saldo-inicial="${c.codigo}"><span class="mt"><span class="mi mi-agregar" aria-hidden="true">⊕</span>Saldo inicial</span><small>Lo que tenía${C.tipoDe(c.codigo) === 'pasivo' ? ' de deuda' : ''} cuando empezaste a registrarla</small></button>` : ''}
     ${c.uso === 'prestamo' ? `<button type="button" role="menuitem" data-cronograma="${c.codigo}"><span class="mt"><span class="mi mi-datos" aria-hidden="true">📅</span>Cronograma de cuotas</span><small>Vencimiento y monto de cada cuota, como te lo dio el banco</small></button>` : ''}
     ${c.uso === 'tarjeta' ? `<button type="button" role="menuitem" data-fechas-tarj="${c.codigo}"><span class="mt"><span class="mi mi-datos" aria-hidden="true">📅</span>Fechas de los resúmenes</span><small>Cierre y vencimiento de cada mes, como figuran en el resumen</small></button>` : ''}
+    ${codigoLibreAntes(c) && (app.estado.version || 0) >= 25 ? `<button type="button" role="menuitem" data-recodificar="${c.codigo}"><span class="mt"><span class="mi mi-editar" aria-hidden="true">№</span>Pasar al código ${esc(codigoLibreAntes(c))}</span><small>Cierra el hueco de la numeración (con PIN)</small></button>` : ''}
     <button type="button" role="menuitem" class="peligro" data-eliminar="${c.codigo}"><span class="mt"><span class="mi mi-borrar" aria-hidden="true">🗑</span>Eliminar</span><small>Si tiene movimientos, elegís a qué cuenta pasarlos</small></button>`;
   const caja = $('#aj-cuentas').getBoundingClientRect();
   const b = boton.getBoundingClientRect();
@@ -3379,6 +3380,36 @@ async function borrarCuentaEnScript(datos, mensaje) {
 }
 
 /** Baja = desactivar: la cuenta no se borra (puede tener movimientos), deja de aparecer al cargar. */
+/** 2.38.0: el primer código libre más bajo entre las hermanas (el mismo cálculo que el script, `codigoLibreAntes`). */
+function codigoLibreAntes(c) {
+  const padre = String(c.padre || '');
+  const n = Number(String(c.codigo).slice(padre.length + 1));
+  for (let k = 1; k < n; k++) {
+    const cand = padre + '.' + k;
+    if (!padre.includes('.') && k === 9) continue;
+    if (BASE.includes(cand) || cuentas().some((x) => x.codigo === cand || x.codigo.startsWith(cand + '.'))) continue;
+    return cand;
+  }
+  return '';
+}
+
+/** Cierra un hueco de la numeración (2.38.0, pedido de la usuaria contadora): pasa la cuenta al código libre más bajo. */
+async function recodificarCuenta(codigo) {
+  cerrarMenuCuenta();
+  const c = cuenta(codigo);
+  const nuevo = c && codigoLibreAntes(c);
+  if (!nuevo) return;
+  const subs = cuentas().filter((x) => x.codigo.startsWith(codigo + '.')).length;
+  const pin = await pedirPin('Pasar ' + codigo + ' a ' + nuevo,
+    `"${c.nombre}" pasa del código ${codigo} al ${nuevo}${subs ? ` junto con sus ${subs} subcuentas (${codigo}.1 pasa a ${nuevo}.1…)` : ''}. Sus movimientos, facturas, atajos y presupuesto pasan al código nuevo sin cambiar montos ni fechas, y queda anotado en el Historial. No se puede si tiene movimientos en meses cerrados.`);
+  if (!pin) return;
+  try {
+    const r = await api('cuentaRecodificar', { codigo, pin });
+    toast(`Listo: ${codigo} ahora es ${r.codigo}${r.movidas ? ` (${r.movidas} líneas de asientos)` : ''} ✓`);
+    await cargar();
+  } catch (e) { toast(e.message, true); }
+}
+
 async function bajaCuenta(codigo) {
   const c = cuenta(codigo);
   if (!c) return;
@@ -4116,6 +4147,8 @@ function conectarEventos() {
     if (el) eliminarCuenta(el.dataset.eliminar);
     const nb = e.target.closest('[data-baja]');
     if (nb) bajaCuenta(nb.dataset.baja);
+    const rc = e.target.closest('[data-recodificar]');
+    if (rc) recodificarCuenta(rc.dataset.recodificar);
     const pl = e.target.closest('[data-plegar]');
     if (pl) {
       const cod = pl.dataset.plegar;
