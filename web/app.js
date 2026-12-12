@@ -2,7 +2,7 @@
 // App web sin compilación: habla con un Apps Script pegado a una planilla de Google Sheets.
 'use strict';
 
-const VERSION = '2.41.1';
+const VERSION = '2.42.0';
 // Versión mínima del script que esta app necesita (la manda `estado`).
 const VERSION_SCRIPT = 26;
 const LS_CONFIG = 'hog.config';
@@ -864,6 +864,10 @@ function renderChips() {
     .map((k) => `<span class="chip">${esc(etiquetas[k](f[k]))}<button type="button" data-quitar="${k}" aria-label="Quitar filtro">×</button></span>`);
   $('#chips-filtros').innerHTML = chips.length
     ? chips.join('') + '<button type="button" class="enlace" data-quitar="todo">Limpiar filtros</button>' : '';
+  // 2.42.0: en el celular los filtros van plegados detrás de "Filtros (N)".
+  const n = Object.keys(etiquetas).filter((k) => k !== 'buscar' && f[k]).length;
+  const bf = $('#btn-filtros');
+  if (bf) bf.querySelector('.txt').textContent = n ? `Filtros (${n})` : 'Filtros';
 }
 
 function aplicarFiltros(e) {
@@ -899,6 +903,31 @@ function textoCuotas(txt) {
   return mes ? 'resumen que cierra en ' + nombreMes(mes, true) : (txt || '');
 }
 
+/** 2.42.0: ícono de la ficha del celular (el signo del monto sigue escrito al lado: el color nunca va solo). */
+const ICONO_SIGNO = {
+  gasto: '<svg viewBox="0 0 24 24"><path d="M7 7l10 10M17 8v9H8"/></svg>',
+  ingreso: '<svg viewBox="0 0 24 24"><path d="M17 17L7 7M7 16V7h9"/></svg>',
+  neutro: '<svg viewBox="0 0 24 24"><path d="M4 8h14l-3-3M20 16H6l3 3"/></svg>',
+};
+
+/** 2.42.0: ícono y color de cada tile de Balance e Indicadores, por su título. */
+const ICONOS_TILE = [
+  [/^ingresos/i, 'azul', '<path d="M7 17L17 7M8 7h9v9"/>'],
+  [/^gastos/i, 'naranja', '<path d="M7 7l10 10M17 8v9H8"/>'],
+  [/^ganancia/i, 'azul', '<path d="M3 17l6-6 4 4 8-8M15 7h6v6"/>'],
+  [/^p[eé]rdida/i, 'rojo', '<path d="M3 7l6 6 4-4 8 8M15 17h6v-6"/>'],
+  [/^disponible/i, 'verde', '<path d="M3 7a2 2 0 0 1 2-2h12v4"/><path d="M3 7v10a2 2 0 0 0 2 2h14V9H5a2 2 0 0 1-2-2z"/><path d="M16 14h.01"/>'],
+  [/tarjeta/i, 'violeta', '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 10h18M7 15h3"/>'],
+  [/fin de mes/i, 'verde', '<rect x="3" y="4" width="18" height="17" rx="2"/><path d="M3 9h18M8 2v4M16 2v4"/>'],
+  [/pr[eé]stamo/i, 'ambar', '<path d="M3 10h18L12 4z"/><path d="M5 10v8M9.5 10v8M14.5 10v8M19 10v8M3 20h18"/>'],
+  [/presupuesto/i, 'azul', '<circle cx="12" cy="12" r="9"/><path d="M12 3v9h9"/>'],
+  [/promedio/i, 'gris', '<path d="M4 20V10M10 20V4M16 20v-7M21 20H3"/>'],
+];
+function iconoTile(titulo) {
+  const x = ICONOS_TILE.find(([re]) => re.test(titulo));
+  return x ? `<span class="t-ico ico-${x[1]}" aria-hidden="true"><svg viewBox="0 0 24 24">${x[2]}</svg></span>` : '';
+}
+
 function renderPlanilla(lista) {
   const anio = enAnio();
   const cerrado = mesCerrado(app.mes);
@@ -918,6 +947,7 @@ function renderPlanilla(lista) {
       <td class="notas" title="${esc(a.notas)}">${esc(a.notas)}</td>
       <td>${esc(a.usuario || '')}</td>
       <td class="c-detalle">${esc(detalle)}</td>
+      <td class="c-avatar ${d.signo === 'gasto' ? 'av-gasto' : d.signo === 'ingreso' ? 'av-ingreso' : 'av-neutro'}" aria-hidden="true">${ICONO_SIGNO[d.signo] || ICONO_SIGNO.neutro}</td>
       <td class="acciones">${anio ? '' : editable ? '<button class="icono" data-editar aria-label="Editar">✎</button>' : ''}${anio ? '' : !cerrado ? '<button class="icono" data-borrar aria-label="Borrar">🗑</button>' : anulable(a) && (app.estado.version || 0) >= 15 ? '<button class="icono" data-anular aria-label="Anular con contraasiento" title="Anular con contraasiento">⊘</button>' : ''}</td>
     </tr>`;
   }).join('');
@@ -1875,7 +1905,7 @@ function renderResumenBalance(b, meses, real) {
     return `<small class="${bueno ? 'positivo' : 'negativo'}">${pct > 0 ? '▲' : '▼'} ${Math.abs(pct)} % contra ${nombreMes(meses[i - 1], true)}</small>`;
   };
   const res = b.saldoMensual[i];
-  const tile = (titulo, v, extra, clase = '') => `<div class="bal-tile${clase}"><span>${titulo}</span><strong>${plata(v)}</strong>${extra}</div>`;
+  const tile = (titulo, v, extra, clase = '') => `<div class="bal-tile${clase}"><span class="t-cab">${iconoTile(titulo)}<span>${titulo}</span></span><strong>${plata(v)}</strong>${extra}</div>`;
   $('#bal-resumen').innerHTML = tile('Ingresos de ' + nombreMes(app.mes, true), b.totalIngresos[i], variacion(b.totalIngresos, true))
     + tile('Gastos de ' + nombreMes(app.mes, true), b.totalGastos[i], variacion(b.totalGastos, false))
     + tile(C.centavos(res) >= 0 ? 'Ganancia del mes' : 'Pérdida del mes', res,
@@ -2315,7 +2345,7 @@ function renderIndicadores() {
   const varGasto = gasAnt ? Math.round(((gas - gasAnt) / gasAnt) * 100) : null;
   const disponible = C.pesos(medios().reduce((s, c) => s + C.centavos(C.saldoHasta(r, c.codigo, mes)), 0));
   const deuda = C.pesos(tarjetas().reduce((s, c) => s + C.centavos(C.saldoHasta(r, c.codigo, mes)), 0));
-  const tile = (etq, val, det) => `<div class="tile"><div class="t-etq">${etq}</div><div class="t-val">${val}</div><div class="t-det">${det || ''}</div></div>`;
+  const tile = (etq, val, det) => `<div class="tile"><div class="t-cab">${iconoTile(etq)}<div class="t-etq">${etq}</div></div><div class="t-val">${val}</div><div class="t-det">${det || ''}</div></div>`;
   $('#ind-tiles').innerHTML = tile('Ingresos del mes', plata(ing))
     + tile('Gastos del mes', plata(gas), varGasto === null ? '' : `${varGasto > 0 ? '▲' : '▼'} ${Math.abs(varGasto)}% vs. mes anterior`)
     + tile('Disponible', plata(disponible), 'efectivo, bancos y billeteras')
@@ -3938,7 +3968,7 @@ function renderBienvenida() {
     cuerpo.innerHTML = `<p>¿Con qué pagan y dónde tienen la plata? Uno por renglón. Los días de cierre y vencimiento de las tarjetas se cargan después en Ajustes.</p>
       <label>Medios de pago (efectivo, bancos, billeteras)<textarea id="b-medios" rows="5">${esc(bien.medios)}</textarea></label>
       <label>Tarjetas de crédito<textarea id="b-tarjetas" rows="3">${esc(bien.tarjetas)}</textarea></label>`;
-    $$('#paso-cuerpo textarea').forEach((t) => { t.style.cssText = 'border:1px solid #C9D3DC;border-radius:8px;padding:8px;font:inherit;color:#1A1F2B'; });
+    $$('#paso-cuerpo textarea').forEach((t) => { t.style.cssText = 'border:1px solid var(--borde-fuerte);border-radius:8px;padding:8px;font:inherit;color:var(--texto);background:var(--tarjeta)'; });
   }
   if (bien.paso === 3) {
     if (app.estado.apertura) {
@@ -4090,6 +4120,10 @@ function conectarEventos() {
   $('#filtros').addEventListener('submit', aplicarFiltros);
   // Filtros al instante, como en A pagar (2.29.6, unificado por pedido de la usuaria): sin botón Buscar.
   $('#filtros').addEventListener('change', (e) => { if (e.target.matches('select')) aplicarFiltros(); });
+  $('#btn-filtros').addEventListener('click', () => {
+    const abiertos = $('#filtros').classList.toggle('abiertos');
+    $('#btn-filtros').setAttribute('aria-expanded', String(abiertos));
+  });
   $('#f-buscar').addEventListener('input', () => { clearTimeout(app.filtroT); app.filtroT = setTimeout(aplicarFiltros, 300); });
   $('#f-rubro').addEventListener('change', () => {
     const r = $('#f-rubro').value;
