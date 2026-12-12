@@ -2,7 +2,7 @@
 // App web sin compilación: habla con un Apps Script pegado a una planilla de Google Sheets.
 'use strict';
 
-const VERSION = '2.38.0';
+const VERSION = '2.38.1';
 // Versión mínima del script que esta app necesita (la manda `estado`).
 const VERSION_SCRIPT = 25;
 const LS_CONFIG = 'hog.config';
@@ -189,6 +189,14 @@ const grupoBienes = () => hijos('1').find((c) => esGrupoBienes(c) && activa(c));
 const NOMBRE_CREDITOS = 'Créditos';
 const esGrupoCreditos = (c) => !!c && c.padre === '1' && !c.uso && /^cr[eé]ditos?\b/i.test(c.nombre);
 const grupoCreditos = () => hijos('1').find((c) => esGrupoCreditos(c) && activa(c));
+// 2.38.0, mismo pedido: las deudas a pagar y los préstamos también van dentro de su rubro.
+const GRUPOS_AUTO = {
+  deuda: [{ raiz: '2', nombre: 'Deudas a pagar', re: /^deudas?\b/i }],
+  prestamo: [{ raiz: '1', nombre: 'Préstamos dados', re: /^pr[eé]stamos?\b/i }, { raiz: '2', nombre: 'Préstamos recibidos', re: /^pr[eé]stamos?\b/i }],
+};
+const grupoAuto = (g) => hijos(g.raiz).find((c) => !c.uso && activa(c) && g.re.test(c.nombre));
+/** Nombre que se propone para el rubro de una cuenta suelta, según su clase. */
+const RUBRO_PARA_USO = { medio: 'Disponibilidades', inversion: 'Inversiones', bien: 'Bienes de uso', credito: 'Créditos', tarjeta: 'Tarjetas de crédito', deuda: 'Deudas a pagar' };
 const categoriasGasto = () => hojas('5').filter((c) => c.codigo !== C.ARQUEO_FALTANTE);
 const categoriasIngreso = () => hojas('4').filter((c) => c.codigo !== C.ARQUEO_SOBRANTE);
 const rubros = (raiz) => hijos(raiz).filter((c) => c.codigo !== raiz + '.9');
@@ -3288,6 +3296,7 @@ function abrirMenuCuenta(boton) {
     ${puedeSaldoInicial(c) ? `<button type="button" role="menuitem" data-saldo-inicial="${c.codigo}"><span class="mt"><span class="mi mi-agregar" aria-hidden="true">⊕</span>Saldo inicial</span><small>Lo que tenía${C.tipoDe(c.codigo) === 'pasivo' ? ' de deuda' : ''} cuando empezaste a registrarla</small></button>` : ''}
     ${c.uso === 'prestamo' ? `<button type="button" role="menuitem" data-cronograma="${c.codigo}"><span class="mt"><span class="mi mi-datos" aria-hidden="true">📅</span>Cronograma de cuotas</span><small>Vencimiento y monto de cada cuota, como te lo dio el banco</small></button>` : ''}
     ${c.uso === 'tarjeta' ? `<button type="button" role="menuitem" data-fechas-tarj="${c.codigo}"><span class="mt"><span class="mi mi-datos" aria-hidden="true">📅</span>Fechas de los resúmenes</span><small>Cierre y vencimiento de cada mes, como figuran en el resumen</small></button>` : ''}
+    ${puedeAgrupar(c) ? `<button type="button" role="menuitem" data-agrupar="${c.codigo}"><span class="mt"><span class="mi mi-agregar" aria-hidden="true">▤</span>Meter en un rubro</span><small>Pasa a ser una subcuenta (${esc(c.codigo)} → ${esc(c.codigo)}.1 si el rubro es nuevo, con PIN)</small></button>` : ''}
     ${codigoLibreAntes(c) && (app.estado.version || 0) >= 25 ? `<button type="button" role="menuitem" data-recodificar="${c.codigo}"><span class="mt"><span class="mi mi-editar" aria-hidden="true">№</span>Pasar al código ${esc(codigoLibreAntes(c))}</span><small>Cierra el hueco de la numeración (con PIN)</small></button>` : ''}
     <button type="button" role="menuitem" class="peligro" data-eliminar="${c.codigo}"><span class="mt"><span class="mi mi-borrar" aria-hidden="true">🗑</span>Eliminar</span><small>Si tiene movimientos, elegís a qué cuenta pasarlos</small></button>`;
   const caja = $('#aj-cuentas').getBoundingClientRect();
@@ -3410,6 +3419,42 @@ async function recodificarCuenta(codigo) {
   } catch (e) { toast(e.message, true); }
 }
 
+/** ¿Es una cuenta suelta de primer nivel del Activo o del Pasivo que se puede meter en un rubro? (script v25) */
+const puedeAgrupar = (c) => (app.estado.version || 0) >= 25 && !!c.uso && ['1', '2'].includes(c.padre) && esHoja(c.codigo) && !BASE.includes(c.codigo);
+
+/** Mete una cuenta suelta en un rubro, nuevo o existente (2.38.0, pedido de la usuaria contadora). */
+async function agruparCuenta(codigo) {
+  cerrarMenuCuenta();
+  const c = cuenta(codigo);
+  if (!c) return;
+  const pasivo = c.padre === '2';
+  const rubros = porNombreAZ(hijos(c.padre).filter((x) => !x.uso && activa(x) && x.codigo !== codigo));
+  const propuesto = c.uso === 'prestamo' ? (pasivo ? 'Préstamos recibidos' : 'Préstamos dados') : RUBRO_PARA_USO[c.uso] || '';
+  let padre = '+';
+  if (rubros.length) {
+    padre = await pedir({
+      titulo: 'Meter "' + c.nombre + '" en un rubro', campo: 'select', etiqueta: 'Rubro', boton: 'Seguir',
+      texto: 'Elegí un rubro que ya existe o creá uno nuevo. Con un rubro nuevo, el rubro toma el código ' + codigo + ' y la cuenta pasa a ' + codigo + '.1.',
+      opciones: '<option value="+">＋ Rubro nuevo…</option>' + rubros.map((r) => `<option value="${r.codigo}">${esc(r.nombre)} (${r.codigo})</option>`).join(''),
+    });
+    if (!padre) return;
+  }
+  let nombre = '';
+  if (padre === '+') {
+    nombre = await pedir({ titulo: 'Rubro nuevo', texto: `El rubro toma el código ${codigo} y "${c.nombre}" pasa a ${codigo}.1.`, campo: 'texto', etiqueta: 'Nombre del rubro', valor: propuesto, boton: 'Seguir' });
+    if (!nombre) return;
+  }
+  const destino = padre === '+' ? `${codigo}.1, dentro del rubro nuevo "${nombre}" (${codigo})` : `el siguiente código libre dentro de "${nombreCuenta(padre)}"`;
+  const pin = await pedirPin('Meter en un rubro', `"${c.nombre}" pasa del código ${codigo} a ${destino}. Sus movimientos, facturas, atajos y presupuesto pasan al código nuevo sin cambiar montos ni fechas, y queda anotado en el Historial.`);
+  if (!pin) return;
+  try {
+    const r = await api('cuentaAgrupar', padre === '+' ? { codigo, nombre, pin } : { codigo, padre, pin });
+    toast(`Listo: "${c.nombre}" ahora es ${r.codigo}${r.movidas ? ` (${r.movidas} líneas de asientos)` : ''} ✓`);
+    if (!gruposAbiertos.includes(r.rubro)) gruposAbiertos.push(r.rubro);
+    await cargar();
+  } catch (e) { toast(e.message, true); }
+}
+
 async function bajaCuenta(codigo) {
   const c = cuenta(codigo);
   if (!c) return;
@@ -3500,12 +3545,19 @@ async function dialogoCuenta(tipo, codigo, opciones = {}) {
   if (tipo === 'tarjeta' || tipo === 'deuda') padres = ['2'].concat(hijos('2').filter((c) => !c.uso).map((c) => c.codigo));
   if (tipo === 'prestamo') padres = ['1', '2'].concat(hijos('1').concat(hijos('2')).filter((c) => !c.uso).map((c) => c.codigo));
   if (opciones.padre && padres.includes(opciones.padre)) padres = [opciones.padre].concat(hijos(opciones.padre).filter((c) => !c.uso).map((c) => c.codigo));
+  // 2.38.0: deudas y préstamos van dentro de su rubro; si todavía no existe, se ofrece crearlo junto con la cuenta.
+  const autos = (GRUPOS_AUTO[tipo] || []).filter((g) => padres.includes(g.raiz));
+  autos.forEach((g) => { if (!grupoAuto(g)) padres.unshift('+auto:' + g.raiz); });
+  const autoSugerido = (() => {
+    const g = autos.length === 1 ? autos[0] : autos.find((x) => x.raiz === opciones.padre);
+    return g ? (grupoAuto(g) || { codigo: '+auto:' + g.raiz }).codigo : '';
+  })();
   const sugerido = codigo && padres.includes(codigo) ? codigo : tipo === 'medio' ? (hijos('1').find((c) => /dispon/i.test(c.nombre)) || {}).codigo
     : tipo === 'tarjeta' ? (hijos('2').find((c) => /tarjeta/i.test(c.nombre)) || {}).codigo
       : tipo === 'inversion' ? (hijos('1').find((c) => /invers/i.test(c.nombre)) || {}).codigo
         : tipo === 'bien' ? (grupoBienes() || { codigo: '+bienes' }).codigo
-          : tipo === 'credito' ? (grupoCreditos() || { codigo: '+creditos' }).codigo : '';
-  const etiquetaPadre = (p) => p === '+bienes' ? NOMBRE_BIENES + ' (se crea ahora)' : p === '+creditos' ? NOMBRE_CREDITOS + ' (se crea ahora)' : p === '1' ? 'Activo (nos deben / tenemos)' : p === '2' ? 'Pasivo (debemos)' : nombreCuenta(p);
+          : tipo === 'credito' ? (grupoCreditos() || { codigo: '+creditos' }).codigo : autoSugerido;
+  const etiquetaPadre = (p) => p === '+bienes' ? NOMBRE_BIENES + ' (se crea ahora)' : p === '+creditos' ? NOMBRE_CREDITOS + ' (se crea ahora)' : p.startsWith('+auto:') ? (GRUPOS_AUTO[tipo] || []).find((g) => g.raiz === p.slice(6)).nombre + ' (se crea ahora)' : p === '1' ? 'Activo (nos deben / tenemos)' : p === '2' ? 'Pasivo (debemos)' : nombreCuenta(p);
   $('#cuenta-campo-padre').hidden = !padres.length;
   $('#cuenta-padre').innerHTML = padres.slice().sort((a, b) => compararNombres(etiquetaPadre(a), etiquetaPadre(b))).map((p) => `<option value="${p}"${p === sugerido ? ' selected' : ''}>${esc(etiquetaPadre(p))}</option>`).join('');
   const dlg = $('#dlg-cuenta');
@@ -3532,6 +3584,13 @@ async function dialogoCuenta(tipo, codigo, opciones = {}) {
   if (editando) datos.codigo = editando.codigo;
   else {
     datos.padre = tipo === 'rubro-gasto' ? '5' : tipo === 'rubro-ingreso' ? '4' : tipo === 'grupo-activo' ? '1' : tipo === 'grupo-pasivo' ? '2' : tipo === 'sub' ? codigo : $('#cuenta-padre').value;
+    if (String(datos.padre).startsWith('+auto:')) {
+      const g = GRUPOS_AUTO[tipo].find((x) => x.raiz === datos.padre.slice(6));
+      try {
+        const r = await api('cuentaGuardar', { nombre: g.nombre, padre: g.raiz, uso: '' });
+        datos.padre = r.codigo;
+      } catch (e) { toast(e.message, true); return; }
+    }
     if (datos.padre === '+bienes' || datos.padre === '+creditos') {
       try {
         const g = await api('cuentaGuardar', { nombre: datos.padre === '+bienes' ? NOMBRE_BIENES : NOMBRE_CREDITOS, padre: '1', uso: '' });
@@ -4147,6 +4206,8 @@ function conectarEventos() {
     if (el) eliminarCuenta(el.dataset.eliminar);
     const nb = e.target.closest('[data-baja]');
     if (nb) bajaCuenta(nb.dataset.baja);
+    const ag = e.target.closest('[data-agrupar]');
+    if (ag) agruparCuenta(ag.dataset.agrupar);
     const rc = e.target.closest('[data-recodificar]');
     if (rc) recodificarCuenta(rc.dataset.recodificar);
     const pl = e.target.closest('[data-plegar]');

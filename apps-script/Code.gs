@@ -599,38 +599,42 @@ const ACCIONES = {
     if (!c) throw new Error('La cuenta ' + codigo + ' no existe');
     const nuevo = codigoLibreAntes(cuentas, c);
     if (!nuevo) throw new Error('No hay un código libre más bajo para "' + c.nombre + '"');
-    const enFamilia = (x) => x === codigo || String(x).indexOf(codigo + '.') === 0;
-    const mapa = {};
-    cuentas.filter((x) => enFamilia(x.codigo)).forEach((x) => { mapa[x.codigo] = nuevo + x.codigo.slice(codigo.length); });
-    const asientos = leer('asientos');
-    if (asientos.some((f) => f.cuenta === nuevo || String(f.cuenta).indexOf(nuevo + '.') === 0)) {
-      throw new Error('Hay movimientos viejos con el código ' + nuevo + ': no se puede usar');
+    const mapa = mapaFamilia(cuentas, codigo, nuevo);
+    const r = aplicarCodigos(cuentas, mapa, {}, usuario, 'código de cuenta cambiado', c.nombre);
+    return { codigo: nuevo, mapa, movidas: r.movidas };
+  },
+
+  /**
+   * v25, pedido de la usuaria contadora: mete una cuenta suelta de primer nivel (por ejemplo 2.2 Préstamo BBVA) dentro
+   * de un rubro. Con `padre` va a un rubro que ya existe (toma su siguiente código libre); con `nombre` se crea el rubro
+   * en el mismo código que tenía la cuenta y la cuenta pasa a ser su primera subcuenta (2.2 → rubro, cuenta 2.2.1).
+   * Todo lo que la nombra pasa al código nuevo, como en `cuentaRecodificar`.
+   */
+  cuentaAgrupar: (d, usuario) => {
+    exigirPin(d.pin);
+    const codigo = String(d.codigo || '');
+    if (CUENTAS_BASE.some((b) => b[0] === codigo)) throw new Error('Esa cuenta la necesita la app y no se mueve');
+    const cuentas = leer('cuentas');
+    const c = cuentas.find((x) => x.codigo === codigo);
+    if (!c) throw new Error('La cuenta ' + codigo + ' no existe');
+    if (cuentas.some((x) => x.padre === codigo)) throw new Error('"' + c.nombre + '" ya es un rubro con subcuentas');
+    let nuevo;
+    let rubro = null;
+    if (d.padre) {
+      const g = cuentas.find((x) => x.codigo === String(d.padre));
+      if (!g || g.uso || g.codigo === codigo || tipoDe(g.codigo) !== tipoDe(codigo) || g.codigo.indexOf('.') < 0) throw new Error('Elegí un rubro del mismo tipo');
+      nuevo = siguienteCodigo(cuentas, g.codigo);
+    } else {
+      const nombre = texto(d.nombre, 60);
+      if (!nombre) throw new Error('Falta el nombre del rubro');
+      if (cuentas.some((x) => x.padre === c.padre && x.nombre.toLowerCase() === nombre.toLowerCase() && x.activa !== 'no')) throw new Error('Ya existe "' + nombre + '": elegilo de la lista');
+      nuevo = codigo + '.1';
+      rubro = { codigo, padre: c.padre, tipo: tipoDe(codigo), orden: num(c.orden), nombre, uso: '', activa: 'si', cierre: '', vencimiento: '', fijo: '', moneda: '', vida: '', regulariza: '' };
     }
-    const cerrados = mesesCerrados();
-    const usadas = asientos.filter((f) => mapa[f.cuenta]);
-    const enCerrados = usadas.map((f) => f.fecha.slice(0, 7)).filter((m, i, a) => cerrados.has(m) && a.indexOf(m) === i);
-    if (enCerrados.length) throw new Error('Tiene movimientos en meses cerrados (' + enCerrados.join(', ') + '): reabrilos primero o dejala como está.');
-    const ahora = ahoraIso();
-    cuentas.forEach((x) => {
-      let cambio = false;
-      if (mapa[x.codigo]) { x.codigo = mapa[x.codigo]; cambio = true; }
-      ['padre', 'regulariza'].forEach((k) => { if (mapa[x[k]]) { x[k] = mapa[x[k]]; cambio = true; } });
-      if (cambio) { x.actualizado = ahora; escribir('cuentas', x); }
-    });
-    usadas.forEach((f) => { f.cuenta = mapa[f.cuenta]; f.actualizado = ahora; escribir('asientos', f); });
-    [['vencimientos', ['cuenta', 'medio', 'comparte']], ['atajos', ['categoria', 'medio']], ['comercios', ['categoria', 'medio']],
-      ['presupuesto', ['cuenta']], ['cronogramas', ['prestamo']], ['resumenes', ['tarjeta']]].forEach(([k, campos]) => {
-      leer(k).forEach((f) => {
-        let cambio = false;
-        campos.forEach((x) => { if (mapa[f[x]]) { f[x] = mapa[f[x]]; cambio = true; } });
-        if (cambio) escribir(k, f);
-      });
-    });
-    insertar('historial', {
-      fecha: ahora, accion: 'código de cuenta cambiado', usuario,
-      detalle: Object.keys(mapa).map((k) => k + ' → ' + mapa[k]).join(', ') + ' ' + c.nombre + ' · ' + usadas.length + ' líneas de asientos',
-    });
-    return { codigo: nuevo, mapa, movidas: usadas.length };
+    const mapa = { [codigo]: nuevo };
+    const r = aplicarCodigos(cuentas, mapa, { [codigo]: nuevo.slice(0, nuevo.lastIndexOf('.')) }, usuario, 'cuenta movida a un rubro', c.nombre + (rubro ? ' · rubro nuevo ' + codigo + ' ' + rubro.nombre : ''));
+    if (rubro) { rubro.actualizado = ahoraIso(); rubro.usuario = usuario; insertar('cuentas', rubro); }
+    return { codigo: nuevo, rubro: rubro ? rubro.codigo : String(d.padre), movidas: r.movidas };
   },
 
   /**
@@ -1194,7 +1198,10 @@ function cuentaFacturasAPagar(usuario) {
   const hoja = (c) => !cuentas.some((x) => x.padre === c.codigo);
   const c = cuentas.find((x) => x.tipo === 'pasivo' && x.activa !== 'no' && !x.moneda && hoja(x) && /a pagar/i.test(x.nombre) && /servicio|impuesto/i.test(x.nombre));
   if (c) return c.codigo;
-  return guardarCuenta({ nombre: 'Servicios e impuestos a pagar', padre: '2', uso: 'deuda' }, usuario).codigo;
+  // v25: dentro del rubro "Deudas a pagar" del Pasivo, que se crea si no existe.
+  let g = cuentas.find((x) => x.padre === '2' && !x.uso && x.activa !== 'no' && /^deudas?\b/i.test(x.nombre));
+  if (!g) g = guardarCuenta({ nombre: 'Deudas a pagar', padre: '2', uso: '' }, usuario);
+  return guardarCuenta({ nombre: 'Servicios e impuestos a pagar', padre: g.codigo, uso: 'deuda' }, usuario).codigo;
 }
 
 /** Facturas para la app: las pendientes y las pagadas que vencían desde hace 2 meses, con el pago vigente. */
@@ -1286,6 +1293,52 @@ function guardarCuenta(d, usuario) {
  * Desde el primer movimiento quedan fijos (las cuentas nuevas toman el siguiente libre).
  * Devuelve { codigoViejo: codigoNuevo } con los que cambiaron.
  */
+/** v25: { código viejo → nuevo } de una cuenta y sus subcuentas. */
+function mapaFamilia(cuentas, codigo, nuevo) {
+  const mapa = {};
+  cuentas.filter((x) => x.codigo === codigo || x.codigo.indexOf(codigo + '.') === 0).forEach((x) => { mapa[x.codigo] = nuevo + x.codigo.slice(codigo.length); });
+  return mapa;
+}
+
+/**
+ * v25: cambia códigos de cuenta en todas las hojas (Cuentas, Asientos, Vencimientos, Atajos, Comercios, Presupuesto,
+ * Cronogramas, Resumenes) sin tocar montos ni fechas, y lo anota en el Historial. `padres` = { código → padre nuevo }.
+ * Rechaza si hay movimientos en meses cerrados o si ya hay asientos con alguno de los códigos nuevos.
+ */
+function aplicarCodigos(cuentas, mapa, padres, usuario, accion, nombre) {
+  const nuevos = Object.keys(mapa).map((k) => mapa[k]);
+  const asientos = leer('asientos');
+  if (asientos.some((f) => nuevos.indexOf(String(f.cuenta)) >= 0 && !mapa[f.cuenta])) throw new Error('Hay movimientos viejos con el código ' + nuevos.join(', ') + ': no se puede usar');
+  if (cuentas.some((x) => nuevos.indexOf(x.codigo) >= 0 && !mapa[x.codigo])) throw new Error('El código ' + nuevos.join(', ') + ' ya está usado');
+  const cerrados = mesesCerrados();
+  const usadas = asientos.filter((f) => mapa[f.cuenta]);
+  const enCerrados = usadas.map((f) => f.fecha.slice(0, 7)).filter((m, i, a) => cerrados.has(m) && a.indexOf(m) === i);
+  if (enCerrados.length) throw new Error('Tiene movimientos en meses cerrados (' + enCerrados.join(', ') + '): reabrilos primero o dejala como está.');
+  const ahora = ahoraIso();
+  cuentas.forEach((x) => {
+    let cambio = false;
+    const viejo = x.codigo;
+    if (mapa[viejo]) { x.codigo = mapa[viejo]; cambio = true; }
+    if (padres[viejo]) { x.padre = padres[viejo]; cambio = true; } else if (mapa[x.padre]) { x.padre = mapa[x.padre]; cambio = true; }
+    if (mapa[x.regulariza]) { x.regulariza = mapa[x.regulariza]; cambio = true; }
+    if (cambio) { x.actualizado = ahora; escribir('cuentas', x); }
+  });
+  usadas.forEach((f) => { f.cuenta = mapa[f.cuenta]; f.actualizado = ahora; escribir('asientos', f); });
+  [['vencimientos', ['cuenta', 'medio', 'comparte']], ['atajos', ['categoria', 'medio']], ['comercios', ['categoria', 'medio']],
+    ['presupuesto', ['cuenta']], ['cronogramas', ['prestamo']], ['resumenes', ['tarjeta']]].forEach(([k, campos]) => {
+    leer(k).forEach((f) => {
+      let cambio = false;
+      campos.forEach((x) => { if (mapa[f[x]]) { f[x] = mapa[f[x]]; cambio = true; } });
+      if (cambio) escribir(k, f);
+    });
+  });
+  insertar('historial', {
+    fecha: ahora, accion, usuario,
+    detalle: Object.keys(mapa).map((k) => k + ' → ' + mapa[k]).join(', ') + ' ' + nombre + ' · ' + usadas.length + ' líneas de asientos',
+  });
+  return { movidas: usadas.length };
+}
+
 /** v25: el primer código libre entre las hermanas de `c` que sea más bajo que el suyo (o '' si no hay). */
 function codigoLibreAntes(cuentas, c) {
   const padre = String(c.padre || '');
