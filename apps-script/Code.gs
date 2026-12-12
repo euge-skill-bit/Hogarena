@@ -1261,7 +1261,7 @@ function estado(mes) {
     pendientesConciliar,
     anulados,
     ejercicios: ejerciciosCerrados(todas),
-    version: 29,
+    version: 30,
   };
 }
 
@@ -1499,10 +1499,16 @@ function renumerar() {
     escribir('cuentas', c);
   });
   if (Object.keys(cambios).length) {
-    leer('atajos').forEach((a) => {
-      let cambio = false;
-      ['categoria', 'medio'].forEach((k) => { if (cambios[a[k]]) { a[k] = cambios[a[k]]; cambio = true; } });
-      if (cambio) escribir('atajos', a);
+    // v30 (bug al rearmar el plan después de vaciar los movimientos): además de los atajos, siguen a la cuenta
+    // la regularizadora de un bien, los instrumentos, el presupuesto, los cronogramas, las fechas de resúmenes y los comercios.
+    cuentas.forEach((c) => { if (cambios[c.regulariza]) { c.regulariza = cambios[c.regulariza]; escribir('cuentas', c); } });
+    [['vencimientos', ['cuenta', 'medio', 'comparte']], ['atajos', ['categoria', 'medio']], ['comercios', ['categoria', 'medio']],
+      ['presupuesto', ['cuenta']], ['cronogramas', ['prestamo']], ['resumenes', ['tarjeta']], ['instrumentos', ['cuenta']]].forEach(([k, campos]) => {
+      leer(k).forEach((f) => {
+        let cambio = false;
+        campos.forEach((x) => { if (cambios[f[x]]) { f[x] = cambios[f[x]]; cambio = true; } });
+        if (cambio) escribir(k, f);
+      });
     });
   }
   return cambios;
