@@ -898,3 +898,8 @@ button.secundario:is([data-venc-pagar], [data-venc-confirmar], [data-pagar-resum
    pagar se desplaza en el medio. */
 .flujo-lista { max-height: min(340px, 50vh); overflow: auto; overscroll-behavior: contain; border-bottom: 1px solid var(--borde); }
 .flujo-lista h3:first-child { margin-top: 8px; }
+/* Botones de pago en amarillo (2.36.5, pedido de la usuaria): Pagar, Confirmar débito, Registrar pago y Pagar cuota. */
+button.secundario:is([data-venc-pagar], [data-venc-confirmar], [data-pagar-resumen], [data-pagar-cuota]), #btn-venc-confirmar {
+  color: #6B4E00; border-color: #E2BE45; background: #FFF4C2;
+}
+button.secundario:is([data-venc-pagar], [data-venc-confirmar], [data-pagar-resumen], [data-pagar-cuota]):hover, #btn-venc-confirmar:hover { background: #FFEB99; }
