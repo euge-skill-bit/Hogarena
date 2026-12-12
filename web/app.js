@@ -2,9 +2,9 @@
 // App web sin compilación: habla con un Apps Script pegado a una planilla de Google Sheets.
 'use strict';
 
-const VERSION = '2.31.0';
+const VERSION = '2.32.0';
 // Versión mínima del script que esta app necesita (la manda `estado`).
-const VERSION_SCRIPT = 21;
+const VERSION_SCRIPT = 22;
 const LS_CONFIG = 'hog.config';
 const LS_CACHE = 'hog.cache';
 const LS_COLA = 'hog.cola';
@@ -1599,7 +1599,6 @@ function usarVoz() {
  * Compensaciones (desde 2.25.0 por mes de vencimiento): cada línea de Imp-Serv va al mes de su vencimiento y, si no
  * tiene, al de su fecha. Con facturas devengadas el gasto puede ser de hasta dos meses antes del vencimiento.
  */
-const usoDe = (codigo) => ((cuentas().find((c) => c.codigo === codigo) || {}).uso || '');
 function datosCompensaciones(lineas) {
   const rub = rubroImpServ();
   if (!rub) return null;
@@ -1610,14 +1609,24 @@ function datosCompensaciones(lineas) {
     rubro: rub,
     filas: cats.map((c) => {
       const ls = delMes.filter((l) => l.cuenta === c.codigo);
-      // Factura compartida (2.31.0): la parte de la otra persona fue a su cuenta corriente en el mismo asiento del
-      // gasto (fa-…); el valor de la factura es el total. Si era 100 % de la otra persona, no hay línea de la categoría:
-      // se la reconoce por la factura.
-      const ids = new Set(ls.map((l) => l.id).concat((app.estado.vencimientos || []).filter((v) => v.cuenta === c.codigo && v.asiento).map((v) => v.asiento)));
-      // (También la anulación de una factura compartida, que lleva el mismo vencimiento y descuenta las dos partes.)
-      const ajenas = delMes.filter((l) => ids.has(l.id) && (String(l.id).startsWith('fa-') || l.anula) && l.cuenta !== c.codigo && usoDe(l.cuenta) === 'credito');
-      ls.push(...ajenas);
-      const total = C.pesos(ls.reduce((s, l) => s + C.centavos(l.debe) - C.centavos(l.haber), 0));
+      // Factura compartida (2.31.0–2.32.0): en el asiento solo está la parte de ustedes; el valor de la factura es el
+      // total. Se toma el monto de la factura (o, si ya no está en la lista, se reconstruye con el % de las notas).
+      const facs = app.estado.vencimientos || [];
+      let cent = 0;
+      const vistos = new Set();
+      ls.forEach((l) => {
+        const base = l.anula || l.id;
+        const v = facs.find((x) => x.asiento === base);
+        const propio = C.centavos(l.debe) - C.centavos(l.haber);
+        const m = String(l.notas || '').match(/compartida, ([\d.,]+) %/);
+        if (!String(base).startsWith('fa-') || !(v ? v.comparte : m)) { cent += propio; return; }
+        if (vistos.has(l.id)) return;
+        vistos.add(l.id);
+        const signo = propio < 0 ? -1 : 1;
+        if (v) cent += signo * C.centavos(v.monto);
+        else { const pct = Number(m[1].replace(',', '.')); cent += pct < 100 ? Math.round(propio * 100 / (100 - pct)) : propio; }
+      });
+      const total = C.pesos(cent);
       const venc = ls.map((l) => l.vencimiento).filter(Boolean).sort().pop() || '';
       return { nombre: c.nombre, valor: total, vencimiento: venc };
     }),
