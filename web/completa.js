@@ -781,7 +781,7 @@ const cuentasAPagar = () => cuentas().filter((c) => C.tipoDe(c.codigo) === 'pasi
 /** Mes del gasto de una factura (para saber si quedó en un mes cerrado). */
 const mesGastoFactura = (v) => (v.asiento ? String(v.fecha || '').slice(0, 7) : '');
 
-/** Mes de una factura: el de su vencimiento (así se agrupan los pagos y las compensaciones). */
+/** Mes de una factura: el de su vencimiento (así se agrupan los pagos). */
 const mesFactura = (v) => v.vencimiento.slice(0, 7);
 // Con mayúscula inicial (pedido de la usuaria): "Dic 26".
 const mesCorto = (m) => { const n = MESES[Number(m.slice(5, 7)) - 1]; return `${n.charAt(0).toUpperCase()}${n.slice(1, 3)} ${m.slice(2, 4)}`; };
@@ -795,7 +795,7 @@ const hayDebitos = () => ((app.estado && app.estado.version) || 0) >= 20;
  * Facturas compartidas (2.31.0, script v21, decisión de la usuaria): la parte de la otra persona no es gasto propio sino
  * un crédito en su cuenta corriente (uso crédito). El gasto devengado queda: categoría (D, lo propio) + cuenta corriente
  * (D, lo suyo) / cuenta a pagar (H, el total). Su reintegro la cancela con una Transferencia; lo que una paga por la
- * otra va como Gasto con medio = la cuenta corriente. Las compensaciones siguen con el valor total de la factura.
+ * otra va como Gasto con medio = la cuenta corriente.
  */
 const hayCompartidas = () => ((app.estado && app.estado.version) || 0) >= 21;
 const hayPagaOtro = () => ((app.estado && app.estado.version) || 0) >= 22;
@@ -938,7 +938,7 @@ async function dialogoFactura(base = {}) {
     $('#venc-comparte-previa').textContent = otro && monto > 0 && parte > 0 && parte < 100
       ? `La paga la otra persona: tu gasto es ${plata(C.pesos(C.centavos(monto) - C.centavos(suya)))} y se lo debés en la cuenta corriente (se compensa con su reintegro). No queda nada a pagar de tu lado; las compensaciones siguen por ${plata(monto)}.`
       : monto > 0 && parte > 0 && parte <= 100
-      ? `Gasto de ustedes ${plata(C.pesos(C.centavos(monto) - C.centavos(suya)))} y ${plata(suya)} a cobrar en la cuenta corriente; la factura y las compensaciones siguen por ${plata(monto)}.` : '';
+      ? `Gasto de ustedes ${plata(C.pesos(C.centavos(monto) - C.centavos(suya)))} y ${plata(suya)} a cobrar en la cuenta corriente; la factura sigue por ${plata(monto)}.` : '';
   };
   $('#venc-compartida').onchange = previaComparte;
   $('#venc-parte').oninput = previaComparte;
@@ -975,7 +975,7 @@ async function dialogoFactura(base = {}) {
   if (datos.debito && !datos.medio && datos.paga !== 'otro') { toast('Con débito automático, elegí en "Medio de pago" la cuenta o tarjeta donde se debita', true); return; }
   if (!datos.concepto || !datos.vencimiento) { toast('Faltan el concepto o el vencimiento', true); return; }
   // Sin fecha de factura (pedido de la usuaria, 2.29.7): el gasto va al día 1 del mes del vencimiento, el mismo mes de la
-  // columna Mes y de las compensaciones. Si se modifica sin cambiar el mes del vencimiento, conserva la fecha que tenía.
+  // columna Mes. Si se modifica sin cambiar el mes del vencimiento, conserva la fecha que tenía.
   datos.fecha = base.fecha && base.fecha.slice(0, 7) === datos.vencimiento.slice(0, 7) ? base.fecha : datos.vencimiento.slice(0, 7) + '-01';
   if (!datos.cuenta || !(datos.monto > 0)) { toast('Faltan la categoría o el monto: con ellos se registra el gasto', true); return; }
   if (!cerrado && mesCerrado(datos.fecha.slice(0, 7))) { toast(`${nombreMes(datos.fecha.slice(0, 7))} está cerrado: la factura va con fecha de un mes abierto.`, true); return; }

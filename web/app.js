@@ -2,7 +2,7 @@
 // App web sin compilación: habla con un Apps Script pegado a una planilla de Google Sheets.
 'use strict';
 
-const VERSION = '2.33.3';
+const VERSION = '2.34.0';
 // Versión mínima del script que esta app necesita (la manda `estado`).
 const VERSION_SCRIPT = 22;
 const LS_CONFIG = 'hog.config';
@@ -128,7 +128,7 @@ const cuentas = () => (app.estado && app.estado.cuentas) || [];
 const cuenta = (codigo) => cuentas().find((c) => c.codigo === String(codigo));
 const nombreCuenta = (codigo) => { const c = cuenta(codigo); return c ? c.nombre : String(codigo || ''); };
 const LS_ORDEN = 'hog.ordenCuentas';
-/** Orden "a mano": el campo `orden` de la planilla (lo usan también las compensaciones). */
+/** Orden "a mano": el campo `orden` de la planilla. */
 const ordenManual = (lista) => lista.slice().sort((a, b) => (Number(a.orden) || 0) - (Number(b.orden) || 0)
   || a.codigo.localeCompare(b.codigo, 'es', { numeric: true }));
 const ordenAlfabetico = (lista) => lista.slice().sort((a, b) => a.nombre.localeCompare(b.nombre, 'es', { sensitivity: 'base', numeric: true }));
@@ -944,7 +944,7 @@ const ETIQUETAS = {
   prestamo: { medio: 'Cuenta' },
 };
 
-/** Rubro de impuestos y servicios (el de las compensaciones). */
+/** Rubro de impuestos y servicios (el del campo Vencimiento del formulario). */
 function rubroImpServ() {
   return rubros('5').find((c) => /imp.*serv/i.test(sinAcentos(c.nombre))) || null;
 }
@@ -1593,77 +1593,9 @@ function usarVoz() {
   $('#btn-guardar').focus();
 }
 
-// ───────────────────────── Compensaciones y CSV ─────────────────────────
-
-/**
- * Compensaciones (desde 2.25.0 por mes de vencimiento): cada línea de Imp-Serv va al mes de su vencimiento y, si no
- * tiene, al de su fecha. Con facturas devengadas el gasto puede ser de hasta dos meses antes del vencimiento.
- */
-function datosCompensaciones(lineas) {
-  const rub = rubroImpServ();
-  if (!rub) return null;
-  // Las compensaciones siempre van en el orden a mano (el del formulario de la oficina).
-  const cats = ordenManual(hojas(rub.codigo, true).filter((c) => c.codigo !== rub.codigo));
-  const delMes = (lineas || app.estado.asientos || []).filter((l) => String(l.vencimiento || l.fecha).slice(0, 7) === app.mes);
-  return {
-    rubro: rub,
-    filas: cats.map((c) => {
-      const ls = delMes.filter((l) => l.cuenta === c.codigo);
-      // Factura compartida (2.31.0–2.32.0): en el asiento solo está la parte de ustedes; el valor de la factura es el
-      // total. Se toma el monto de la factura (o, si ya no está en la lista, se reconstruye con el % de las notas).
-      const facs = app.estado.vencimientos || [];
-      let cent = 0;
-      const vistos = new Set();
-      ls.forEach((l) => {
-        const base = l.anula || l.id;
-        const v = facs.find((x) => x.asiento === base);
-        const propio = C.centavos(l.debe) - C.centavos(l.haber);
-        const m = String(l.notas || '').match(/compartida, ([\d.,]+) %/);
-        if (!String(base).startsWith('fa-') || !(v ? v.comparte : m)) { cent += propio; return; }
-        if (vistos.has(l.id)) return;
-        vistos.add(l.id);
-        const signo = propio < 0 ? -1 : 1;
-        if (v) cent += signo * C.centavos(v.monto);
-        else { const pct = Number(m[1].replace(',', '.')); cent += pct < 100 ? Math.round(propio * 100 / (100 - pct)) : propio; }
-      });
-      const total = C.pesos(cent);
-      const venc = ls.map((l) => l.vencimiento).filter(Boolean).sort().pop() || '';
-      return { nombre: c.nombre, valor: total, vencimiento: venc };
-    }),
-  };
-}
+// ───────────────────────── Descargas ─────────────────────────
 
 const fechaLarga = (iso) => (iso ? iso.split('-').reverse().join('/') : '');
-
-async function abrirCompensaciones() {
-  if (!app.estado) return;
-  if (!rubroImpServ()) { toast('No hay un rubro de impuestos y servicios (por ejemplo "Imp-Serv") en el plan de cuentas.', true); return; }
-  let lineas;
-  try {
-    lineas = await lineasDeMeses(C.mesAnterior(C.mesAnterior(app.mes)), app.mes, () => {});
-  } catch (e) { toast('No se pudieron traer los meses anteriores: ' + e.message, true); return; }
-  const d = datosCompensaciones(lineas);
-  app.compDatos = d;
-  $('#comp-desc').textContent = `Vencen en ${nombreMes(app.mes)} · rubro ${d.rubro.nombre}. Una fila por categoría, en el orden del plan de cuentas.`;
-  $('#lista-comp').innerHTML = d.filas.map((f) => `<tr><td>${fechaLarga(f.vencimiento) || '<span class="nota">—</span>'}</td><td>${esc(f.nombre)}</td>
-    <td class="num">${f.valor ? plata(f.valor) : '<span class="nota">sin factura</span>'}</td></tr>`).join('');
-  const sinPago = d.filas.filter((f) => !f.valor).map((f) => f.nombre);
-  const sinVenc = d.filas.filter((f) => f.valor && !f.vencimiento).map((f) => f.nombre);
-  const avisos = [];
-  if (sinPago.length) avisos.push(`Sin nada que venza en el mes (quedan vacíos): ${sinPago.join(', ')}.`);
-  if (sinVenc.length) avisos.push(`Sin fecha de vencimiento: ${sinVenc.join(', ')}.`);
-  $('#comp-aviso').hidden = !avisos.length;
-  $('#comp-aviso').textContent = avisos.join(' ');
-  $('#dlg-compensaciones').showModal();
-}
-
-function descargarCompensaciones() {
-  const d = app.compDatos || datosCompensaciones();
-  const filas = [['Vencimiento', 'IMPUESTOS / SERVICIOS', 'Valor factura']]
-    .concat(d.filas.map((f) => [fechaLarga(f.vencimiento), f.nombre, f.valor || '']));
-  descargar(`compensaciones-${app.mes}.xlsx`, Xlsx.crear(nombreMes(app.mes), filas, { anchos: [14, 36, 18], moneda: [2] }));
-  $('#dlg-compensaciones').close();
-}
 
 // ─── Descargar asientos: uno o varios meses, como Planilla o Libro diario, en .xlsx o CSV ───
 
@@ -1681,17 +1613,8 @@ function abrirDescargar() {
   $('#dlg-descargar').showModal();
 }
 
-/** Compensaciones es siempre del mes que se mira y en .xlsx: se ocultan rango, formato y filtros. */
 function formaDescargar() {
-  const comp = $('input[name="dsc-que"]:checked').value === 'compensaciones';
-  const hayFiltros = chipsTexto().length > 0;
-  $('#dsc-rango').hidden = comp;
-  $('#dsc-formato').hidden = comp;
-  $('#dsc-filtros').closest('label').hidden = comp || !hayFiltros;
-  $('#dsc-desde').required = !comp;
-  $('#dsc-hasta').required = !comp;
-  $('#dsc-ok').textContent = comp ? 'Ver y descargar' : 'Descargar';
-  $('#dsc-nota').textContent = comp ? `Del mes que estás mirando: ${nombreMes(app.mes)}. Antes de bajarlo vas a ver la lista.` : '';
+  $('#dsc-filtros').closest('label').hidden = chipsTexto().length === 0;
 }
 
 /** Las líneas de asiento de cada mes del rango (el mes que se mira ya está en memoria; los otros se piden). */
@@ -1709,11 +1632,6 @@ async function lineasDeMeses(desde, hasta, avance, conFormales) {
 
 async function descargarAsientos(e) {
   e.preventDefault();
-  if ($('input[name="dsc-que"]:checked').value === 'compensaciones') {
-    $('#dlg-descargar').close();
-    abrirCompensaciones();
-    return;
-  }
   const desde = $('#dsc-desde').value;
   const hasta = $('#dsc-hasta').value;
   if (!desde || !hasta) return;
@@ -3955,7 +3873,6 @@ function conectarEventos() {
     $('#f-categoria').innerHTML = opcionesAgrupadas(cats, '', 'Todas las categorías');
   });
   $('#btn-volver-balance').addEventListener('click', volverAlBalance);
-  $('#comp-descargar').addEventListener('click', descargarCompensaciones);
   $('#btn-csv').addEventListener('click', abrirDescargar);
   $('#btn-descartar-precarga').addEventListener('click', () => { limpiarForm(false); toast('Descartado: no se guardó nada.'); });
   $('#form-descargar').addEventListener('submit', descargarAsientos);

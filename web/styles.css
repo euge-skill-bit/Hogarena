@@ -794,12 +794,8 @@ label.check input { width: 18px; height: 18px; min-height: 0; }
 .apagar-indice .chip-ir small { color: var(--suave); margin-left: 4px; }
 .venc-barra { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
 .venc-barra button { margin: 0; }
-#venc-lista .tabla-caja { max-height: min(60vh, 560px); overflow: auto; }
-#venc-lista .venc-tabla thead th { position: sticky; top: 0; z-index: 1; background: #fff; }
-#venc-lista .venc-tabla tfoot td { position: sticky; bottom: 0; background: #fff; }
 @media (max-width: 700px) {
   .apagar-indice .chip-ir { min-height: 44px; }
-  #venc-lista .tabla-caja { max-height: 65vh; }
 }
 @media (max-width: 700px) {
   .venc-filtros { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
@@ -819,3 +815,37 @@ label.check input { width: 18px; height: 18px; min-height: 0; }
   .tabla-caja { max-height: 70vh; }
 }
 .venc-tabla td.v-igual { color: var(--suave); }
+
+/* Criterio unificado (2.34.0, pedido de la usuaria: "el mismo criterio en toda la app"): todas las grillas y todos los
+   recuadros con listas que crecen tienen el mismo alto máximo y se desplazan adentro; el encabezado de cada grilla
+   lleva el mismo color (también el de A pagar) y queda fijo; las tarjetas que van lado a lado tienen el mismo alto. */
+:root { --alto-caja: min(65vh, 620px); --cabeza-tabla: #EEF2F5; }
+.tabla-caja { max-height: var(--alto-caja); }
+.tabla thead th { background: var(--cabeza-tabla); color: #4A5563; }
+.tabla tfoot td, .tabla tfoot th { background: var(--cabeza-tabla); }
+#saldos-cuentas, #patrimonio, #ind-flujo, #ind-tarjetas, #ind-prestamos, #ind-inflacion, #ind-fijos, #ind-categorias,
+#ind-top, #ind-avisos, #cuotas-mes-lista, #recurrentes-lista, #mayor-lista, #clasificadores {
+  max-height: var(--alto-caja); overflow: auto; overscroll-behavior: contain;
+}
+#ind-anual .tabla-caja, #ind-inversiones .tabla-caja { max-height: var(--alto-caja); }
+/* Dentro de un recuadro que ya se desplaza, la grilla no lleva su propio scroll (sin scroll doble). */
+:is(#ind-prestamos, #ind-tarjetas, #ind-flujo, #saldos-cuentas, #patrimonio, #cuotas-mes-lista, #recurrentes-lista) .tabla-caja { max-height: none; }
+.ind-medio, .ind-abajo { align-items: stretch; }
+@media (max-width: 700px) {
+  :root { --alto-caja: 70vh; }
+  .tabla-caja { max-height: var(--alto-caja); }
+}
+
+/* Íconos de acción con color propio (2.34.0, pedido de la usuaria): el mismo color para la misma acción en toda la
+   app, con un fondo suave para reconocerlos de un vistazo. El color nunca va solo: cada uno tiene su ícono y su nombre
+   (title / aria-label). Modificar azul, borrar rojo, anular naranja, repetir verde, clonar violeta, agregar verde,
+   pagar y confirmar en verde. */
+.icono:is([data-editar], [data-venc-editar], [data-editar-atajo]) { color: #1F5FBF; background: #E8F0FC; }
+.icono:is([data-borrar], [data-venc-borrar], [data-borrar-atajo]) { color: #B42318; background: #FDECEA; }
+.icono[data-anular] { color: #8F4300; background: #FEF0DC; }
+.icono[data-venc-repetir] { color: #0B6B53; background: #E3F3EC; }
+.icono[data-venc-clonar] { color: #5B34A8; background: #EFE9FA; }
+.icono:is([data-sub-cuenta], [data-nueva]) { color: #0B6B53; background: #E3F3EC; }
+.icono:is([data-editar], [data-venc-editar], [data-editar-atajo], [data-borrar], [data-venc-borrar], [data-borrar-atajo],
+  [data-anular], [data-venc-repetir], [data-venc-clonar], [data-sub-cuenta], [data-nueva]):hover { filter: brightness(.94); }
+button.secundario:is([data-venc-pagar], [data-venc-confirmar], [data-pagar-resumen], [data-pagar-cuota]) { color: #0B6B53; border-color: #9FD3BF; background: #F1FAF6; }
