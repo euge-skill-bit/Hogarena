@@ -880,3 +880,12 @@ button.secundario:is([data-venc-pagar], [data-venc-confirmar], [data-pagar-resum
 .sm-botones { display: flex; gap: 6px; flex-wrap: wrap; }
 .aviso-anio { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-bottom: 10px; }
 .aviso-anio[hidden] { display: none; }
+/* Mayor (2.36.1, pedido de la usuaria): la lista de cuentas y el detalle tienen el mismo alto; la grilla ocupa el alto
+   del panel y se desplaza adentro cuando hay muchos movimientos. */
+@media (min-width: 761px) {
+  .mayor { align-items: stretch; }
+  .mayor-cuentas { height: calc(var(--alto-caja) + 56px); }
+  #mayor-lista { flex: 1; max-height: none; min-height: 0; }
+  .mayor-detalle { display: flex; flex-direction: column; height: calc(var(--alto-caja) + 56px); min-height: 0; }
+  .mayor-detalle .tabla-caja { flex: 1; min-height: 0; max-height: none; }
+}
