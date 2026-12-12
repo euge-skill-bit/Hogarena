@@ -2,9 +2,9 @@
 // App web sin compilación: habla con un Apps Script pegado a una planilla de Google Sheets.
 'use strict';
 
-const VERSION = '2.37.2';
+const VERSION = '2.37.3';
 // Versión mínima del script que esta app necesita (la manda `estado`).
-const VERSION_SCRIPT = 23;
+const VERSION_SCRIPT = 24;
 const LS_CONFIG = 'hog.config';
 const LS_CACHE = 'hog.cache';
 const LS_COLA = 'hog.cola';
@@ -408,9 +408,18 @@ async function cargar(silencioso) {
   }
 }
 
+/**
+ * 2.37.3: la planilla guardaba el código de la cuenta corriente de las facturas compartidas como número (1.3 en vez
+ * de "1.3", hasta el script v24), y el saldo del Flujo de fondos daba $ 0,00. Los códigos siempre se tratan como texto.
+ */
+function normalizarEstado(j) {
+  (j.vencimientos || []).forEach((v) => { v.comparte = v.comparte === undefined || v.comparte === null || v.comparte === '' ? '' : String(v.comparte); });
+  return j;
+}
+
 function aplicarEstado(j) {
   delete j.ok;
-  app.estado = j;
+  app.estado = normalizarEstado(j);
   cola.forEach(aplicarLocal);
   const cache = leerLS(LS_CACHE, {});
   cache[j.mes] = j;
@@ -426,7 +435,7 @@ function aplicarEstado(j) {
 function desdeCache(mes) {
   const c = leerLS(LS_CACHE, {})[mes];
   if (c) {
-    app.estado = JSON.parse(JSON.stringify(c));
+    app.estado = normalizarEstado(JSON.parse(JSON.stringify(c)));
     cola.forEach(aplicarLocal);
     return true;
   }

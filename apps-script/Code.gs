@@ -76,7 +76,7 @@ const HOJAS = {
   vencimientos: {
     nombre: 'Vencimientos',
     cols: ['id', 'concepto', 'cuenta', 'monto', 'vencimiento', 'medio', 'notas', 'pagado', 'usuario', 'actualizado', 'asiento', 'fecha', 'debito', 'comparte', 'parte', 'paga'],
-    texto: ['id', 'concepto', 'cuenta', 'vencimiento', 'medio', 'notas', 'pagado', 'asiento', 'fecha'],
+    texto: ['id', 'concepto', 'cuenta', 'vencimiento', 'medio', 'notas', 'pagado', 'asiento', 'fecha', 'debito', 'comparte', 'paga'],
   },
   historial: {
     nombre: 'Historial',
@@ -1064,7 +1064,7 @@ function estado(mes) {
     pendientesConciliar,
     anulados,
     ejercicios: ejerciciosCerrados(todas),
-    version: 23,
+    version: 24,
   };
 }
 
@@ -1515,6 +1515,8 @@ function describir(lineas) {
 
 // ───────────────────────── Planilla ─────────────────────────
 
+const formatoRevisado = {};
+
 function hoja(k) {
   const ss = planilla();
   const h = HOJAS[k];
@@ -1530,6 +1532,14 @@ function hoja(k) {
   if (sh.getLastColumn() < h.cols.length) {
     sh.getRange(1, 1, 1, h.cols.length).setValues([h.cols]).setFontWeight('bold');
   }
+  // v24: las columnas de texto que se agregaron después (por ejemplo `comparte` en Vencimientos) se formatean una vez
+  // como texto, para que Sheets no convierta un código como "1.3" en número.
+  if (!formatoRevisado[k]) {
+    formatoRevisado[k] = true;
+    const props = PropertiesService.getScriptProperties();
+    const clave = 'FORMATO_' + k;
+    if (props.getProperty(clave) !== '24') { formatoTexto(sh, h); props.setProperty(clave, '24'); }
+  }
   return sh;
 }
 
@@ -1541,7 +1551,8 @@ function leer(k) {
   return sh.getRange(2, 1, n, h.cols.length).getValues()
     .map((fila, i) => {
       const o = { _fila: i + 2 };
-      h.cols.forEach((c, j) => { o[c] = normalizar(fila[j]); });
+      // v24: lo que va como texto se lee como texto aunque Sheets lo haya guardado como número (códigos de cuenta).
+      h.cols.forEach((c, j) => { const x = normalizar(fila[j]); o[c] = typeof x === 'number' && h.texto.includes(c) ? String(x) : x; });
       return o;
     })
     .filter((o) => h.cols.some((c) => o[c] !== ''));
