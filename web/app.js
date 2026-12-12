@@ -2,7 +2,7 @@
 // App web sin compilación: habla con un Apps Script pegado a una planilla de Google Sheets.
 'use strict';
 
-const VERSION = '2.40.1';
+const VERSION = '2.41.0';
 // Versión mínima del script que esta app necesita (la manda `estado`).
 const VERSION_SCRIPT = 26;
 const LS_CONFIG = 'hog.config';
@@ -3223,11 +3223,11 @@ function filaClas(c, nivelFila, opciones) {
     <span class="acciones">${agregar}${mover}<button class="icono" data-menu-cuenta="${c.codigo}" title="Más opciones" aria-label="Opciones de ${esc(c.nombre)}" aria-haspopup="menu">⋯</button></span></div>`;
 }
 
-/** El código de la fila; en un grupo con hijas es también el botón para plegarlo (▾ abierto, ▸ plegado). */
+/** El código de la fila; en un grupo con hijas es también el botón para plegarlo (chevrón › que gira al abrir). */
 function codigoPlegable(c, pliegue) {
   if (!pliegue) return `<span class="cod">${c.codigo}</span>`;
   const accion = pliegue.cerrado ? 'Desplegar' : 'Plegar';
-  return `<button type="button" class="cod plegar" data-plegar="${c.codigo}" aria-expanded="${!pliegue.cerrado}" title="${accion}" aria-label="${accion} ${esc(c.nombre)}"><span aria-hidden="true">${pliegue.cerrado ? '▸' : '▾'}</span> ${c.codigo}</button>`;
+  return `<button type="button" class="cod plegar" data-plegar="${c.codigo}" aria-expanded="${!pliegue.cerrado}" title="${accion}" aria-label="${accion} ${esc(c.nombre)}"><span class="chev" aria-hidden="true"></span>${c.codigo}</button>`;
 }
 
 /** "cierre 25 · vto 5" de una tarjeta; si falta alguno de los dos días, lo dice. */

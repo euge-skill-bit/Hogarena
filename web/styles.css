@@ -282,8 +282,6 @@ main { max-width: 1280px; margin: 0 auto; padding: 8px 28px 40px; }
 .ajustes .col { display: flex; flex-direction: column; gap: 14px; }
 details.tarjeta > summary { cursor: pointer; font-weight: 600; font-size: 15px; min-height: 32px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; list-style: none; }
 details.tarjeta > summary::-webkit-details-marker { display: none; }
-details.tarjeta > summary::before { content: '▸'; color: var(--suave); }
-details.tarjeta[open] > summary::before { content: '▾'; }
 details.tarjeta > summary small { color: var(--suave); font-weight: 400; font-size: 13px; }
 details.tarjeta[open] > summary { margin-bottom: 10px; }
 .fila-lista { display: flex; align-items: center; gap: 8px; min-height: 40px; border-bottom: 1px solid #F1F3F5; }
@@ -298,8 +296,6 @@ details.tarjeta[open] > summary { margin-bottom: 10px; }
 .clas { border: 1px solid var(--borde); border-radius: 10px; padding: 4px 12px 10px; }
 .clas > summary { list-style: none; cursor: pointer; display: flex; align-items: center; min-height: 44px; }
 .clas > summary::-webkit-details-marker { display: none; }
-.clas > summary::before { content: '▸'; color: var(--suave); width: 18px; transition: transform .15s; }
-.clas[open] > summary::before { transform: rotate(90deg); }
 .clas h3 { margin: 0; font-size: 15px; }
 .clas h3 .cod { color: var(--suave); font-variant-numeric: tabular-nums; margin-right: 2px; }
 .clas h3 .contador { color: var(--suave); font-weight: 400; font-size: 13px; }
@@ -667,8 +663,6 @@ body.cargando .marca img { animation: pulso 1s infinite alternate; }
 .may-grupo > summary { list-style: none; display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 12px; cursor: pointer;
   font-weight: 700; position: sticky; top: 0; background: #fff; border-radius: 10px; z-index: 1; }
 .may-grupo > summary::-webkit-details-marker { display: none; }
-.may-grupo > summary::before { content: '▸'; color: var(--suave); width: 10px; }
-.may-grupo[open] > summary::before { content: '▾'; }
 .may-grupo[open] > summary { border-bottom: 1px solid var(--borde); border-radius: 10px 10px 0 0; }
 .may-grupo > summary .nom { flex: 1; }
 .may-grupo .contador { font-weight: 400; color: var(--suave); font-size: 13px; }
@@ -922,3 +916,20 @@ button.secundario:is([data-venc-pagar], [data-venc-confirmar], [data-pagar-resum
 .inst-fila .acciones { display: flex; gap: 4px; }
 .inst-nuevo { display: grid; grid-template-columns: 1fr auto auto; gap: 8px; align-items: end; }
 @media (max-width: 600px) { .inst-nuevo { grid-template-columns: 1fr; } }
+
+/* ─── Chevrones (2.41.0, pedido de la usuaria: diseño moderno) ───
+   Todas las cajas plegables y los grupos del plan usan el mismo chevrón fino
+   (›) que gira suave al abrir, en vez de los triángulos ▸ ▾. */
+summary { list-style: none; }
+summary::-webkit-details-marker { display: none; }
+summary::before, .chev {
+  content: ''; display: inline-block; flex: 0 0 auto; box-sizing: border-box;
+  width: 8px; height: 8px; margin: 0 10px 0 4px;
+  border-right: 2px solid var(--suave); border-bottom: 2px solid var(--suave); border-radius: 1px;
+  transform: rotate(-45deg); transition: transform .2s ease, border-color .2s ease;
+}
+details[open] > summary::before, [aria-expanded="true"] > .chev, .chev.abajo { transform: rotate(45deg) translate(-2px, -2px); }
+summary:hover::before, button:hover > .chev { border-color: var(--texto, #1f2933); }
+.chev { margin: 0 8px 0 2px; vertical-align: middle; }
+.mes-despliega.chev { width: 7px; height: 7px; margin: 0 0 3px 6px; }
+@media (prefers-reduced-motion: reduce) { summary::before, .chev { transition: none; } }
