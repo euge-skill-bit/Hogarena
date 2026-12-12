@@ -933,3 +933,7 @@ summary:hover::before, button:hover > .chev { border-color: var(--texto, #1f2933
 .chev { margin: 0 8px 0 2px; vertical-align: middle; }
 .mes-despliega.chev { width: 7px; height: 7px; margin: 0 0 3px 6px; }
 @media (prefers-reduced-motion: reduce) { summary::before, .chev { transition: none; } }
+#btn-plan-todo { display: inline-flex; align-items: center; }
+#btn-plan-todo .chev { margin: 0 10px 2px 2px; }
+#btn-plan-todo[aria-expanded="true"] .chev { transform: rotate(-135deg) translate(-2px, -2px); margin-bottom: -4px; }
+#btn-plan-todo[aria-expanded="false"] .chev { transform: rotate(45deg); }

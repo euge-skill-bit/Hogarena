@@ -2,7 +2,7 @@
 // App web sin compilación: habla con un Apps Script pegado a una planilla de Google Sheets.
 'use strict';
 
-const VERSION = '2.41.0';
+const VERSION = '2.41.1';
 // Versión mínima del script que esta app necesita (la manda `estado`).
 const VERSION_SCRIPT = 26;
 const LS_CONFIG = 'hog.config';
@@ -3146,6 +3146,15 @@ function expandirPlan() {
   gruposAbiertos = cuentas().filter((c) => !esHoja(c.codigo)).map((c) => c.codigo);
 }
 let buscarCuenta = '';
+/** 2.41.1: un solo botón para el plan. Si hay algo abierto, contrae todo; si está todo plegado, expande todo. */
+function actualizarBotonPlan() {
+  const b = $('#btn-plan-todo');
+  if (!b) return;
+  const algoAbierto = planCerradas.length < 5 || gruposAbiertos.length > 0 || !!buscarCuenta.trim();
+  b.dataset.planTodo = algoAbierto ? 'contraer' : 'expandir';
+  b.setAttribute('aria-expanded', String(algoAbierto));
+  b.querySelector('.txt').textContent = algoAbierto ? 'Contraer todo' : 'Expandir todo';
+}
 
 /** Qué se agrega con el ＋ de un grupo de Activo o Pasivo (medio, tarjeta o préstamo). */
 function tipoParaGrupo(c) {
@@ -3308,6 +3317,7 @@ function renderClasificadores() {
   $('#clasificadores').classList.toggle('manual', modoOrden() === 'manual');
   $('#clasificadores').innerHTML = html || `<p class="nota">No hay cuentas que coincidan con "${esc(buscarCuenta)}".</p>`;
   $('#aviso-usos').hidden = !!usos;
+  actualizarBotonPlan();
 }
 
 /** Menú ⋯ de una cuenta: Modificar, Dar de baja o Volver a activar, Eliminar. */
@@ -4306,6 +4316,7 @@ function conectarEventos() {
     if (!d || buscarCuenta.trim()) return;
     planCerradas = planCerradas.filter((r) => r !== d.dataset.raiz);
     if (!d.open) planCerradas.push(d.dataset.raiz);
+    actualizarBotonPlan();
   }, true);
   document.addEventListener('click', (e) => { if (!e.target.closest('#menu-cuenta, [data-menu-cuenta]')) cerrarMenuCuenta(); });
   document.addEventListener('keydown', (e) => {
