@@ -854,6 +854,7 @@ function renderFacturas() {
   const todas = app.estado.vencimientos.slice();
   const lista = filtrosFacturas(todas);
   app.vencLista = lista;
+  $('#btn-liquidacion').hidden = !creditos().length;
   const aConfirmar = todas.filter(debitoAConfirmar).length;
   $('#btn-venc-confirmar').hidden = !aConfirmar;
   $('#btn-venc-confirmar').textContent = `✓ Confirmar débitos (${aConfirmar})`;
@@ -1121,6 +1122,124 @@ async function confirmarDebitos(ids) {
     render();
     toast(`Se confirmaron ${hechos} de ${lista.length}. Falló: ${e.message}`, true);
   }
+}
+
+// ───────────────────────── Liquidación con la cuenta corriente ─────────────────────────
+//
+// 2.33.0, decisión de la usuaria ("la app la arma"): en vez de llevar aparte la planilla de cobro con quien comparte
+// gastos, la app la arma con lo cargado en el mes en esa cuenta corriente (un crédito a cobrar):
+//   1. Impuestos / servicios: facturas compartidas que pagaron ustedes (su parte, al Debe de la cuenta corriente).
+//   2. Te devuelve: otras cosas pagadas por cuenta suya (Transferencia de un medio a la cuenta corriente).
+//   3. Le devolvés: lo que pagó por ustedes (facturas que "paga la otra persona" y gastos con medio = cuenta corriente).
+// Los movimientos cuyo concepto empieza con "Reintegro" son la liquidación misma y van aparte. El saldo a fin de mes
+// es lo que queda por cobrar (o, si es negativo, por pagar); "Registrar el reintegro" completa la Transferencia.
+
+const esReintegro = (concepto) => /^reintegro/i.test(String(concepto || '').trim());
+
+function datosLiquidacion(cta) {
+  const mes = app.mes;
+  const lineas = (app.estado.asientos || []).filter((l) => String(l.fecha).slice(0, 7) === mes);
+  const porId = new Map();
+  lineas.forEach((l) => { if (!porId.has(l.id)) porId.set(l.id, []); porId.get(l.id).push(l); });
+  const imp = []; const suyas = []; const nuestras = []; const reintegros = [];
+  lineas.filter((l) => l.cuenta === cta).forEach((l) => {
+    const signo = l.anula ? -1 : 1; // una anulación resta en la sección del original
+    const debe = C.centavos(l.debe) - C.centavos(l.haber);
+    const lado = (debe >= 0 ? 1 : -1) * signo; // 1: nos debe más; -1: le debemos más (visto desde el original)
+    const monto = C.pesos(Math.abs(debe) * signo);
+    const base = l.anula || l.id;
+    const ls = porId.get(l.id) || [];
+    const venc = (ls.find((x) => x.vencimiento) || {}).vencimiento || '';
+    const fila = { fecha: l.fecha, vencimiento: venc, concepto: l.concepto + (l.anula ? ' (anulación)' : ''), monto };
+    if (esReintegro(l.concepto)) reintegros.push(Object.assign(fila, { monto: C.pesos(debe) }));
+    else if (String(base).startsWith('fa-')) {
+      const v = (app.estado.vencimientos || []).find((x) => x.asiento === base);
+      const valor = v ? Number(v.monto) * signo : 0;
+      (lado > 0 ? imp : nuestras).push(Object.assign(fila, { valor }));
+    } else (lado > 0 ? suyas : nuestras).push(fila);
+  });
+  const suma = (xs) => C.pesos(xs.reduce((s, x) => s + C.centavos(x.monto), 0));
+  const anterior = C.saldoHasta(app.estado.resumen, cta, C.mesAnterior(mes));
+  const final = C.saldoHasta(app.estado.resumen, cta, mes);
+  const neto = C.pesos(C.centavos(suma(imp)) + C.centavos(suma(suyas)) - C.centavos(suma(nuestras)));
+  return { mes, cta, imp, suyas, nuestras, reintegros, anterior, final, neto, tImp: suma(imp), tSuyas: suma(suyas), tNuestras: suma(nuestras), tReint: suma(reintegros) };
+}
+
+function renderLiquidacion() {
+  const cta = $('#liq-cuenta').value;
+  if (!cta) { $('#liq-cuerpo').innerHTML = '<p class="nota">Elegí la cuenta corriente.</p>'; return; }
+  const d = datosLiquidacion(cta);
+  app.liq = d;
+  const filas = (xs, conValor) => xs.map((x) => `<tr><td>${x.vencimiento ? fechaDMA(x.vencimiento) : fechaDMA(x.fecha)}</td><td>${esc(x.concepto)}</td>${conValor ? `<td class="num">${x.valor ? plata(x.valor) : ''}</td>` : ''}<td class="num">${plata(x.monto)}</td></tr>`).join('')
+    || `<tr><td colspan="${conValor ? 4 : 3}" class="nota">Nada este mes.</td></tr>`;
+  const seccion = (titulo, xs, total, conValor, col) => `<h3>${titulo}</h3><div class="tabla-scroll"><table class="tabla"><thead><tr><th>Fecha</th><th>Concepto</th>${conValor ? '<th class="num">Valor factura</th>' : ''}<th class="num">${col}</th></tr></thead>
+    <tbody>${filas(xs, conValor)}</tbody><tfoot><tr><td colspan="${conValor ? 3 : 2}">Subtotal</td><td class="num">${plata(total)}</td></tr></tfoot></table></div>`;
+  const nombre = nombreCuenta(cta);
+  const queda = C.centavos(d.final);
+  $('#liq-titulo').textContent = `Liquidación de ${nombreMes(d.mes)}`;
+  $('#liq-cuerpo').innerHTML = seccion('Impuestos / servicios (su parte)', d.imp, d.tImp, true, 'Su parte')
+    + seccion('Te devuelve (pagado por cuenta suya)', d.suyas, d.tSuyas, false, 'Monto')
+    + seccion('Le devolvés (pagó por ustedes)', d.nuestras, d.tNuestras, true, 'Tu parte')
+    + `<table class="tabla conc-total"><tbody>
+      <tr><td>Saldo que venía de antes</td><td class="num">${plata(d.anterior)}</td></tr>
+      <tr><td>Neto del mes (1 + 2 − 3)</td><td class="num">${plata(d.neto)}</td></tr>
+      ${d.reintegros.length ? `<tr><td>Reintegros ya registrados en el mes</td><td class="num">${plata(C.pesos(-C.centavos(d.tReint)))}</td></tr>` : ''}
+      <tr><th>${queda > 0 ? 'Te tiene que devolver' : queda < 0 ? 'Le tenés que devolver' : 'Saldado'}</th><th class="num">${plata(Math.abs(d.final))}</th></tr></tbody></table>`;
+  const cuadra = C.centavos(d.anterior) + C.centavos(d.neto) + C.centavos(d.tReint) === queda;
+  $('#liq-nota').textContent = (cuadra ? '' : '⚠ Hay movimientos de la cuenta corriente que no entran en las secciones (revisalos en el Mayor). ')
+    + `Sale de la cuenta "${nombre}". Las facturas que pagan ustedes van en 1; lo que le compraste a esa persona, como Transferencia de tu medio a la cuenta corriente, en 2; lo que pagó por ustedes en 3. El reintegro (concepto "Reintegro…") la deja en cero.`;
+  $('#btn-liq-reintegro').disabled = !queda;
+}
+
+function abrirLiquidacion() {
+  const ctas = creditos();
+  if (!ctas.length) { toast('Todavía no hay cuentas corrientes: se crea sola al anotar una factura compartida.', true); return; }
+  const sug = (ctas.find((c) => /compartid|corriente/.test(sinAcentos(c.nombre))) || ctas[0]).codigo;
+  $('#liq-cuenta').innerHTML = opcionesAgrupadas(ctas, app.liqCuenta || sug, '');
+  $('#liq-cuenta').onchange = () => { app.liqCuenta = $('#liq-cuenta').value; renderLiquidacion(); };
+  renderLiquidacion();
+  $('#dlg-liquidacion').showModal();
+}
+
+function descargarLiquidacion() {
+  const d = app.liq;
+  if (!d) return;
+  const f = (x) => (x.vencimiento || x.fecha).split('-').reverse().join('/');
+  const datos = [['Vto./Pgo.', 'IMPUESTOS / SERVICIOS', 'Valor factura', 'Su parte']]
+    .concat(d.imp.map((x) => [f(x), x.concepto, x.valor || '', x.monto]), [['', '', 'Subtotal', d.tImp], []],
+      [['Te devuelve', '', '', 'Subtotal']], d.suyas.map((x) => [f(x), x.concepto, '', x.monto]), [['', '', 'Subtotal', d.tSuyas], []],
+      [['Le devolvés', '', 'Monto', 'Subtotal']], d.nuestras.map((x) => [f(x), x.concepto, x.valor || '', x.monto]), [['', '', 'Subtotal', -d.tNuestras], []],
+      [['', 'Saldo que venía de antes', '', d.anterior], ['', 'Neto del mes', '', d.neto]],
+      d.reintegros.length ? [['', 'Reintegros ya registrados', '', C.pesos(-C.centavos(d.tReint))]] : [],
+      [['', C.centavos(d.final) >= 0 ? 'Te tiene que devolver' : 'Le tenés que devolver', '', Math.abs(d.final)]]);
+  descargar(`liquidacion-${d.mes}.xlsx`, Xlsx.crear('Liquidación', datos, { anchos: [12, 44, 16, 16], moneda: [2, 3] }));
+}
+
+async function registrarReintegro() {
+  const d = app.liq;
+  if (!d || !C.centavos(d.final)) return;
+  const cobra = d.final > 0;
+  const nombre = nombreCuenta(d.cta);
+  const si = await pedir({
+    titulo: 'Registrar el reintegro',
+    texto: `${cobra ? 'Te devuelve' : 'Le devolvés'} ${plata(Math.abs(d.final))}. Se completa una Transferencia ${cobra ? `de "${nombre}" a la cuenta donde entra la plata` : `de la cuenta con que pagás a "${nombre}"`} para que elijas esa cuenta y la revises; no se guarda hasta que toques Agregar.`,
+    boton: 'Sí, completar',
+  });
+  if (!si) return;
+  $('#dlg-liquidacion').close();
+  if (app.editando) cancelarEdicion();
+  app.tipo = 'transferencia';
+  renderForm();
+  const hoy = hoyIso();
+  $('#m-fecha').value = hoy.slice(0, 7) === d.mes ? hoy : ultimoDia(d.mes);
+  $('#m-concepto').value = `Reintegro ${nombre} ${nombreMes(d.mes)}`.slice(0, 100);
+  $('#m-monto').value = formato.format(Math.abs(d.final));
+  if (cobra) { $('#m-medio').value = d.cta; $('#m-destino').value = ''; } else { $('#m-destino').value = d.cta; $('#m-medio').value = ''; }
+  renderForm();
+  actualizarPrevia();
+  irA('movimientos');
+  abrirFormCelular();
+  avisoPrecarga(`Reintegro de ${nombreMes(d.mes)}: todavía no se guardó. Elegí ${cobra ? 'en qué cuenta entra la plata' : 'de qué cuenta sale'}, revisá la fecha y tocá Agregar.`);
 }
 
 /** Misma fecha corrida `k` meses (el día se ajusta al último del mes si no existe, ej. 31 → 28/02). */
@@ -1429,6 +1548,9 @@ document.addEventListener('DOMContentLoaded', () => {
   $('#btn-arranque').addEventListener('click', abrirArranque);
   $('#btn-venc-nueva').addEventListener('click', () => dialogoFactura());
   $('#btn-venc-clonar-todas').addEventListener('click', () => clonarTodas());
+  $('#btn-liquidacion').addEventListener('click', abrirLiquidacion);
+  $('#btn-liq-descargar').addEventListener('click', descargarLiquidacion);
+  $('#btn-liq-reintegro').addEventListener('click', registrarReintegro);
   $('#btn-venc-confirmar').addEventListener('click', () => confirmarDebitos(app.estado.vencimientos.filter(debitoAConfirmar).map((v) => v.id)));
   // Filtros y orden de la grilla de facturas (2.29.0).
   $('#venc-filtros').addEventListener('change', (e) => { const k = e.target.dataset.vf; if (k && k !== 'texto') { app.vencF[k] = e.target.value; renderFacturas(); } });
