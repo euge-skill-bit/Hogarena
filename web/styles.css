@@ -1108,3 +1108,6 @@ summary:hover::before, button:hover > .chev { border-color: var(--texto, #1f2933
   .venc-filtros select { flex: 1 1 0; min-width: 0; max-width: none; width: auto; }
   .venc-filtros input { flex: 1.4 1 0; min-width: 0; max-width: none; width: auto; }
 }
+/* 2.42.2, pedido de la usuaria: "Liquidación del mes" con un tono azul claro (distinto del violeta de Clonar). */
+#btn-liquidacion { color: var(--ico-azul); background: var(--ico-azul-f); border-color: color-mix(in srgb, var(--ico-azul) 30%, transparent); }
+#btn-liquidacion:hover:not(:disabled) { background: color-mix(in srgb, var(--ico-azul-f) 70%, var(--ico-azul) 12%); }
