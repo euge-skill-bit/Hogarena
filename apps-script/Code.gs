@@ -549,6 +549,32 @@ const ACCIONES = {
       ['categoria', 'medio'].forEach((k) => { if (codigos.indexOf(a[k]) >= 0) { a[k] = reemplazo; cambio = true; } });
       if (cambio) escribir('atajos', a);
     });
+    // v24: lo que apunta a la cuenta en las otras hojas también pasa al reemplazo (facturas, comercios, presupuesto,
+    // cronograma y fechas de resúmenes), para que nada quede apuntando a una cuenta que ya no existe.
+    if (reemplazo) {
+      const pasa = (x) => x !== '' && x !== undefined && codigos.indexOf(String(x)) >= 0;
+      [['vencimientos', ['cuenta', 'medio', 'comparte']], ['comercios', ['categoria', 'medio']]].forEach(([k, campos]) => {
+        leer(k).forEach((f) => {
+          let cambio = false;
+          campos.forEach((c) => { if (pasa(f[c])) { f[c] = reemplazo; cambio = true; } });
+          if (cambio) escribir(k, f);
+        });
+      });
+      // Presupuesto: si el reemplazo ya tiene monto ese mes, se suman.
+      const pres = leer('presupuesto');
+      const sobran = [];
+      pres.filter((p) => pasa(p.cuenta)).forEach((p) => {
+        const ya = pres.find((q) => q.mes === p.mes && q.cuenta === reemplazo);
+        if (ya) { ya.monto = redondear(num(ya.monto) + num(p.monto)); escribir('presupuesto', ya); sobran.push(p); } else { p.cuenta = reemplazo; escribir('presupuesto', p); }
+      });
+      if (sobran.length) borrarFilas('presupuesto', sobran);
+      // Cronograma y fechas de resúmenes: pasan solo si el reemplazo no tiene los suyos.
+      [['cronogramas', 'prestamo'], ['resumenes', 'tarjeta']].forEach(([k, c]) => {
+        const filas = leer(k);
+        if (filas.some((f) => String(f[c]) === reemplazo)) return;
+        filas.filter((f) => pasa(f[c])).forEach((f) => { f[c] = reemplazo; escribir(k, f); });
+      });
+    }
     insertar('historial', {
       fecha: ahoraIso(), accion: 'cuenta eliminada', usuario,
       detalle: codigos.join(', ') + ' ' + c.nombre + (reemplazo ? ' · ' + usadas.length + ' líneas pasaron a ' + reemplazo : ''),
