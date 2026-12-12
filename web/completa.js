@@ -1842,7 +1842,7 @@ function datosPlanCuentas() {
   todas.forEach((c) => { porCod[c.codigo] = c; });
   const movs = (cod) => Object.keys(usos).reduce((s, k) => s + ((k === cod || k.startsWith(cod + '.')) ? Number(usos[k]) || 0 : 0), 0);
   const datos = [['Código', 'Cuenta', 'Nivel', 'Tipo', 'Cuenta madre', 'Imputable', 'Clase', 'Moneda', 'Gasto fijo',
-    'Vida útil (años)', 'Regulariza a', 'Estado', 'Movimientos']];
+    'Vida útil (años)', 'Regulariza a', 'Estado', 'Movimientos', 'Tipo de cuenta']];
   todas.forEach((c) => {
     const n = nivel(c.codigo);
     const madre = c.padre && porCod[c.padre] ? `${c.padre} ${porCod[c.padre].nombre}` : '';
@@ -1850,7 +1850,7 @@ function datosPlanCuentas() {
     const hoja = esHoja(c.codigo);
     datos.push([String(c.codigo), '   '.repeat(n - 1) + c.nombre, n, TIPO_RAIZ[String(c.codigo).split('.')[0]] || c.tipo || '',
       madre, hoja ? 'Sí' : 'No (rubro)', CLASE_USO[c.uso] || (reg ? 'Regularizadora' : ''), c.moneda || (hoja && n > 1 ? 'Pesos' : ''),
-      c.fijo === 'si' ? 'Sí' : '', Number(c.vida) > 0 ? Number(c.vida) : '', reg, activa(c) ? 'Activa' : 'De baja', movs(c.codigo)]);
+      c.fijo === 'si' ? 'Sí' : '', Number(c.vida) > 0 ? Number(c.vida) : '', reg, activa(c) ? 'Activa' : 'De baja', movs(c.codigo), c.clase ? (CLASES_CUENTA[c.clase] || c.clase) : '']);
   });
   return datos;
 }

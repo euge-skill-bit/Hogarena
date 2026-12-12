@@ -2,9 +2,9 @@
 // App web sin compilación: habla con un Apps Script pegado a una planilla de Google Sheets.
 'use strict';
 
-const VERSION = '2.45.1';
+const VERSION = '2.46.0';
 // Versión mínima del script que esta app necesita (la manda `estado`).
-const VERSION_SCRIPT = 30;
+const VERSION_SCRIPT = 31;
 const LS_CONFIG = 'hog.config';
 const LS_CACHE = 'hog.cache';
 const LS_COLA = 'hog.cola';
@@ -172,6 +172,9 @@ const instrumentosDe = (cod, todos) => instrumentos().filter((x) => x.cuenta ===
   .sort((a, b) => compararNombres(a.nombre, b.nombre));
 const TIPOS_INSTRUMENTO = { debito: 'Tarjeta de débito', automatico: 'Débito automático', transferencia: 'Transferencia', virtual: 'Cuenta virtual', prepaga: 'Tarjeta prepaga', otro: 'Otro' };
 // 2.45.0 (script v29): un tipo que no está en la lista es un tipo propio de la familia y se muestra tal cual.
+// 2.46.0 (script v31, pedido de la usuaria contadora): tipo de cuenta de la plata disponible; la moneda va aparte.
+const CLASES_CUENTA = { caja_ahorro: 'Caja de ahorro', cuenta_corriente: 'Cuenta corriente', billetera: 'Billetera virtual', efectivo: 'Efectivo', prepaga: 'Tarjeta prepaga con saldo', otra: 'Otra' };
+const etiquetaClase = (c) => !c || !c.clase ? '' : (CLASES_CUENTA[c.clase] || c.clase) + (c.moneda ? ' ' + (c.moneda === 'USD' ? 'US$' : c.moneda === 'EUR' ? '€' : c.moneda) : '');
 const etiquetaTipoInst = (t) => TIPOS_INSTRUMENTO[t] || t || 'Otro';
 /** Instrumento que figura en las líneas de un asiento (en la línea de la cuenta bancaria). */
 const instrumentoDeLineas = (lineas) => ((lineas || []).find((l) => l.instrumento) || {}).instrumento || '';
@@ -3254,7 +3257,7 @@ function chipUsos(c, usos) {
 function filaClas(c, nivelFila, opciones) {
   const { grupo, nuevaTipo, sub, usos, pliegue } = opciones;
   const on = activaSola(c);
-  const extra = (c.moneda ? ` <span class="etiqueta">${SIMBOLO[c.moneda] || c.moneda}</span>` : '') + (c.uso === 'tarjeta' ? ` ${diasTarjeta(c)}`
+  const extra = (c.clase ? ` <span class="etiqueta">${esc(etiquetaClase(c))}</span>` : c.moneda ? ` <span class="etiqueta">${SIMBOLO[c.moneda] || c.moneda}</span>` : '') + (c.uso === 'tarjeta' ? ` ${diasTarjeta(c)}`
     : c.uso === 'prestamo' ? ' <span class="etiqueta">préstamo</span>'
       : c.uso === 'inversion' ? ' <span class="etiqueta">inversión</span>'
       : c.uso === 'bien' ? ` <span class="etiqueta">bien${c.vida ? ` · ${c.vida} años` : ' · sin vida útil'}</span>`
@@ -3631,6 +3634,27 @@ async function dialogoCuenta(tipo, codigo, opciones = {}) {
   const admiteMoneda = editando ? ['activo', 'pasivo'].includes(C.tipoDe(editando.codigo)) && !!editando.uso : ['medio', 'prestamo', 'inversion', 'sub-activo', 'sub-pasivo'].includes(tipo);
   $('#cuenta-campo-moneda').hidden = !admiteMoneda;
   $('#cuenta-moneda').value = editando ? editando.moneda || '' : '';
+  // 2.46.0: tipo de cuenta (caja de ahorro, cuenta corriente…), solo en la plata disponible y con el script 31.
+  const conClase = ((app.estado && app.estado.version) || 0) >= 31;
+  const claseActual = editando ? editando.clase || '' : '';
+  const propias = [...new Set(cuentas().map((x) => x.clase).filter((k) => k && !CLASES_CUENTA[k]))];
+  $('#cuenta-clase').innerHTML = '<option value="">Elegí…</option>' + Object.keys(CLASES_CUENTA).map((k) => [k, CLASES_CUENTA[k]]).concat(propias.map((k) => [k, k]))
+    .sort((a, b) => compararNombres(a[1], b[1])).map(([v, t]) => `<option value="${esc(v)}">${esc(t)}</option>`).join('') + '<option value="+nueva">＋ Agregar un tipo…</option>';
+  $('#cuenta-clase').value = claseActual;
+  $('#cuenta-clase').dataset.antes = claseActual;
+  const verClase = () => { $('#cuenta-campo-clase').hidden = !conClase || (eligeUso ? $('#cuenta-uso').value : uso) !== 'medio'; };
+  verClase();
+  if (eligeUso) { const previo = $('#cuenta-uso').onchange; $('#cuenta-uso').onchange = () => { previo(); verClase(); }; }
+  $('#cuenta-clase').onchange = async () => {
+    const sel = $('#cuenta-clase');
+    if (sel.value !== '+nueva') { sel.dataset.antes = sel.value; return; }
+    const t = await pedir({ titulo: 'Nuevo tipo de cuenta', texto: 'Por ejemplo "Cuenta sueldo" o "Caja de ahorro en pesos y dólares".', campo: 'text', etiqueta: 'Tipo', valor: '', boton: 'Agregar' });
+    $('#dlg-cuenta').open || $('#dlg-cuenta').showModal();
+    const nombre = (t || '').trim().slice(0, 30);
+    if (!nombre) { sel.value = sel.dataset.antes || ''; return; }
+    if (![...sel.options].some((o) => o.value === nombre)) sel.insertAdjacentHTML('beforeend', `<option value="${esc(nombre)}">${esc(nombre)}</option>`);
+    sel.value = nombre; sel.dataset.antes = nombre;
+  };
   $('#cuenta-fijo').checked = !!(editando && editando.fijo === 'si');
   let padres = [];
   if (tipo === 'medio' || tipo === 'inversion' || tipo === 'credito') padres = ['1'].concat(hijos('1').filter((c) => !c.uso && !esGrupoBienes(c)).map((c) => c.codigo));
@@ -3677,6 +3701,7 @@ async function dialogoCuenta(tipo, codigo, opciones = {}) {
   if (esGasto) datos.fijo = $('#cuenta-fijo').checked ? 'si' : '';
   if (admiteMoneda) datos.moneda = $('#cuenta-moneda').value;
   if (uso === 'bien') datos.vida = leerMonto($('#cuenta-vida').value) || '';
+  if (!$('#cuenta-campo-clase').hidden) datos.clase = $('#cuenta-clase').value === '+nueva' ? '' : $('#cuenta-clase').value;
   if (editando) datos.codigo = editando.codigo;
   else {
     datos.padre = tipo === 'rubro-gasto' ? '5' : tipo === 'rubro-ingreso' ? '4' : tipo === 'grupo-activo' ? '1' : tipo === 'grupo-pasivo' ? '2' : tipo === 'sub' ? codigo : $('#cuenta-padre').value;

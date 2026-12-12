@@ -16,8 +16,10 @@ const HOJAS = {
     // `fijo`: 'si' en las categorías de gasto fijo (alquiler, expensas…); se agregó al final en el script v4.
     // `moneda` (script v5): '' = pesos; 'USD' o 'EUR' para cuentas en moneda extranjera.
     // `vida` (script v16): vida útil en años de un bien de uso. `regulariza`: en la amortización acumulada, el código del bien.
-    cols: ['codigo', 'nombre', 'tipo', 'padre', 'uso', 'activa', 'cierre', 'vencimiento', 'orden', 'actualizado', 'usuario', 'fijo', 'moneda', 'vida', 'regulariza'],
-    texto: ['codigo', 'nombre', 'tipo', 'padre', 'uso', 'activa', 'fijo', 'moneda', 'regulariza'],
+    // `clase` (script v31, pedido de la usuaria contadora): en las cuentas de plata disponible, qué cuenta es
+    // (caja de ahorro, cuenta corriente, billetera, efectivo…); la moneda va aparte.
+    cols: ['codigo', 'nombre', 'tipo', 'padre', 'uso', 'activa', 'cierre', 'vencimiento', 'orden', 'actualizado', 'usuario', 'fijo', 'moneda', 'vida', 'regulariza', 'clase'],
+    texto: ['codigo', 'nombre', 'tipo', 'padre', 'uso', 'activa', 'fijo', 'moneda', 'regulariza', 'clase'],
   },
   // Una fila por línea de asiento. Todas las líneas de un asiento comparten `id` y `numero`.
   asientos: {
@@ -670,7 +672,7 @@ const ACCIONES = {
       if (!nombre) throw new Error('Falta el nombre del rubro');
       if (cuentas.some((x) => x.padre === c.padre && x.nombre.toLowerCase() === nombre.toLowerCase() && x.activa !== 'no')) throw new Error('Ya existe "' + nombre + '": elegilo de la lista');
       nuevo = codigo + '.1';
-      rubro = { codigo, padre: c.padre, tipo: tipoDe(codigo), orden: num(c.orden), nombre, uso: '', activa: 'si', cierre: '', vencimiento: '', fijo: '', moneda: '', vida: '', regulariza: '' };
+      rubro = { codigo, padre: c.padre, tipo: tipoDe(codigo), orden: num(c.orden), nombre, uso: '', activa: 'si', cierre: '', vencimiento: '', fijo: '', moneda: '', vida: '', regulariza: '', clase: '' };
     }
     const mapa = { [codigo]: nuevo };
     const r = aplicarCodigos(cuentas, mapa, { [codigo]: nuevo.slice(0, nuevo.lastIndexOf('.')) }, usuario, 'cuenta movida a un rubro', c.nombre + (rubro ? ' · rubro nuevo ' + codigo + ' ' + rubro.nombre : ''));
@@ -1261,7 +1263,7 @@ function estado(mes) {
     pendientesConciliar,
     anulados,
     ejercicios: ejerciciosCerrados(todas),
-    version: 30,
+    version: 31,
   };
 }
 
@@ -1378,6 +1380,7 @@ function guardarCuenta(d, usuario) {
     c.moneda = validarMoneda(d.moneda, c.tipo);
     c.vida = c.uso === 'bien' && num(d.vida) > 0 ? Math.round(num(d.vida) * 10) / 10 : '';
     c.regulariza = d.regulariza && cuentas.some((x) => x.codigo === String(d.regulariza)) ? String(d.regulariza) : '';
+    c.clase = c.uso === 'medio' ? texto(d.clase, 30) : '';
     c.actualizado = ahoraIso();
     c.usuario = usuario;
     insertar('cuentas', c);
@@ -1393,6 +1396,7 @@ function guardarCuenta(d, usuario) {
   if (d.vencimiento !== undefined) c.vencimiento = dia(d.vencimiento);
   if (d.orden !== undefined) c.orden = num(d.orden);
   if (d.fijo !== undefined) c.fijo = c.tipo === 'gasto' && d.fijo === 'si' ? 'si' : '';
+  if (d.clase !== undefined) c.clase = c.uso === 'medio' ? texto(d.clase, 30) : '';
   if (d.vida !== undefined && c.uso === 'bien') c.vida = num(d.vida) > 0 ? Math.round(num(d.vida) * 10) / 10 : '';
   if (d.moneda !== undefined && validarMoneda(d.moneda, c.tipo) !== String(c.moneda || '')) {
     if (leer('asientos').some((f) => f.cuenta === c.codigo)) {
