@@ -1802,3 +1802,35 @@ new MutationObserver(() => {
   requestAnimationFrame(() => { revisionGrillas = false; revisarGrillas(); });
 }).observe(document.body, { childList: true, subtree: true });
 revisarGrillas();
+
+// ───────────────────────── Descargar el plan de cuentas (2.38.2) ─────────────────────────
+
+const CLASE_USO = {
+  medio: 'Disponible (medio de pago)', tarjeta: 'Tarjeta de crédito', prestamo: 'Préstamo', bien: 'Bien de uso',
+  credito: 'Crédito a cobrar', deuda: 'Deuda a pagar', inversion: 'Inversión',
+};
+const TIPO_RAIZ = { 1: 'Activo', 2: 'Pasivo', 3: 'Patrimonio', 4: 'Ingresos', 5: 'Gastos' };
+
+/** Plan de cuentas completo en .xlsx, por código: incluye dadas de baja y las cuentas que arma la app. */
+function descargarPlanCuentas() {
+  const todas = ordenCodigo(cuentas());
+  if (!todas.length) { toast('Todavía no hay plan de cuentas.'); return; }
+  const usos = (app.estado && app.estado.usos) || {};
+  const porCod = {};
+  todas.forEach((c) => { porCod[c.codigo] = c; });
+  const movs = (cod) => Object.keys(usos).reduce((s, k) => s + ((k === cod || k.startsWith(cod + '.')) ? Number(usos[k]) || 0 : 0), 0);
+  const datos = [['Código', 'Cuenta', 'Nivel', 'Tipo', 'Cuenta madre', 'Imputable', 'Clase', 'Moneda', 'Gasto fijo',
+    'Vida útil (años)', 'Regulariza a', 'Estado', 'Movimientos']];
+  todas.forEach((c) => {
+    const n = nivel(c.codigo);
+    const madre = c.padre && porCod[c.padre] ? `${c.padre} ${porCod[c.padre].nombre}` : '';
+    const reg = c.regulariza ? `${c.regulariza} ${(porCod[c.regulariza] || {}).nombre || ''}`.trim() : '';
+    const hoja = esHoja(c.codigo);
+    datos.push([String(c.codigo), '   '.repeat(n - 1) + c.nombre, n, TIPO_RAIZ[String(c.codigo).split('.')[0]] || c.tipo || '',
+      madre, hoja ? 'Sí' : 'No (rubro)', CLASE_USO[c.uso] || (reg ? 'Regularizadora' : ''), c.moneda || (hoja && n > 1 ? 'Pesos' : ''),
+      c.fijo === 'si' ? 'Sí' : '', Number(c.vida) > 0 ? Number(c.vida) : '', reg, activa(c) ? 'Activa' : 'De baja', movs(c.codigo)]);
+  });
+  descargar(`plan-de-cuentas-${hoyIso()}.xlsx`, Xlsx.crear('Plan de cuentas', datos, { anchos: [10, 44, 7, 12, 34, 12, 26, 9, 10, 15, 34, 10, 13] }));
+}
+
+document.addEventListener('click', (e) => { if (e.target.closest('#btn-plan-descargar')) descargarPlanCuentas(); });
