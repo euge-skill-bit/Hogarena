@@ -23,12 +23,14 @@ const HOJAS = {
   asientos: {
     nombre: 'Asientos',
     cols: ['id', 'numero', 'linea', 'fecha', 'concepto', 'cuenta', 'debe', 'haber', 'tipo', 'cuotas',
-      'notas', 'usuario', 'conciliado', 'origen', 'creado', 'actualizado', 'vencimiento', 'moneda', 'montoOrig', 'cotizacion', 'anula'],
+      'notas', 'usuario', 'conciliado', 'origen', 'creado', 'actualizado', 'vencimiento', 'moneda', 'montoOrig', 'cotizacion', 'anula', 'instrumento'],
     // `vencimiento`: fecha de vencimiento de la factura (impuestos y servicios), para las compensaciones.
     // `moneda`, `montoOrig`, `cotizacion` (script v5): en las líneas de cuentas en moneda extranjera, el monto en esa
     // moneda y la cotización usada. `debe`/`haber` siguen siempre en pesos (la partida doble se hace en pesos).
     // `anula` (script v15): en un contraasiento, el id del asiento que deja sin efecto (el original no se toca).
-    texto: ['id', 'fecha', 'concepto', 'cuenta', 'tipo', 'cuotas', 'notas', 'usuario', 'conciliado', 'origen', 'vencimiento', 'moneda', 'anula'],
+    // `instrumento` (script v26): en la línea de la cuenta bancaria, el id del instrumento con que se pagó (tarjeta de
+    // débito, débito automático…). Es solo informativo: el asiento va siempre contra la cuenta.
+    texto: ['id', 'fecha', 'concepto', 'cuenta', 'tipo', 'cuotas', 'notas', 'usuario', 'conciliado', 'origen', 'vencimiento', 'moneda', 'anula', 'instrumento'],
   },
   cierres: {
     nombre: 'Cierres',
@@ -78,6 +80,14 @@ const HOJAS = {
     cols: ['id', 'concepto', 'cuenta', 'monto', 'vencimiento', 'medio', 'notas', 'pagado', 'usuario', 'actualizado', 'asiento', 'fecha', 'debito', 'comparte', 'parte', 'paga'],
     texto: ['id', 'concepto', 'cuenta', 'vencimiento', 'medio', 'notas', 'pagado', 'asiento', 'fecha', 'debito', 'comparte', 'paga'],
   },
+  // Instrumentos de pago (script v26, criterio de la usuaria contadora): la tarjeta de débito, el débito automático o la
+  // transferencia no son cuentas, mueven una cuenta bancaria o billetera (`cuenta`). Elegirlos al cargar deja el
+  // asiento contra esa cuenta y guarda el instrumento en la línea, para verlo, filtrar y conciliar.
+  instrumentos: {
+    nombre: 'Instrumentos',
+    cols: ['id', 'nombre', 'cuenta', 'tipo', 'activa', 'actualizado', 'usuario'],
+    texto: ['id', 'nombre', 'cuenta', 'tipo', 'activa'],
+  },
   historial: {
     nombre: 'Historial',
     cols: ['fecha', 'accion', 'usuario', 'detalle'],
@@ -107,6 +117,7 @@ const CARPETA_RESPALDO = 'Hogareña respaldos';
 // el cierre van en la clave 'AAAA-12~' (después de diciembre y antes de enero), así el Balance y los saldos al 31/12
 // se ven antes del cierre y desde enero las cuentas de resultado arrancan en cero y el patrimonio sale de la apertura.
 const TIPOS_FORMALES = ['refundicion', 'cierre', 'reapertura'];
+const TIPOS_INSTRUMENTO = ['debito', 'automatico', 'transferencia', 'otro'];
 const esFormal = (f) => TIPOS_FORMALES.indexOf(f.tipo) >= 0;
 /** Movimientos sin los asientos del cierre de ejercicio (para valuar antes del cierre: revaluación, cálculo del cierre). */
 function leerMovimientos() { return leer('asientos').filter((f) => !esFormal(f)); }
@@ -278,6 +289,13 @@ const ACCIONES = {
         throw new Error('La cuenta ' + l.cuenta + ' ' + c.nombre + ' tiene subcuentas: elegí una de ellas');
       }
     });
+    // Instrumento de pago (v26): tiene que existir y ser de una de las cuentas del asiento.
+    let instrumento = null;
+    if (d.instrumento) {
+      instrumento = leer('instrumentos').find((x) => x.id === texto(d.instrumento, 40));
+      if (!instrumento) throw new Error('El instrumento de pago no existe (puede que lo hayan eliminado).');
+      if (!a.lineas.some((l) => l.cuenta === instrumento.cuenta)) throw new Error('El instrumento "' + instrumento.nombre + '" es de otra cuenta.');
+    }
     // Asiento manual libre (script v16): cualquier cuenta al Debe o al Haber, solo con PIN.
     if (d.libre) exigirPin(d.pin);
     // La apertura se carga sin PIN la primera vez (en la bienvenida); después, solo con PIN.
@@ -313,6 +331,7 @@ const ACCIONES = {
       // Lo importado del extracto (v16) llega ya conciliado en la línea de la cuenta del extracto.
       usuario, conciliado: a.origen === 'importado' && l.conciliado === 'si' ? 'si' : '', origen: a.origen, creado, actualizado: ahora, vencimiento: a.vencimiento,
       moneda: l.moneda || '', montoOrig: l.moneda ? l.montoOrig : '', cotizacion: l.moneda ? l.cotizacion : '',
+      instrumento: instrumento && l.cuenta === instrumento.cuenta ? instrumento.id : '',
     }));
     insertarVarias('asientos', nuevas);
     // Pago de una factura anotada (script v17): queda marcada con este asiento.
@@ -376,6 +395,7 @@ const ACCIONES = {
       // Conserva el vencimiento (v18): así la anulación descuenta en las compensaciones del mismo mes.
       usuario, conciliado: '', origen: 'sistema', creado: ahora, actualizado: ahora, vencimiento: l.vencimiento || '',
       moneda: l.moneda || '', montoOrig: l.moneda ? l.montoOrig : '', cotizacion: l.moneda ? l.cotizacion : '', anula: id,
+      instrumento: l.instrumento || '',
     }));
     insertarVarias('asientos', nuevas);
     insertar('historial', { fecha: ahora, accion: 'asiento anulado', usuario, detalle: 'N.º ' + o.numero + ' anulado por el N.º ' + numero + ': ' + describir(lineas) });
@@ -542,18 +562,37 @@ const ACCIONES = {
         throw new Error('Tiene movimientos en meses cerrados (' + enCerrados.join(', ') + '). Dala de baja en lugar de eliminarla, o reabrí esos meses.');
       }
       const ahora = ahoraIso();
-      usadas.forEach((f) => { f.cuenta = reemplazo; f.actualizado = ahora; escribir('asientos', f); });
+      // v26: una cuenta que en realidad era un instrumento (tarjeta de débito, débito automático) puede pasar a ser
+      // instrumento de la cuenta bancaria que la reemplaza: sus movimientos quedan marcados con ese instrumento.
+      let inst = '';
+      if (d.comoInstrumento && c.uso === 'medio' && r.uso === 'medio') {
+        const nombre = texto(d.nombreInstrumento || c.nombre, 60);
+        const ya = leer('instrumentos').find((x) => x.cuenta === reemplazo && x.nombre.toLowerCase() === nombre.toLowerCase());
+        if (ya) inst = ya.id;
+        else {
+          const sinAc = nombre.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+          const tipo = /autom/.test(sinAc) ? 'automatico' : /deb|t\. ?d/.test(sinAc) ? 'debito' : /transf/.test(sinAc) ? 'transferencia' : 'otro';
+          inst = 'in-' + nuevoId();
+          insertar('instrumentos', { id: inst, nombre, cuenta: reemplazo, tipo, activa: 'si', actualizado: ahora, usuario });
+        }
+      }
+      usadas.forEach((f) => { f.cuenta = reemplazo; if (inst) f.instrumento = inst; f.actualizado = ahora; escribir('asientos', f); });
     }
     leer('atajos').forEach((a) => {
       let cambio = false;
       ['categoria', 'medio'].forEach((k) => { if (codigos.indexOf(a[k]) >= 0) { a[k] = reemplazo; cambio = true; } });
       if (cambio) escribir('atajos', a);
     });
+    // v26: sin movimientos, los instrumentos de la cuenta se van con ella.
+    if (!reemplazo) {
+      const sobran = leer('instrumentos').filter((x) => codigos.indexOf(x.cuenta) >= 0);
+      if (sobran.length) borrarFilas('instrumentos', sobran);
+    }
     // v24: lo que apunta a la cuenta en las otras hojas también pasa al reemplazo (facturas, comercios, presupuesto,
     // cronograma y fechas de resúmenes), para que nada quede apuntando a una cuenta que ya no existe.
     if (reemplazo) {
       const pasa = (x) => x !== '' && x !== undefined && codigos.indexOf(String(x)) >= 0;
-      [['vencimientos', ['cuenta', 'medio', 'comparte']], ['comercios', ['categoria', 'medio']]].forEach(([k, campos]) => {
+      [['vencimientos', ['cuenta', 'medio', 'comparte']], ['comercios', ['categoria', 'medio']], ['instrumentos', ['cuenta']]].forEach(([k, campos]) => {
         leer(k).forEach((f) => {
           let cambio = false;
           campos.forEach((c) => { if (pasa(f[c])) { f[c] = reemplazo; cambio = true; } });
@@ -652,6 +691,49 @@ const ACCIONES = {
     const mapa = renumerar();
     Object.keys(refs).forEach((k) => { refs[k] = mapa[refs[k]] || refs[k]; });
     return { refs };
+  },
+
+  // Instrumentos de pago (v26): alta y cambio de nombre o de estado. La cuenta no se cambia si ya se usó.
+  instrumentoGuardar: (d, usuario) => {
+    const nombre = texto(d.nombre, 60);
+    if (!nombre) throw new Error('Poné un nombre (por ejemplo "T. Déb. Visa" o "Débito automático").');
+    const cuentas = mapaCuentas();
+    const cuenta = texto(d.cuenta, 20);
+    const c = cuentas[cuenta];
+    if (!c || c.uso !== 'medio') throw new Error('El instrumento tiene que ser de una cuenta de plata disponible (banco, billetera o efectivo).');
+    const tipo = TIPOS_INSTRUMENTO.indexOf(d.tipo) >= 0 ? d.tipo : 'otro';
+    const lista = leer('instrumentos');
+    const id = texto(d.id, 40);
+    const ya = id ? lista.find((x) => x.id === id) : null;
+    if (lista.some((x) => x.cuenta === cuenta && x.id !== id && x.nombre.toLowerCase() === nombre.toLowerCase())) {
+      throw new Error('Esa cuenta ya tiene un instrumento con ese nombre.');
+    }
+    const ahora = ahoraIso();
+    if (ya) {
+      if (ya.cuenta !== cuenta && leer('asientos').some((f) => f.instrumento === ya.id)) {
+        throw new Error('Ese instrumento ya tiene movimientos: no se puede pasar a otra cuenta.');
+      }
+      Object.assign(ya, { nombre, cuenta, tipo, activa: d.activa === 'no' ? 'no' : 'si', actualizado: ahora, usuario });
+      escribir('instrumentos', ya);
+      return { id: ya.id };
+    }
+    const nuevo = { id: 'in-' + nuevoId(), nombre, cuenta, tipo, activa: 'si', actualizado: ahora, usuario };
+    insertar('instrumentos', nuevo);
+    return { id: nuevo.id };
+  },
+
+  /** Sin movimientos se borra; con movimientos queda dado de baja (lo cargado conserva el instrumento). */
+  instrumentoBorrar: (d, usuario) => {
+    const id = texto(d.id, 40);
+    const x = leer('instrumentos').find((i) => i.id === id);
+    if (!x) return { borrado: false };
+    if (leer('asientos').some((f) => f.instrumento === id)) {
+      x.activa = 'no'; x.actualizado = ahoraIso(); x.usuario = usuario;
+      escribir('instrumentos', x);
+      return { borrado: false, baja: true };
+    }
+    borrarFilas('instrumentos', [x]);
+    return { borrado: true };
   },
 
   atajoGuardar: (d) => {
@@ -1124,6 +1206,7 @@ function estado(mes) {
     resumenes: leer('resumenes').map((r) => ({ tarjeta: r.tarjeta, mes: r.mes, cierre: r.cierre, vencimiento: r.vencimiento })),
     cronogramas: leer('cronogramas').map((r) => ({ prestamo: r.prestamo, cuota: num(r.cuota), vencimiento: r.vencimiento, monto: num(r.monto) })),
     comercios: leer('comercios').map((r) => ({ cuit: r.cuit, concepto: r.concepto, categoria: r.categoria, medio: r.medio })),
+    instrumentos: leer('instrumentos').map(limpiar),
     // Facturas a pagar (v17): las pendientes y las pagadas de los últimos 3 meses.
     // Desde v18 también la fecha de la factura, el id de su gasto (devengado) y la cuenta de la deuda.
     vencimientos: facturasEstado(filas),
@@ -1143,7 +1226,7 @@ function estado(mes) {
     pendientesConciliar,
     anulados,
     ejercicios: ejerciciosCerrados(todas),
-    version: 25,
+    version: 26,
   };
 }
 
@@ -1325,7 +1408,7 @@ function aplicarCodigos(cuentas, mapa, padres, usuario, accion, nombre) {
   });
   usadas.forEach((f) => { f.cuenta = mapa[f.cuenta]; f.actualizado = ahora; escribir('asientos', f); });
   [['vencimientos', ['cuenta', 'medio', 'comparte']], ['atajos', ['categoria', 'medio']], ['comercios', ['categoria', 'medio']],
-    ['presupuesto', ['cuenta']], ['cronogramas', ['prestamo']], ['resumenes', ['tarjeta']]].forEach(([k, campos]) => {
+    ['presupuesto', ['cuenta']], ['cronogramas', ['prestamo']], ['resumenes', ['tarjeta']], ['instrumentos', ['cuenta']]].forEach(([k, campos]) => {
     leer(k).forEach((f) => {
       let cambio = false;
       campos.forEach((x) => { if (mapa[f[x]]) { f[x] = mapa[f[x]]; cambio = true; } });
@@ -1683,7 +1766,7 @@ function hoja(k) {
     formatoRevisado[k] = true;
     const props = PropertiesService.getScriptProperties();
     const clave = 'FORMATO_' + k;
-    if (props.getProperty(clave) !== '24') { formatoTexto(sh, h); props.setProperty(clave, '24'); }
+    if (props.getProperty(clave) !== '26') { formatoTexto(sh, h); props.setProperty(clave, '26'); }
   }
   return sh;
 }

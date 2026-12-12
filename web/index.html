@@ -478,6 +478,11 @@
               <li><b>Ver todo el año</b>: en el calendario, "Ver todo 2026" muestra en Movimientos la Planilla, el Diario y el Mayor de enero a diciembre (en el año en curso, hasta el mes de hoy), con los filtros y la descarga de siempre. Arriba dice "Todo 2026" y las flechas pasan de año en año. Es para consultar: para cargar, modificar, borrar o conciliar tocá "Volver al mes" o elegí un mes. A pagar tiene su propio filtro de mes ("Todos los meses") y el Balance ya muestra 6 o 12 meses. En el menú ⋯ de cada cuenta y en los botones, cada acción tiene su color, igual que los íconos.</li>
               <li>Si te equivocaste, tocá Deshacer en el aviso, o editá el movimiento con doble clic (en el celular, tocándolo).</li>
               <li>Los atajos cargan de un toque las combinaciones de siempre. Se crean con "Guardar como atajo".</li></ul></details>
+            <details><summary>Tarjetas de débito y débitos automáticos (instrumentos de pago)</summary><ul>
+              <li>Una tarjeta de débito, un débito automático o una transferencia no son cuentas: mueven una cuenta bancaria o billetera. Por eso en el Activo van solo las cuentas donde está la plata, y cada una puede tener sus instrumentos de pago (con el script 26 o más nuevo).</li>
+              <li>Se agregan en Ajustes › Rubros, categorías y cuentas: en la cuenta, menú ⋯ › "💳 Instrumentos de pago". Ponés el nombre (por ejemplo "T. Déb. Visa") y el tipo. Ahí mismo se cambian de nombre, se dan de baja (dejan de aparecer al cargar) o se eliminan (si tienen movimientos quedan de baja). En el plan, la cuenta muestra sus instrumentos al lado del nombre.</li>
+              <li>Al cargar un movimiento, en "Medio de pago" (o "Sale de", "Pagado desde"), debajo de cada cuenta aparecen sus instrumentos con ↳. Si elegís uno, el asiento va contra la cuenta (el saldo y la conciliación son de la cuenta) y el movimiento recuerda con qué pagaste: en la Planilla se ve "Cta. Banco (T. Déb. Visa)", y en el Diario y el Mayor el instrumento va como etiqueta. El filtro de medios también tiene cada instrumento.</li>
+              <li>Si ya tenías una "cuenta" que en realidad era una tarjeta de débito o un débito automático, eliminala con ⋯ › Eliminar eligiendo la cuenta bancaria como reemplazo: la app pregunta si era un instrumento y, si decís que sí, lo crea en esa cuenta y marca con él los movimientos que pasa.</li></ul></details>
             <details><summary>Facturas a pagar (telefonía, servicios, impuestos)</summary><ul>
               <li><b>La pestaña "A pagar"</b> (en Movimientos, junto a Planilla, Diario y Mayor) junta todo lo que hay que pagar o confirmar en el mes: las facturas a pagar, las cuotas de tarjeta del mes y los movimientos que se repiten sin cargar. El número rojo en la pestaña cuenta las facturas vencidas o que vencen en 3 días y lo que falta confirmar. En la Planilla queda una sola línea de resumen con "Ver A pagar ›".</li>
               <li>Para llevar la lista de lo que hay que pagar, como en una planilla con fecha de vencimiento y fecha de pago: Movimientos › pestaña "A pagar" › "＋ Anotar una factura". Ponés concepto, categoría, monto y vencimiento (y, si querés, con qué pensás pagarla).</li>
@@ -803,6 +808,20 @@
       <div id="conc-cuerpo" class="conc"></div>
       <p class="nota" id="conc-nota"></p>
       <div class="botones fin"><button type="button" id="btn-conc-descargar" class="secundario">⬇ Descargar (.xlsx)</button><button type="button" data-cerrar class="primario">Listo</button></div>
+    </form>
+  </dialog>
+
+  <dialog id="dlg-instrumentos" class="dialogo">
+    <form method="dialog" class="dlg-cuerpo" id="form-instrumentos">
+      <div class="dlg-cabeza"><h2 id="inst-titulo">Instrumentos de pago</h2><button type="button" class="icono" data-cerrar aria-label="Cerrar">×</button></div>
+      <p class="nota">Una tarjeta de débito o un débito automático no son cuentas: mueven esta cuenta. Al cargar un movimiento elegís el instrumento debajo de la cuenta; el asiento va contra la cuenta y el movimiento recuerda con qué pagaste.</p>
+      <div id="inst-lista" class="inst-lista"></div>
+      <div class="inst-nuevo">
+        <label>Nombre<input id="inst-nombre" maxlength="60" placeholder="Ej.: T. Déb. Visa"></label>
+        <label>Tipo<select id="inst-tipo"><option value="automatico">Débito automático</option><option value="otro">Otro</option><option value="debito" selected>Tarjeta de débito</option><option value="transferencia">Transferencia</option></select></label>
+        <button type="button" id="btn-inst-agregar" class="secundario">＋ Agregar</button>
+      </div>
+      <div class="botones fin"><button value="" class="primario">Listo</button></div>
     </form>
   </dialog>
 

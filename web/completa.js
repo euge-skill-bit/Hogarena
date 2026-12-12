@@ -1980,7 +1980,7 @@ function datosMayorAnio(anio, asientos) {
     filas.push([c.codigo, c.nombre, '', '', `Saldo al 1/1/${anio}`, '', '', C.pesos(saldo)]);
     movs.forEach(({ a, l }) => {
       saldo += C.centavos(C.saldoNatural(c.codigo, Number(l.debe) || 0, Number(l.haber) || 0));
-      filas.push([c.codigo, c.nombre, nroAsiento(a), fechaLarga(a.fecha), a.concepto, Number(l.debe) || '', Number(l.haber) || '', C.pesos(saldo)]);
+      filas.push([c.codigo, c.nombre, nroAsiento(a), fechaLarga(a.fecha), a.concepto + (l.instrumento && instrumento(l.instrumento) ? ` (${instrumento(l.instrumento).nombre})` : ''), Number(l.debe) || '', Number(l.haber) || '', C.pesos(saldo)]);
     });
     filas.push(['', '', '', '', '', '', '', '']);
   });
@@ -2004,7 +2004,7 @@ async function descargarCarpetaEjercicio(anio = app.mes.slice(0, 4)) {
     asientos.forEach((a) => a.lineas.slice().sort((x, y) => (C.centavos(y.debe) > 0) - (C.centavos(x.debe) > 0)).forEach((l) => {
       td += C.centavos(l.debe);
       th += C.centavos(l.haber);
-      diario.push([nroAsiento(a), fechaLarga(a.fecha), a.concepto, l.cuenta, nombreCuenta(l.cuenta), Number(l.debe) || '', Number(l.haber) || '', TIPOS_MOV[a.tipo] || a.tipo, a.notas || '', a.usuario || '', l.conciliado ? 'sí' : '', a.numero || '']);
+      diario.push([nroAsiento(a), fechaLarga(a.fecha), a.concepto, l.cuenta, nombreMedio(l.cuenta, [l]), Number(l.debe) || '', Number(l.haber) || '', TIPOS_MOV[a.tipo] || a.tipo, a.notas || '', a.usuario || '', l.conciliado ? 'sí' : '', a.numero || '']);
     }));
     diario.push(['', '', 'Totales', '', '', C.pesos(td), C.pesos(th), '', '', '', '', '']);
     const cerrado = !!(app.estado.ejercicios || {})[anio];
@@ -2042,4 +2042,86 @@ async function descargarCarpetaEjercicio(anio = app.mes.slice(0, 4)) {
 document.addEventListener('click', (e) => {
   if (e.target.closest('#btn-carpeta')) descargarCarpetaEjercicio();
   if (e.target.closest('#btn-ej-carpeta')) descargarCarpetaEjercicio($('#ej-titulo').textContent.slice(-4));
+});
+
+// ───────────────────────── Instrumentos de pago (2.40.0, script v26) ─────────────────────────
+// Criterio de la usuaria contadora: en el Activo quedan solo las cuentas donde está la plata; la tarjeta de débito y el
+// débito automático son instrumentos de esa cuenta. Se eligen al cargar (debajo de la cuenta en "Medio de pago").
+
+let instCuenta = '';
+
+function renderInstrumentos() {
+  const c = cuenta(instCuenta);
+  if (!c) return;
+  $('#inst-titulo').textContent = `Instrumentos de ${c.nombre}`;
+  const lista = instrumentosDe(c.codigo, true);
+  $('#inst-lista').innerHTML = lista.length ? lista.map((i) => `<div class="inst-fila${i.activa === 'no' ? ' inactiva' : ''}">
+      <span><b>${esc(i.nombre)}</b> <span class="etiqueta">${esc(TIPOS_INSTRUMENTO[i.tipo] || 'Otro')}</span>${i.activa === 'no' ? ' <span class="etiqueta">de baja</span>' : ''}</span>
+      <span class="acciones">
+        <button type="button" class="icono" data-inst-editar="${esc(i.id)}" title="Cambiar el nombre" aria-label="Cambiar el nombre de ${esc(i.nombre)}">✎</button>
+        <button type="button" class="icono" data-inst-baja="${esc(i.id)}" title="${i.activa === 'no' ? 'Volver a activar' : 'Dar de baja'}" aria-label="${i.activa === 'no' ? 'Volver a activar' : 'Dar de baja'} ${esc(i.nombre)}">${i.activa === 'no' ? '↺' : '⊘'}</button>
+        <button type="button" class="icono" data-inst-borrar="${esc(i.id)}" title="Eliminar" aria-label="Eliminar ${esc(i.nombre)}">🗑</button>
+      </span></div>`).join('')
+    : '<p class="nota">Esta cuenta todavía no tiene instrumentos.</p>';
+}
+
+function abrirInstrumentos(cod) {
+  if (!hayInstrumentos()) { toast('Para usar instrumentos de pago hace falta el script nuevo (versión 26).', true); return; }
+  instCuenta = cod;
+  $('#inst-nombre').value = '';
+  renderInstrumentos();
+  $('#dlg-instrumentos').showModal();
+  setTimeout(() => $('#inst-nombre').focus(), 50);
+}
+
+async function guardarInstrumento(datos, msg) {
+  try {
+    ocupado(1);
+    await api('instrumentoGuardar', datos);
+    await cargar();
+    renderInstrumentos();
+    if (msg) toast(msg);
+    return true;
+  } catch (e) { toast(e.message, true); return false; } finally { ocupado(-1); }
+}
+
+document.addEventListener('click', async (e) => {
+  const abrir = e.target.closest('[data-instrumentos]');
+  if (abrir) { cerrarMenuCuenta(); abrirInstrumentos(abrir.dataset.instrumentos); return; }
+  if (e.target.closest('#btn-inst-agregar')) {
+    const nombre = $('#inst-nombre').value.trim();
+    if (!nombre) { toast('Poné un nombre (por ejemplo "T. Déb. Visa").', true); $('#inst-nombre').focus(); return; }
+    if (await guardarInstrumento({ nombre, cuenta: instCuenta, tipo: $('#inst-tipo').value }, `Agregado "${nombre}" ✓`)) $('#inst-nombre').value = '';
+    return;
+  }
+  const ed = e.target.closest('[data-inst-editar]');
+  if (ed) {
+    const i = instrumento(ed.dataset.instEditar);
+    if (!i) return;
+    const nombre = await pedir({ titulo: 'Cambiar el nombre', texto: '', campo: 'text', etiqueta: 'Nombre', valor: i.nombre, boton: 'Guardar' });
+    if (nombre && nombre.trim() !== i.nombre) await guardarInstrumento({ id: i.id, nombre: nombre.trim(), cuenta: i.cuenta, tipo: i.tipo, activa: i.activa }, 'Nombre cambiado ✓');
+    $('#dlg-instrumentos').open || $('#dlg-instrumentos').showModal();
+    return;
+  }
+  const bj = e.target.closest('[data-inst-baja]');
+  if (bj) {
+    const i = instrumento(bj.dataset.instBaja);
+    if (i) await guardarInstrumento({ id: i.id, nombre: i.nombre, cuenta: i.cuenta, tipo: i.tipo, activa: i.activa === 'no' ? 'si' : 'no' }, i.activa === 'no' ? 'Activado ✓' : 'Dado de baja: ya no aparece al cargar ✓');
+    return;
+  }
+  const br = e.target.closest('[data-inst-borrar]');
+  if (br) {
+    const i = instrumento(br.dataset.instBorrar);
+    if (!i) return;
+    const ok = await pedir({ titulo: `Eliminar "${i.nombre}"`, texto: 'Si tiene movimientos queda dado de baja (los movimientos lo conservan); si no, se borra.', boton: 'Eliminar', destructivo: true });
+    if (!$('#dlg-instrumentos').open) $('#dlg-instrumentos').showModal();
+    if (!ok) return;
+    try {
+      ocupado(1);
+      const j = await api('instrumentoBorrar', { id: i.id });
+      await cargar();
+      renderInstrumentos();
+      toast(j.baja ? 'Tiene movimientos: quedó dado de baja ✓' : 'Eliminado ✓');
+    } catch (err) { toast(err.message, true); } finally { ocupado(-1); }
+  }
 });

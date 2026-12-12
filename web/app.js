@@ -2,9 +2,9 @@
 // App web sin compilación: habla con un Apps Script pegado a una planilla de Google Sheets.
 'use strict';
 
-const VERSION = '2.39.0';
+const VERSION = '2.40.0';
 // Versión mínima del script que esta app necesita (la manda `estado`).
-const VERSION_SCRIPT = 25;
+const VERSION_SCRIPT = 26;
 const LS_CONFIG = 'hog.config';
 const LS_CACHE = 'hog.cache';
 const LS_COLA = 'hog.cola';
@@ -162,6 +162,21 @@ function hojas(raiz, incluirInactivas) {
 const medios = () => ordenar(cuentas().filter((c) => c.uso === 'medio' && activa(c) && esHoja(c.codigo)));
 const tarjetas = () => ordenar(cuentas().filter((c) => c.uso === 'tarjeta' && activa(c) && esHoja(c.codigo)));
 const prestamos = () => ordenar(cuentas().filter((c) => c.uso === 'prestamo' && activa(c) && esHoja(c.codigo)));
+// Instrumentos de pago (2.40.0, script v26): tarjeta de débito, débito automático… vinculados a una cuenta bancaria.
+const hayInstrumentos = () => ((app.estado && app.estado.version) || 0) >= 26;
+const instrumentos = () => (app.estado && app.estado.instrumentos) || [];
+const instrumento = (id) => instrumentos().find((x) => x.id === id);
+const instrumentosDe = (cod, todos) => instrumentos().filter((x) => x.cuenta === cod && (todos || x.activa !== 'no'))
+  .sort((a, b) => compararNombres(a.nombre, b.nombre));
+const TIPOS_INSTRUMENTO = { debito: 'Tarjeta de débito', automatico: 'Débito automático', transferencia: 'Transferencia', otro: 'Otro' };
+/** Instrumento que figura en las líneas de un asiento (en la línea de la cuenta bancaria). */
+const instrumentoDeLineas = (lineas) => ((lineas || []).find((l) => l.instrumento) || {}).instrumento || '';
+/** "Cta. BBVA (T. Déb. Visa)": la cuenta y, si se pagó con un instrumento de esa cuenta, su nombre. */
+function nombreMedio(cod, lineas) {
+  const l = (lineas || []).find((x) => x.cuenta === cod && x.instrumento);
+  const i = l && instrumento(l.instrumento);
+  return nombreCuenta(cod) + (i ? ` (${i.nombre})` : '');
+}
 const inversiones = () => ordenar(cuentas().filter((c) => c.uso === 'inversion' && activa(c) && esHoja(c.codigo)));
 /** Devengado (2.17.0): créditos a cobrar (activo) y deudas a pagar (pasivo) por cosas ya devengadas y todavía no cobradas o pagadas. */
 const creditos = () => ordenar(cuentas().filter((c) => c.uso === 'credito' && activa(c) && esHoja(c.codigo)));
@@ -206,7 +221,7 @@ const mesCerrado = (mes) => !!(app.estado && (app.estado.cierres || []).includes
 const compararNombres = (a, b) => String(a || '').localeCompare(String(b || ''), 'es', { sensitivity: 'base', numeric: true });
 const porNombreAZ = (lista) => lista.slice().sort((x, y) => compararNombres(x.nombre, y.nombre));
 
-function opcionesAgrupadas(lista, elegido, vacio) {
+function opcionesAgrupadas(lista, elegido, vacio, conInstrumentos) {
   let html = vacio ? `<option value="">${esc(vacio)}</option>` : '';
   const grupos = new Map();
   lista.forEach((c) => {
@@ -222,7 +237,9 @@ function opcionesAgrupadas(lista, elegido, vacio) {
   const orden = [...grupos.keys()].sort((x, y) => (!x ? -1 : !y ? 1 : compararNombres(tituloDe(x), tituloDe(y))));
   orden.map((g) => [grupos.get(g), g]).forEach(([cs, g]) => {
     cs.sort((x, y) => compararNombres(x.nombre, y.nombre));
-    const ops = cs.map((c) => `<option value="${esc(c.codigo)}"${c.codigo === elegido ? ' selected' : ''}>${esc(c.nombre)}</option>`).join('');
+    // Con instrumentos (2.40.0): debajo de cada cuenta bancaria, sus instrumentos ("cuenta~id"); el asiento va a la cuenta.
+    const ops = cs.map((c) => `<option value="${esc(c.codigo)}"${c.codigo === elegido ? ' selected' : ''}>${esc(c.nombre)}</option>`
+      + (conInstrumentos ? instrumentosDe(c.codigo).map((i) => `<option value="${esc(c.codigo + '~' + i.id)}"${c.codigo + '~' + i.id === elegido ? ' selected' : ''}>\u00a0\u00a0\u00a0↳ ${esc(i.nombre)}</option>`).join('') : '')).join('');
     const titulo = tituloDe(g);
     html += titulo ? `<optgroup label="${esc(titulo)}">${ops}</optgroup>` : ops;
   });
@@ -356,6 +373,7 @@ function aplicarLocal(op) {
         id: d.id, numero, linea: i + 1, fecha: d.fecha, concepto: d.concepto, cuenta: l.cuenta, debe: l.debe || 0, haber: l.haber || 0,
         tipo: d.tipo, cuotas: d.cuotas || '', notas: d.notas || '', usuario: config.nombre || '', conciliado: '', origen: d.origen || 'manual',
         moneda: l.moneda || '', montoOrig: l.montoOrig || '', cotizacion: l.cotizacion || '',
+        instrumento: d.instrumento && (instrumento(d.instrumento) || {}).cuenta === l.cuenta ? d.instrumento : '',
         pendiente: true,
       }));
       lineas.forEach((l) => sumarResumen(l, 1));
@@ -682,17 +700,17 @@ function describirAsiento(a) {
   };
   // Una devolución de gasto suma (+) y una devolución de ingreso resta (−); se marca con la palabra "devolución".
   if (a.tipo === 'gasto') {
-    rubroYCat(m.categoria); r.medio = nombreCuenta(m.medio); r.signo = m.devolucion ? 'ingreso' : 'gasto';
+    rubroYCat(m.categoria); r.medio = nombreMedio(m.medio, a.lineas); r.signo = m.devolucion ? 'ingreso' : 'gasto';
     if (m.compartido) r.monto = m.monto; // factura compartida: el gasto propio (lo de la otra persona es un crédito)
   }
-  else if (a.tipo === 'ingreso') { rubroYCat(m.categoria); r.medio = nombreCuenta(m.medio); r.signo = m.devolucion ? 'gasto' : 'ingreso'; }
+  else if (a.tipo === 'ingreso') { rubroYCat(m.categoria); r.medio = nombreMedio(m.medio, a.lineas); r.signo = m.devolucion ? 'gasto' : 'ingreso'; }
   else if (a.tipo === 'pago_tarjeta') {
-    r.rubro = 'Pago de tarjeta'; r.categoria = nombreCuenta(m.destino); r.medio = nombreCuenta(m.medio); r.monto = total;
+    r.rubro = 'Pago de tarjeta'; r.categoria = nombreCuenta(m.destino); r.medio = nombreMedio(m.medio, a.lineas); r.monto = total;
   } else if (a.tipo === 'transferencia') {
-    r.rubro = 'Transferencia'; r.categoria = nombreCuenta(m.medio) + ' → ' + nombreCuenta(m.destino);
+    r.rubro = 'Transferencia'; r.categoria = nombreMedio(m.medio, a.lineas) + ' → ' + nombreMedio(m.destino, a.lineas);
   } else if (a.tipo === 'prestamo') {
     const s = { dado: 'Prestamos plata', cobro: 'Nos devolvieron', recibido: 'Pedimos un préstamo', devolucion: 'Pagamos una cuota' }[m.sentido] || '';
-    r.rubro = 'Préstamo'; r.categoria = s + ' · ' + nombreCuenta(m.prestamo); r.medio = nombreCuenta(m.medio);
+    r.rubro = 'Préstamo'; r.categoria = s + ' · ' + nombreCuenta(m.prestamo); r.medio = nombreMedio(m.medio, a.lineas);
   } else {
     r.rubro = TIPOS_MOV[a.tipo] || a.tipo;
     if (a.tipo === 'arqueo') {
@@ -758,7 +776,8 @@ function pasaFiltros(d) {
   if (f.tipo && a.tipo !== f.tipo) return false;
   if (f.rubro && !d.cuentas.some((c) => c === f.rubro || c.startsWith(f.rubro + '.'))) return false;
   if (f.categoria && !d.cuentas.includes(f.categoria)) return false;
-  if (f.medio && !d.cuentas.includes(f.medio)) return false;
+  if (f.medio && f.medio.includes('~') && !a.lineas.some((l) => l.instrumento === f.medio.split('~')[1])) return false;
+  if (f.medio && !f.medio.includes('~') && !d.cuentas.includes(f.medio)) return false;
   if (f.quien && (a.usuario || '') !== f.quien) return false;
   if (f.buscar) {
     const t = sinAcentos(f.buscar);
@@ -818,7 +837,8 @@ function renderFiltros() {
   const cats = f.rubro ? hojas(f.rubro, true) : categoriasGasto().concat(categoriasIngreso());
   $('#f-categoria').innerHTML = opcionesAgrupadas(cats.filter((c) => c.codigo !== f.rubro), f.categoria, 'Todas las categorías');
   $('#f-medio').innerHTML = '<option value="">Todos los medios</option>'
-    + porNombreAZ(medios().concat(tarjetas())).map((c) => `<option value="${c.codigo}"${f.medio === c.codigo ? ' selected' : ''}>${esc(c.nombre)}</option>`).join('');
+    + porNombreAZ(medios().concat(tarjetas())).map((c) => `<option value="${c.codigo}"${f.medio === c.codigo ? ' selected' : ''}>${esc(c.nombre)}</option>`
+      + instrumentosDe(c.codigo, true).map((i) => `<option value="${c.codigo}~${i.id}"${f.medio === c.codigo + '~' + i.id ? ' selected' : ''}>\u00a0\u00a0\u00a0↳ ${esc(i.nombre)}</option>`).join('')).join('');
   const quienes = [...new Set(((app.estado && app.estado.asientos) || []).map((l) => l.usuario).concat(config.nombre || '').filter(Boolean))];
   $('#f-quien').innerHTML = '<option value="">Todas las personas</option>'
     + quienes.sort(compararNombres).map((q) => `<option${f.quien === q ? ' selected' : ''}>${esc(q)}</option>`).join('');
@@ -831,7 +851,7 @@ function chipsTexto() {
   if (f.rubro) r.push(nombreCuenta(f.rubro));
   if (f.categoria) r.push(nombreCuenta(f.categoria));
   if (f.tipo) r.push(TIPOS_MOV[f.tipo]);
-  if (f.medio) r.push(nombreCuenta(f.medio));
+  if (f.medio) r.push(nombreCuenta(f.medio.split('~')[0]) + (f.medio.includes('~') ? ` (${(instrumento(f.medio.split('~')[1]) || {}).nombre || ''})` : ''));
   if (f.quien) r.push(f.quien);
   if (f.buscar) r.push('"' + f.buscar + '"');
   return r;
@@ -938,7 +958,7 @@ function renderDiario(lista) {
       const enHaber = C.centavos(l.haber) > 0;
       return `<tr class="${i === 0 ? 'asiento-inicio' : ''}">
         <td${i === 0 && a.numero ? ` title="N.º interno de registro: ${a.numero}"` : ''}>${i === 0 ? nroAsiento(a) : ''}</td><td>${i === 0 ? fechaCorta(a.fecha) : ''}</td>
-        <td class="${enHaber ? 'haber-cuenta' : ''}">${enHaber ? 'a ' : ''}${esc(l.cuenta)} ${esc(nombreCuenta(l.cuenta))}</td>
+        <td class="${enHaber ? 'haber-cuenta' : ''}">${enHaber ? 'a ' : ''}${esc(l.cuenta)} ${esc(nombreCuenta(l.cuenta))}${l.instrumento && instrumento(l.instrumento) ? ` <span class="etiqueta">${esc(instrumento(l.instrumento).nombre)}</span>` : ''}</td>
         <td class="num">${C.centavos(l.debe) ? plata(l.debe).slice(2) : ''}</td><td class="num">${C.centavos(l.haber) ? plata(l.haber).slice(2) : ''}</td></tr>`;
     }).join('');
     // 🗑 (o ⊘ en un mes cerrado) también desde el Diario; los asientos del cierre de ejercicio se quitan reabriendo el ejercicio.
@@ -1010,7 +1030,7 @@ function renderMayor() {
   $('#lista-mayor').innerHTML = `<tr data-fijo><td></td><td></td><td></td><td><b>Saldo al inicio del ${anio ? 'año' : 'mes'}</b></td><td></td><td></td><td class="num"><b>${plata(may.inicial).slice(0)}</b></td></tr>`
     + may.movs.map((l) => `<tr>
       <td><input type="checkbox" data-conciliar="${esc(l.id)}" data-linea="${l.linea}" ${l.conciliado === 'si' ? 'checked' : ''} ${cerrado ? 'disabled' : ''} aria-label="Conciliado"></td>
-      <td>${fechaCorta(l.fecha)}</td><td>${nroAsiento(l)}</td><td>${esc(l.concepto)}</td>
+      <td>${fechaCorta(l.fecha)}</td><td>${nroAsiento(l)}</td><td>${esc(l.concepto)}${l.instrumento && instrumento(l.instrumento) ? ` <span class="etiqueta">${esc(instrumento(l.instrumento).nombre)}</span>` : ''}</td>
       <td class="num">${C.centavos(l.debe) ? plata(l.debe).slice(2) : ''}</td><td class="num">${C.centavos(l.haber) ? plata(l.haber).slice(2) : ''}</td>
       <td class="num">${plata(l.saldo)}</td></tr>`).join('');
   $('#pie-mayor').innerHTML = `<tr><td colspan="4">Totales del ${anio ? 'año' : 'mes'}${may.movs.length ? ` · ${sinConciliar} sin conciliar` : ''}</td>
@@ -1056,7 +1076,7 @@ function renderForm() {
     $('#m-categoria').innerHTML = opcionesAgrupadas(t === 'gasto' ? categoriasGasto() : categoriasIngreso(), cat, 'Elegí…');
   }
   const listaMedio = t === 'gasto' ? medios().concat(tarjetas(), deudas(), creditos()) : t === 'transferencia' ? medios().concat(inversiones(), bienes(), creditos()) : t === 'ingreso' ? medios().concat(inversiones(), creditos()) : medios();
-  $('#m-medio').innerHTML = opcionesAgrupadas(listaMedio, med, 'Elegí…');
+  $('#m-medio').innerHTML = opcionesAgrupadas(listaMedio, med, 'Elegí…', true);
   if (t === 'pago_tarjeta') $('#m-destino').innerHTML = opcionesAgrupadas(tarjetas(), des, 'Elegí…');
   if (t === 'transferencia') $('#m-destino').innerHTML = opcionesAgrupadas(medios().concat(inversiones(), bienes(), deudas(), creditos()), des, 'Elegí…');
   if (t === 'prestamo') {
@@ -1117,7 +1137,8 @@ function datosForm() {
     tipo: app.tipo,
     monto: leerMonto($('#m-monto').value),
     categoria: $('#m-categoria').value,
-    medio: $('#m-medio').value,
+    medio: $('#m-medio').value.split('~')[0],
+    instrumento: $('#m-medio').value.split('~')[1] || '',
     destino: $('#m-destino').value,
     impuestos: leerMonto($('#m-impuestos').value),
     cuentaImpuestos: $('#m-cimpuestos').value,
@@ -1303,8 +1324,9 @@ async function guardarMovimiento(otro) {
     cuotas: app.tipo === 'gasto' || app.tipo === 'prestamo' ? $('#m-cuotas').value.trim() : '', notas: $('#m-notas').value.trim(),
     origen: antes ? antes.origen || 'manual' : app.origen, vencimiento,
   };
+  if (m.instrumento) datos.instrumento = m.instrumento;
   const ult = leerLS(LS_ULTIMOS, {});
-  ult[app.tipo] = { medio: m.medio };
+  ult[app.tipo] = { medio: $('#m-medio').value };
   guardarLS(LS_ULTIMOS, ult);
   // Fondeo: transferencia de la cuenta real a la del préstamo, misma fecha y el total de la cuota, como asiento aparte.
   let fondeo = null;
@@ -1368,6 +1390,7 @@ function asientoADatos(a) {
     id: a.id, fecha: a.fecha, concepto: a.concepto, tipo: a.tipo, cuotas: a.cuotas || '', notas: a.notas || '', origen: a.origen || 'manual',
     vencimiento: a.vencimiento || '',
     lineas: a.lineas.map(lineaADatos),
+    ...(instrumentoDeLineas(a.lineas) ? { instrumento: instrumentoDeLineas(a.lineas) } : {}),
   };
 }
 
@@ -1406,7 +1429,7 @@ function editar(id) {
   const m = C.leerLineas(a.tipo, a.lineas, esPrestamo);
   app.tipo = a.tipo;
   app.editando = { id: a.id, numero: a.numero, nro: a.nro, fecha: a.fecha, concepto: a.concepto, tipo: a.tipo, cuotas: a.cuotas, notas: a.notas,
-    origen: a.origen, vencimiento: a.lineas[0].vencimiento || '', lineas: a.lineas.map(lineaADatos) };
+    origen: a.origen, vencimiento: a.lineas[0].vencimiento || '', lineas: a.lineas.map(lineaADatos), instrumento: instrumentoDeLineas(a.lineas) };
   $('#m-sentido').value = m.sentido || 'recibido';
   renderForm();
   $('#m-fecha').value = a.fecha;
@@ -1414,7 +1437,9 @@ function editar(id) {
   $('#m-monto').value = formato.format(m.monto);
   const poner = (id, v) => { if (v) $(id).value = v; };
   poner('#m-categoria', m.categoria);
+  const instEd = a.lineas.find((l) => l.cuenta === m.medio && l.instrumento);
   poner('#m-medio', m.medio);
+  if (instEd && [...$('#m-medio').options].some((o) => o.value === m.medio + '~' + instEd.instrumento)) $('#m-medio').value = m.medio + '~' + instEd.instrumento;
   poner('#m-destino', m.destino);
   poner('#m-prestamo', m.prestamo);
   poner('#m-cimpuestos', m.cuentaImpuestos);
@@ -1747,7 +1772,7 @@ async function descargarAsientos(e) {
     } else {
       filas = [['N.º', 'Fecha', 'Concepto', 'Código', 'Cuenta', 'Debe', 'Haber', 'Tipo', 'Notas', 'Quién', 'Conciliado', 'N.º interno']];
       asientos.filter((a) => !conFiltros || pasaFiltros(describirAsiento(a))).forEach((a) => a.lineas.forEach((l) => {
-        filas.push([nroAsiento(a), fechaLarga(a.fecha), a.concepto, l.cuenta, nombreCuenta(l.cuenta), Number(l.debe) || '', Number(l.haber) || '', TIPOS_MOV[a.tipo] || a.tipo, a.notas || '', a.usuario || '', l.conciliado ? 'sí' : '', a.numero || '']);
+        filas.push([nroAsiento(a), fechaLarga(a.fecha), a.concepto, l.cuenta, nombreMedio(l.cuenta, [l]), Number(l.debe) || '', Number(l.haber) || '', TIPOS_MOV[a.tipo] || a.tipo, a.notas || '', a.usuario || '', l.conciliado ? 'sí' : '', a.numero || '']);
       }));
       moneda = [5, 6];
       anchos = [8, 12, 32, 10, 28, 16, 16, 16, 24, 12, 10];
@@ -3185,7 +3210,8 @@ function filaClas(c, nivelFila, opciones) {
       : c.uso === 'credito' ? ' <span class="etiqueta">a cobrar</span>'
       : c.uso === 'deuda' ? ' <span class="etiqueta">a pagar</span>'
       : c.regulariza ? ' <span class="etiqueta">regularizadora</span>'
-      : c.fijo === 'si' ? ' <span class="etiqueta">fijo</span>' : '');
+      : c.fijo === 'si' ? ' <span class="etiqueta">fijo</span>' : '')
+    + (c.uso === 'medio' && instrumentosDe(c.codigo).length ? ` <span class="etiqueta" title="Instrumentos de pago: ${esc(instrumentosDe(c.codigo).map((i) => i.nombre).join(', '))}">💳 ${instrumentosDe(c.codigo).map((i) => esc(i.nombre)).join(' · ')}</span>` : '');
   const agregar = !on ? '' : sub ? `<button class="icono" data-sub-cuenta="${c.codigo}" title="Agregar categoría" aria-label="Agregar categoría en ${esc(c.nombre)}">＋</button>`
     : nuevaTipo ? `<button class="icono" data-nueva="${nuevaTipo}" data-padre="${c.codigo}" title="Agregar dentro" aria-label="Agregar dentro de ${esc(c.nombre)}">＋</button>` : '';
   const mover = modoOrden() === 'manual'
@@ -3296,6 +3322,7 @@ function abrirMenuCuenta(boton) {
     <button type="button" role="menuitem" data-editar-cuenta="${c.codigo}"><span class="mt"><span class="mi mi-editar" aria-hidden="true">✎</span>Modificar</span><small>Cambiar el nombre${c.uso === 'tarjeta' ? ', el cierre o el vencimiento' : ''}</small></button>
     <button type="button" role="menuitem" data-baja="${c.codigo}">${on ? '<span class="mt"><span class="mi mi-anular" aria-hidden="true">⊘</span>Dar de baja</span><small>Se oculta al cargar; no se pierde nada</small>' : '<span class="mt"><span class="mi mi-agregar" aria-hidden="true">↺</span>Volver a activar</span><small>Vuelve a aparecer al cargar</small>'}</button>
     ${puedeSaldoInicial(c) ? `<button type="button" role="menuitem" data-saldo-inicial="${c.codigo}"><span class="mt"><span class="mi mi-agregar" aria-hidden="true">⊕</span>Saldo inicial</span><small>Lo que tenía${C.tipoDe(c.codigo) === 'pasivo' ? ' de deuda' : ''} cuando empezaste a registrarla</small></button>` : ''}
+    ${c.uso === 'medio' && esHoja(c.codigo) && hayInstrumentos() ? `<button type="button" role="menuitem" data-instrumentos="${c.codigo}"><span class="mt"><span class="mi mi-agregar" aria-hidden="true">💳</span>Instrumentos de pago</span><small>Tarjeta de débito, débito automático… de esta cuenta</small></button>` : ''}
     ${c.uso === 'prestamo' ? `<button type="button" role="menuitem" data-cronograma="${c.codigo}"><span class="mt"><span class="mi mi-datos" aria-hidden="true">📅</span>Cronograma de cuotas</span><small>Vencimiento y monto de cada cuota, como te lo dio el banco</small></button>` : ''}
     ${c.uso === 'tarjeta' ? `<button type="button" role="menuitem" data-fechas-tarj="${c.codigo}"><span class="mt"><span class="mi mi-datos" aria-hidden="true">📅</span>Fechas de los resúmenes</span><small>Cierre y vencimiento de cada mes, como figuran en el resumen</small></button>` : ''}
     ${puedeAgrupar(c) ? `<button type="button" role="menuitem" data-agrupar="${c.codigo}"><span class="mt"><span class="mi mi-agregar" aria-hidden="true">▤</span>Meter en un rubro</span><small>Pasa a ser una subcuenta (${esc(c.codigo)} → ${esc(c.codigo)}.1 si el rubro es nuevo, con PIN)</small></button>` : ''}
@@ -3379,7 +3406,21 @@ async function eliminarCuenta(codigo) {
     campo: 'select', etiqueta: 'Reemplazar por', opciones, boton: 'Reemplazar y eliminar',
   });
   if (!reemplazo) return;
-  return borrarCuentaEnScript({ codigo, reemplazo }, `Eliminada. Los movimientos pasaron a ${nombreCuenta(reemplazo)} ✓`);
+  // 2.40.0: una "cuenta" que era una tarjeta de débito o un débito automático pasa a ser instrumento de la cuenta bancaria.
+  const r = cuenta(reemplazo) || {};
+  let comoInstrumento = false;
+  if (hayInstrumentos() && c.uso === 'medio' && r.uso === 'medio') {
+    const resp = await pedir({
+      titulo: `¿"${c.nombre}" era un instrumento de pago?`,
+      texto: `Si "${c.nombre}" es una tarjeta de débito, un débito automático o una forma de pagar desde "${r.nombre}", conviene guardarla como instrumento de esa cuenta: los movimientos pasan a "${r.nombre}" y quedan marcados con "${c.nombre}".`,
+      campo: 'select', etiqueta: 'Qué hacer', boton: 'Seguir',
+      opciones: `<option value="si">Sí, guardarla como instrumento de ${esc(r.nombre)}</option><option value="no">No, solo pasar los movimientos</option>`,
+    });
+    if (!resp) return;
+    comoInstrumento = resp === 'si';
+  }
+  return borrarCuentaEnScript(comoInstrumento ? { codigo, reemplazo, comoInstrumento: true, nombreInstrumento: c.nombre } : { codigo, reemplazo },
+    `Eliminada. Los movimientos pasaron a ${nombreCuenta(reemplazo)}${comoInstrumento ? ` con el instrumento "${c.nombre}"` : ''} ✓`);
 }
 
 async function borrarCuentaEnScript(datos, mensaje) {
