@@ -1058,7 +1058,7 @@ function lineasPagoFactura(v, medio, recargo, cuentaRec) {
 }
 
 function previaPagoFactura(v) {
-  const medio = $('#vp-medio').value;
+  const medio = $('#vp-medio').value.split('~')[0];
   const rec = leerMonto($('#vp-recargo').value) || 0;
   $('#vp-lbl-cuenta').hidden = !(rec > 0);
   if (!medio) { $('#vp-asiento').textContent = ''; return; }
@@ -1081,7 +1081,8 @@ async function pagarFactura(id) {
     ? `El gasto ya está registrado (${nombreMes(String(v.fecha).slice(0, 7))}): el pago cancela la deuda con "${nombreCuenta(v.deuda)}".`
     : 'Se anotó sin asiento (versión anterior): el pago registra el gasto.');
   $('#vp-fecha').value = mesCerrado(hoy.slice(0, 7)) ? '' : hoy;
-  $('#vp-medio').innerHTML = opcionesAgrupadas(medios().concat(tarjetas()), v.medio || '', 'Elegí…');
+  // 2.40.1: debajo de cada cuenta, sus instrumentos (tarjeta de débito, débito automático…).
+  $('#vp-medio').innerHTML = opcionesAgrupadas(medios().concat(tarjetas()), v.medio || '', 'Elegí…', true);
   $('#vp-recargo').value = '';
   $('#vp-cuenta').innerHTML = opcionesAgrupadas(categoriasGasto(), cuentaRecargo(), 'Elegí…');
   previaPagoFactura(v);
@@ -1096,7 +1097,7 @@ async function pagarFactura(id) {
   dlg.removeEventListener('change', alCambiar);
   if (!ok) return;
   const fecha = $('#vp-fecha').value;
-  const medio = $('#vp-medio').value;
+  const [medio, instPago = ''] = $('#vp-medio').value.split('~');
   const recargo = leerMonto($('#vp-recargo').value) || 0;
   const cuentaRec = $('#vp-cuenta').value;
   if (!fecha || !medio) { toast('Faltan la fecha o con qué la pagaste', true); return; }
@@ -1109,6 +1110,7 @@ async function pagarFactura(id) {
     notas: (`Factura que vencía el ${fechaDMA(v.vencimiento)}` + (recargo > 0 ? `, con recargo de ${plata(recargo)}` : '')).slice(0, 200),
     origen: 'manual', vencimiento: v.asiento ? '' : v.vencimiento, lineas: lineasPagoFactura(v, medio, recargo, cuentaRec), pagaVencimiento: v.id,
   };
+  if (instPago) datos.instrumento = instPago;
   try {
     const j = await api('asientoGuardar', datos);
     render();
@@ -1146,6 +1148,9 @@ async function confirmarDebitos(ids) {
         notas: `Débito automático, factura que vencía el ${fechaDMA(v.vencimiento)}`.slice(0, 200), origen: 'manual',
         vencimiento: v.asiento ? '' : v.vencimiento, lineas: lineasPagoFactura(v, v.medio, 0, ''), pagaVencimiento: v.id,
       };
+      // 2.40.1: si la cuenta tiene un solo instrumento de débito automático, el pago queda marcado con él.
+      const autos = instrumentosDe(v.medio).filter((i) => i.tipo === 'automatico');
+      if (autos.length === 1) datos.instrumento = autos[0].id;
       if (lista.length > 1) toast(`Confirmando ${hechos + 1} de ${lista.length}…`);
       const j = await api('asientoGuardar', datos);
       ids2.push([datos.id, j.offline]);
