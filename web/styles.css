@@ -198,7 +198,7 @@ main { max-width: 1280px; margin: 0 auto; padding: 8px 28px 40px; }
 .tabla tfoot td { font-weight: 600; border-top: 1px solid var(--borde); border-bottom: 0; background: var(--o-bg-fafbfc, #FAFBFC); }
 .tabla th.num { text-align: right; }
 .tabla tbody tr:hover { background: var(--o-bg-fafbfc, #FAFBFC); }
-.tabla-mov td:nth-child(4) { max-width: 260px; }
+.tabla-mov td.c-concepto { max-width: 260px; }
 .tabla-mov td.notas { color: var(--suave); max-width: 200px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tabla-mov tr { cursor: default; }
 .tabla-mov td.c-detalle { display: none; }
@@ -978,15 +978,19 @@ summary:hover::before, button:hover > .chev { border-color: var(--texto, #1f2933
 .hero.perdida { background: linear-gradient(135deg, #7A2E12 0%, #9C3D18 100%); }
 .tabla-caja { border-color: var(--borde-tarjeta); }
 /* La ficha del celular: el ícono solo se ve en el celular. */
-.tabla-mov td.c-avatar { display: none; }
-.c-avatar svg { width: 18px; height: 18px; }
+/* 2.42.3: en la PC también, como primera columna de la Planilla. */
+.tabla-mov .c-avatar { width: 44px; padding-right: 0; }
+.av { display: inline-grid; place-items: center; width: 28px; height: 28px; border-radius: 8px; vertical-align: middle; }
+.av svg { width: 16px; height: 16px; }
 .av-gasto { background: var(--ico-naranja-f); color: var(--ico-naranja); }
 .av-ingreso { background: var(--ico-azul-f); color: var(--ico-azul); }
 .av-neutro { background: var(--ico-gris-f); color: var(--ico-gris); }
 @media (max-width: 760px) {
   .tarjeta { padding: 16px; }
   .tabla-mov tr { grid-template-columns: 38px 1fr auto; gap: 2px 12px; padding: 12px 14px; border-bottom-color: var(--borde-tarjeta); }
-  .tabla-mov td.c-avatar { display: grid; place-items: center; width: 38px; height: 38px; border-radius: 12px; grid-column: 1; grid-row: 1 / 3; align-self: center; }
+  .tabla-mov td.c-avatar { display: block; width: auto; grid-column: 1; grid-row: 1 / 3; align-self: center; }
+  .tabla-mov .av { width: 38px; height: 38px; border-radius: 12px; }
+  .tabla-mov .av svg { width: 18px; height: 18px; }
   .tabla-mov td.c-concepto { grid-column: 2; grid-row: 1; }
   .tabla-mov td.c-detalle { grid-column: 2; grid-row: 2; }
   .tabla-mov td.c-monto { grid-column: 3; grid-row: 1 / 3; font-size: 15.5px; letter-spacing: -.01em; }
@@ -1000,7 +1004,7 @@ summary:hover::before, button:hover > .chev { border-color: var(--texto, #1f2933
 }
 
 /* Íconos: el color va por variable para que ninguna regla de texto atenuado lo pise. */
-.t-ico, .c-avatar { color: var(--ico-c) !important; background: var(--ico-f) !important; }
+.t-ico, .av { color: var(--ico-c) !important; background: var(--ico-f) !important; }
 .ico-azul, .av-ingreso { --ico-c: var(--ico-azul); --ico-f: var(--ico-azul-f); }
 .ico-naranja, .av-gasto { --ico-c: var(--ico-naranja); --ico-f: var(--ico-naranja-f); }
 .ico-verde { --ico-c: var(--ico-verde); --ico-f: var(--ico-verde-f); }

@@ -151,9 +151,9 @@
         </div>
         <div class="tabla-caja">
           <table class="tabla tabla-mov">
-            <thead><tr><th>Fecha</th><th>Rubro</th><th>Categoría</th><th>Concepto</th><th class="num">Monto</th><th>Medio de pago</th><th>Cuotas</th><th>Notas</th><th>Quién</th><th><span class="oculto">Acciones</span></th></tr></thead>
+            <thead><tr><th class="c-avatar"><span class="oculto">Tipo</span></th><th>Fecha</th><th>Rubro</th><th>Categoría</th><th>Concepto</th><th class="num">Monto</th><th>Medio de pago</th><th>Cuotas</th><th>Notas</th><th>Quién</th><th><span class="oculto">Acciones</span></th></tr></thead>
             <tbody id="lista-mov"></tbody>
-            <tfoot><tr><td colspan="4" id="total-txt"></td><td class="num" id="total-val" colspan="2"></td><td colspan="4"></td></tr></tfoot>
+            <tfoot><tr><td colspan="5" id="total-txt"></td><td class="num" id="total-val" colspan="2"></td><td colspan="4"></td></tr></tfoot>
           </table>
         </div>
         <div id="vacio-mov" class="vacio" hidden></div>
@@ -466,6 +466,7 @@
               <li>En cada dispositivo hay que poner la dirección del script, la clave familiar y tu nombre (Ajustes › Conexión), o abrir el link de invitación. Una vez conectados, la dirección y la clave familiar quedan ocultas: se ven y se cambian entrando con el PIN de administración.</li></ul></details>
             <details><summary>Buscar y filtrar</summary><ul>
               <li>En la Planilla y en A pagar los filtros se aplican solos, sin botón: al elegir tipo, rubro, categoría, medio o persona la lista cambia en el momento, y al escribir en el buscador se filtra mientras escribís (Enter también sirve). La tecla <b>/</b> lleva al buscador.</li>
+              <li>En la Planilla, cada movimiento lleva a la izquierda un ícono según el tipo: flecha naranja hacia abajo para un gasto, flecha azul hacia arriba para un ingreso y flechas grises ⇄ para un movimiento entre cuentas (transferencias, pagos de tarjeta y préstamos). En la PC es la primera columna y en el celular va al costado de cada ficha.</li>
               <li>Cada filtro puesto aparece como un chip debajo: la × lo quita y "Limpiar filtros" los quita todos.</li>
               <li>En el celular, en la Planilla queda a la vista solo el buscador. Los demás filtros se abren con el botón "Filtros", que muestra entre paréntesis cuántos tenés puestos, por ejemplo "Filtros (2)".</li>
               <li><b>Ordenar cualquier grilla</b>: tocá el título de una columna (Planilla, Diario, Mayor, Balance, sumas y saldos, informes, Indicadores y las grillas de los diálogos). La primera vez ordena de menor a mayor (▲), la segunda de mayor a menor (▼) y la tercera vuelve al orden original. Las fechas, los montos (con su signo) y los textos se ordenan cada uno como corresponde; lo vacío queda al final. Las filas de secciones y totales (Ingresos, Total gastos, Resultado…) no se mueven, y en el Diario cada asiento se mueve entero. El Diario arranca ordenado por N.º de asiento, del más nuevo al más viejo (▼). El orden queda puesto mientras uses la app, aunque cambies de mes. En el celular la Planilla se ve como lista por día, sin títulos: ahí el orden es el de siempre (las demás grillas se ordenan igual que en la PC).</li></ul></details>

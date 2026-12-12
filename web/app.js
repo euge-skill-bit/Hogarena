@@ -2,7 +2,7 @@
 // App web sin compilación: habla con un Apps Script pegado a una planilla de Google Sheets.
 'use strict';
 
-const VERSION = '2.42.2';
+const VERSION = '2.42.3';
 // Versión mínima del script que esta app necesita (la manda `estado`).
 const VERSION_SCRIPT = 26;
 const LS_CONFIG = 'hog.config';
@@ -937,6 +937,7 @@ function renderPlanilla(lista) {
     const editable = !cerrado && ['gasto', 'ingreso', 'pago_tarjeta', 'transferencia', 'prestamo'].includes(a.tipo);
     const detalle = [fechaCorta(a.fecha), d.categoria || d.rubro, d.medio, a.usuario].filter(Boolean).join(' · ');
     return `<tr data-id="${esc(a.id)}" class="${pend ? 'pendiente' : ''}" title="${editable ? 'Doble clic para editar' : ''}">
+      <td class="c-avatar" title="${d.signo === 'gasto' ? 'Gasto' : d.signo === 'ingreso' ? 'Ingreso' : 'Entre cuentas'}"><span class="av ${d.signo === 'gasto' ? 'av-gasto' : d.signo === 'ingreso' ? 'av-ingreso' : 'av-neutro'}" aria-hidden="true">${ICONO_SIGNO[d.signo] || ICONO_SIGNO.neutro}</span></td>
       <td>${fechaCorta(a.fecha)}</td>
       <td>${esc(d.rubro)}</td>
       <td>${esc(d.categoria)}</td>
@@ -947,7 +948,6 @@ function renderPlanilla(lista) {
       <td class="notas" title="${esc(a.notas)}">${esc(a.notas)}</td>
       <td>${esc(a.usuario || '')}</td>
       <td class="c-detalle">${esc(detalle)}</td>
-      <td class="c-avatar ${d.signo === 'gasto' ? 'av-gasto' : d.signo === 'ingreso' ? 'av-ingreso' : 'av-neutro'}" aria-hidden="true">${ICONO_SIGNO[d.signo] || ICONO_SIGNO.neutro}</td>
       <td class="acciones">${anio ? '' : editable ? '<button class="icono" data-editar aria-label="Editar">✎</button>' : ''}${anio ? '' : !cerrado ? '<button class="icono" data-borrar aria-label="Borrar">🗑</button>' : anulable(a) && (app.estado.version || 0) >= 15 ? '<button class="icono" data-anular aria-label="Anular con contraasiento" title="Anular con contraasiento">⊘</button>' : ''}</td>
     </tr>`;
   }).join('');
