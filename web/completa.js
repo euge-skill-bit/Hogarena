@@ -2138,3 +2138,42 @@ document.addEventListener('click', async (e) => {
     } catch (err) { toast(err.message, true); } finally { ocupado(-1); }
   }
 });
+
+// ───────────────────────── Vaciar los movimientos (2.44.0, script v28) ─────────────────────────
+// Pedido de la usuaria: con el plan mal armado convenía volver a cargar desde cero. Borra asientos,
+// facturas y cierres (con respaldo automático en Drive antes) y conserva todo lo demás.
+
+function actualizarBotonVaciar() {
+  const b = $('#btn-vaciar');
+  if (b) b.hidden = ((app.estado && app.estado.version) || 0) < 28;
+}
+
+async function vaciarMovimientos() {
+  if (cola.length) { toast('Hay movimientos esperando conexión: esperá a que se envíen antes de vaciar.', true); return; }
+  let r;
+  try { ocupado(1); r = await api('movimientosVaciar', { soloContar: true }); } catch (e) { toast(e.message, true); return; } finally { ocupado(-1); }
+  const c = r.cuenta || {};
+  if (!c.lineas && !c.facturas && !c.cierres) { toast('No hay movimientos, facturas ni cierres para borrar.'); return; }
+  const rango = c.desde ? ` (del ${fechaDMA(c.desde)} al ${fechaDMA(c.hasta)})` : '';
+  const conf = await pedir({
+    titulo: 'Vaciar los movimientos',
+    texto: `Se borran ${c.asientos} asientos${rango}, incluidos los saldos iniciales, ${c.facturas} facturas a pagar y ${c.cierres} cierres de mes. `
+      + 'Se conservan el plan de cuentas, los instrumentos, los atajos, el presupuesto, los cronogramas y las fechas de los resúmenes. '
+      + 'Antes de borrar se hace una copia completa en Drive (carpeta "Hogareña respaldos"). Desde la app no se puede deshacer. '
+      + 'Si querés tener la Planilla o el Libro diario a mano, cancelá y descargalos primero. Para seguir, escribí VACIAR.',
+    campo: 'texto', etiqueta: 'Escribí VACIAR', boton: 'Vaciar', destructivo: true,
+  });
+  if (!conf) return;
+  if (conf.toUpperCase() !== 'VACIAR') { toast('No se borró nada: hay que escribir VACIAR.', true); return; }
+  const pin = await pedirPin('Vaciar los movimientos', 'Último paso: con el PIN de administración se hace el respaldo y se borra.');
+  if (!pin) return;
+  try {
+    ocupado(1);
+    const res = await api('movimientosVaciar', { pin, confirmar: 'VACIAR' });
+    guardarLS(LS_CACHE, {});
+    await cargar();
+    render();
+    toast(`Listo: movimientos vaciados. Respaldo previo en Drive: ${res.respaldo} ✓`);
+  } catch (e) { toast(e.message, true); } finally { ocupado(-1); }
+}
+document.addEventListener('click', (e) => { if (e.target.closest('#btn-vaciar')) vaciarMovimientos(); });

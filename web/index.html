@@ -439,6 +439,7 @@
               <button id="btn-csv-todo" class="secundario">Descargar asientos…</button>
               <button id="btn-bienvenida" class="secundario">Abrir la bienvenida</button>
               <button id="btn-arranque" class="secundario">Empezar a registrar desde un mes…</button>
+              <button id="btn-vaciar" class="secundario peligro" hidden>🧹 Vaciar los movimientos…</button>
             </div>
           </details>
           <details class="tarjeta" id="det-salud">
@@ -556,7 +557,9 @@
               <li><b>Tarjetas, por resumen</b> (recomendado): en una tarjeta que está en $ 0,00 tocá "Cargar por resumen" y copiá del resumen lo que se paga en cada uno: en el primero, el total del último resumen que cerró; en los siguientes, las cuotas a vencer de compras anteriores. No pongas compras nuevas. La app suma el total y carga un asiento de apertura por resumen, así Tarjetas a pagar y "Cuotas de este mes" coinciden con los resúmenes desde el primer mes. Lo cargado antes en esa tarjeta deja de contar en Tarjetas a pagar, porque ya está adentro.</li>
               <li>Desde ahí, no cargues nada con fecha anterior. Las cuotas viejas no se cargan, porque ya están en la deuda inicial: cuando llega cada resumen solo cargás el pago. Las compras nuevas se cargan completas en su fecha, con sus cuotas.</li>
               <li>Se puede hacer de a una cuenta: hoy la tarjeta, otro día el banco. Cada vez que lo usás para el mismo mes se agrega otro asiento de apertura del día 1, sin tocar los anteriores. "Según la app" ya incluye lo que cargaste antes (la cuenta dice "ya cargado"), así que si volvés a poner el mismo saldo no hay diferencia y no se duplica; si ponés otro, se carga solo la corrección.</li>
-              <li>Pide el PIN y se puede deshacer. Las cuentas en dólares o euros van con "⊕ Saldo inicial".</li></ul></details>
+              <li>Pide el PIN y se puede deshacer. Las cuentas en dólares o euros van con "⊕ Saldo inicial".</li>
+              <li><b>Volver a empezar</b>: si la carga quedó muy enredada (por ejemplo, por un plan de cuentas mal armado), Ajustes › Datos › "🧹 Vaciar los movimientos…" borra todos los asientos (también los saldos iniciales), las facturas a pagar y los cierres de mes, y conserva el plan de cuentas, los instrumentos de pago, los atajos, el presupuesto, los cronogramas y las fechas de los resúmenes. Antes de borrar te muestra cuánto hay y pide escribir VACIAR y el PIN, y hace sola una copia de toda la planilla en Drive (carpeta "Hogareña respaldos"); queda anotado en el Historial. Conviene descargar antes la Planilla o el Libro diario (Descargar…) para tenerlos a mano al volver a cargar. Sin movimientos, los códigos del plan se vuelven a rearmar sin huecos al agregar, ordenar o eliminar cuentas. Después: corregí el plan, cargá los saldos con "Empezar a registrar desde un mes", anotá las facturas y volvé a cargar los movimientos. No se puede deshacer desde la app: solo volviendo a la copia de Drive.</li>
+            </ul></details>
             <details><summary>Cuentas que se agregan después (saldo inicial)</summary><ul>
               <li>Si agregás una cuenta que ya tenía plata o deuda antes del día en que empezaste a registrarla (una caja de ahorro vieja, un auto, una deuda), no la cargues como ingreso ni como gasto: no es resultado de ese mes.</li>
               <li>En Ajustes, menú ⋯ de la cuenta › "⊕ Saldo inicial": poné la fecha y el saldo. Se carga un asiento de apertura contra 3.1 Saldos iniciales (activo al Debe, pasivo al Haber), así el patrimonio sube o baja sin tocar el resultado. Si el saldo era al revés (un descubierto, un saldo a favor en una deuda), ponelo con signo menos.</li>

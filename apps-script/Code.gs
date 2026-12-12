@@ -1086,6 +1086,38 @@ const ACCIONES = {
     const copia = respaldar('a pedido de ' + (usuario || 'alguien'));
     return { respaldo: copia };
   },
+
+  /**
+   * v28 (pedido de la usuaria, para volver a cargar desde cero con el plan corregido): vacía los
+   * movimientos. Con `soloContar` devuelve qué borraría. Si no, con PIN y `confirmar` = 'VACIAR':
+   * primero hace un respaldo en Drive y después borra Asientos (incluye aperturas, facturas devengadas,
+   * pagos y asientos formales), Vencimientos (facturas) y Cierres. Conserva el plan de cuentas,
+   * instrumentos, atajos, presupuesto, cronogramas, fechas de resúmenes y comercios. Queda en Historial.
+   */
+  movimientosVaciar: (d, usuario) => {
+    const asientos = leer('asientos');
+    const cuenta = {
+      asientos: new Set(asientos.map((l) => l.id)).size,
+      lineas: asientos.length,
+      facturas: leer('vencimientos').length,
+      cierres: leer('cierres').length,
+      desde: asientos.reduce((m, l) => (!m || l.fecha < m ? l.fecha : m), ''),
+      hasta: asientos.reduce((m, l) => (l.fecha > m ? l.fecha : m), ''),
+    };
+    if (d.soloContar) return { cuenta };
+    exigirPin(d.pin);
+    if (d.confirmar !== 'VACIAR') throw new Error('Falta confirmar escribiendo VACIAR');
+    const copia = respaldar('antes de vaciar los movimientos, a pedido de ' + (usuario || 'alguien'));
+    ['asientos', 'vencimientos', 'cierres'].forEach((k) => {
+      const sh = hoja(k);
+      const ultima = sh.getLastRow();
+      if (ultima > 1) sh.deleteRows(2, ultima - 1);
+    });
+    insertar('historial', { fecha: ahoraIso(), accion: 'movimientos vaciados', usuario,
+      detalle: cuenta.asientos + ' asientos (' + cuenta.lineas + ' líneas, ' + (cuenta.desde || '-') + ' a ' + (cuenta.hasta || '-') + '), '
+        + cuenta.facturas + ' facturas y ' + cuenta.cierres + ' cierres. Respaldo previo: ' + copia });
+    return { cuenta, respaldo: copia };
+  },
 };
 
 // ───────────────────────── Estado ─────────────────────────
@@ -1228,7 +1260,7 @@ function estado(mes) {
     pendientesConciliar,
     anulados,
     ejercicios: ejerciciosCerrados(todas),
-    version: 27,
+    version: 28,
   };
 }
 

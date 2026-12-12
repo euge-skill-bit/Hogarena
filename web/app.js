@@ -2,9 +2,9 @@
 // App web sin compilación: habla con un Apps Script pegado a una planilla de Google Sheets.
 'use strict';
 
-const VERSION = '2.43.0';
+const VERSION = '2.44.0';
 // Versión mínima del script que esta app necesita (la manda `estado`).
-const VERSION_SCRIPT = 27;
+const VERSION_SCRIPT = 28;
 const LS_CONFIG = 'hog.config';
 const LS_CACHE = 'hog.cache';
 const LS_COLA = 'hog.cola';
@@ -3350,6 +3350,7 @@ function renderClasificadores() {
   $('#clasificadores').innerHTML = html || `<p class="nota">No hay cuentas que coincidan con "${esc(buscarCuenta)}".</p>`;
   $('#aviso-usos').hidden = !!usos;
   actualizarBotonPlan();
+  if (typeof actualizarBotonVaciar === 'function') actualizarBotonVaciar();
 }
 
 /** Menú ⋯ de una cuenta: Modificar, Dar de baja o Volver a activar, Eliminar. */

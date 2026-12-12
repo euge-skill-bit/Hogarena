@@ -36,6 +36,7 @@ class Hoja {
   getLastColumn() { return Math.max(0, ...this.filas.map((f) => (f || []).length)); }
   setFrozenRows() {}
   deleteRow(r) { this.filas.splice(r - 1, 1); }
+  deleteRows(r, n) { this.filas.splice(r - 1, n); }
   getRange(r, c, nr = 1, nc = 1) {
     const h = this;
     return {
