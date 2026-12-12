@@ -31,7 +31,7 @@
         <div class="sm-grilla" id="sm-grilla" role="grid"></div>
         <div class="sm-pie">
           <span class="sm-leyenda"><span><i class="sm-punto"></i> con movimientos</span><span>🔒 cerrado</span></span>
-          <button type="button" class="secundario" id="sm-hoy">Ir a este mes</button>
+          <span class="sm-botones"><button type="button" class="secundario" id="sm-todo-anio">Ver todo el año</button><button type="button" class="secundario" id="sm-hoy">Ir a este mes</button></span>
         </div>
       </div>
     </div>
@@ -66,6 +66,11 @@
       <div id="volver-balance" class="aviso aviso-azul" hidden>
         <button class="enlace" id="btn-volver-balance">‹ Volver al Balance</button>
         <span id="volver-balance-txt"></span>
+      </div>
+
+      <div id="aviso-anio" class="aviso aviso-azul aviso-anio" hidden>
+        <span id="aviso-anio-txt"></span>
+        <button type="button" class="secundario" id="btn-salir-anio">Volver al mes</button>
       </div>
 
       <form id="filtros" class="filtros">
@@ -216,6 +221,7 @@
     <!-- ───────────── Balance ───────────── -->
     <section id="v-balance" class="vista">
       <div class="balance">
+        <div class="balance-principal">
         <section class="tarjeta balance-tabla">
           <div class="tarjeta-cabeza">
             <h2>Balance mensual por rubro</h2>
@@ -276,6 +282,7 @@
           <p class="nota" id="eepn-nota"></p>
           <div class="botones"><button id="btn-eepn-descargar" class="secundario">⬇ Descargar (.xlsx)</button></div>
         </details>
+        </div>
         <aside class="balance-lateral">
           <section class="tarjeta">
             <h2>Saldos de cuentas <small id="saldos-fecha"></small></h2>
@@ -466,6 +473,7 @@
               <li>Al escribir el concepto, Hogareña completa la categoría y el medio de pago de la última vez.</li>
               <li>Devoluciones: en Gasto o Ingreso podés poner el monto en negativo, tal como figura en el resumen (por ejemplo −25.209,30). Hogareña invierte el asiento: la devolución de un gasto baja ese gasto y vuelve la plata (o baja la deuda de la tarjeta). En la lista se ve con + y la palabra "devolución".</li>
               <li>Para cambiar de mes, tocá el nombre del mes arriba: se abre un calendario con el año y los 12 meses (los que tienen movimientos llevan un punto y los cerrados un candado). "Ir a este mes" vuelve al actual. También podés usar las flechas ‹ › o, en la PC, Alt + ← y Alt + →.</li>
+              <li><b>Ver todo el año</b>: en el calendario, "Ver todo 2026" muestra en Movimientos la Planilla, el Diario y el Mayor de enero a diciembre (en el año en curso, hasta el mes de hoy), con los filtros y la descarga de siempre. Arriba dice "Todo 2026" y las flechas pasan de año en año. Es para consultar: para cargar, modificar, borrar o conciliar tocá "Volver al mes" o elegí un mes. A pagar tiene su propio filtro de mes ("Todos los meses") y el Balance ya muestra 6 o 12 meses. En el menú ⋯ de cada cuenta y en los botones, cada acción tiene su color, igual que los íconos.</li>
               <li>Si te equivocaste, tocá Deshacer en el aviso, o editá el movimiento con doble clic (en el celular, tocándolo).</li>
               <li>Los atajos cargan de un toque las combinaciones de siempre. Se crean con "Guardar como atajo".</li></ul></details>
             <details><summary>Facturas a pagar (telefonía, servicios, impuestos)</summary><ul>

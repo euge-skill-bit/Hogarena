@@ -390,8 +390,8 @@ details.tarjeta[open] > summary { margin-bottom: 10px; }
 .infl-dato .t-det { font-size: 12.5px; color: var(--suave); }
 #balance-real { margin-left: 8px; }
 #tabla-balance td.sin-ipc { font-style: italic; color: var(--suave); }
-#ipc-manual label { flex-direction: row; align-items: center; gap: 10px; }
-#ipc-manual input { max-width: 120px; }
+#ipc-manual label { display: grid; grid-template-columns: 9.5em minmax(0, 120px); align-items: center; gap: 10px; }
+#ipc-manual input { max-width: 120px; width: 100%; }
 
 /* ───── Inversiones ───── */
 #ind-inversiones-sec { margin-bottom: 14px; }
@@ -849,3 +849,34 @@ label.check input { width: 18px; height: 18px; min-height: 0; }
 .icono:is([data-editar], [data-venc-editar], [data-editar-atajo], [data-borrar], [data-venc-borrar], [data-borrar-atajo],
   [data-anular], [data-venc-repetir], [data-venc-clonar], [data-sub-cuenta], [data-nueva]):hover { filter: brightness(.94); }
 button.secundario:is([data-venc-pagar], [data-venc-confirmar], [data-pagar-resumen], [data-pagar-cuota]) { color: #0B6B53; border-color: #9FD3BF; background: #F1FAF6; }
+/* Menús contextuales (⋯ de cada cuenta) con los mismos colores de acción que los íconos (2.35.1). */
+.menu-cuenta .mt { display: flex; align-items: center; gap: 8px; }
+.mi { display: inline-grid; place-items: center; width: 26px; height: 26px; border-radius: 7px; font-size: 15px; flex: none; }
+.mi-editar { color: #1F5FBF; background: #E8F0FC; }
+.mi-borrar { color: #B42318; background: #FDECEA; }
+.mi-anular { color: #8F4300; background: #FEF0DC; }
+.mi-agregar { color: #0B6B53; background: #E3F3EC; }
+.mi-clonar { color: #5B34A8; background: #EFE9FA; }
+.mi-datos { color: #4A5563; background: #EEF2F5; }
+.menu-cuenta button small { padding-left: 34px; }
+#btn-venc-clonar-todas { color: #5B34A8; border-color: #CDBDF0; background: #F7F4FD; }
+#btn-venc-confirmar { color: #0B6B53; border-color: #9FD3BF; background: #F1FAF6; }
+/* Pasada de alineación (2.35.1): en el Balance la columna principal va apilada sin huecos (antes la grilla dejaba
+   espacios según el alto de la columna lateral). */
+.balance-principal { display: flex; flex-direction: column; gap: 14px; min-width: 0; grid-column: 1; }
+.balance-principal > .tarjeta { margin: 0; }
+.balance-lateral { grid-row: 1; }
+@media (max-width: 760px) { .balance-principal { grid-column: auto; } .balance-lateral { grid-row: auto; } }
+/* Filtros de Movimientos en una sola fila en la PC (2.35.1): los desplegables se achican antes de saltar de renglón. */
+@media (min-width: 761px) {
+  #filtros { flex-wrap: nowrap; }
+  #filtros #f-buscar { flex: 1 1 200px; min-width: 160px; }
+  #filtros select { flex: 0 1 165px; min-width: 110px; max-width: 180px; }
+  #filtros #btn-csv { flex: none; white-space: nowrap; }
+}
+#cfg-manual[hidden] { display: none; }
+/* Ver todo el año (2.36.0) */
+.sm-pie { flex-wrap: wrap; }
+.sm-botones { display: flex; gap: 6px; flex-wrap: wrap; }
+.aviso-anio { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-bottom: 10px; }
+.aviso-anio[hidden] { display: none; }

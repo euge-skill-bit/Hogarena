@@ -2,7 +2,7 @@
 // App web sin compilación: habla con un Apps Script pegado a una planilla de Google Sheets.
 'use strict';
 
-const VERSION = '2.35.0';
+const VERSION = '2.36.0';
 // Versión mínima del script que esta app necesita (la manda `estado`).
 const VERSION_SCRIPT = 23;
 const LS_CONFIG = 'hog.config';
@@ -545,6 +545,7 @@ function irA(vista) {
 
 function cambiarMes(mes) {
   app.mes = mes;
+  app.anio = null;
   if (app.editando) cancelarEdicion();
   desdeCache(mes);
   render();
@@ -578,9 +579,16 @@ const SVG_CANDADO_ABIERTO = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x
 const SVG_CANDADO = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>';
 
 function renderMes() {
+  const c = $('#mes-candado');
+  if (enAnio()) {
+    $('#mes-nombre').textContent = `Todo ${app.anio.anio}`;
+    c.className = 'candado abierto';
+    c.innerHTML = '<span>Año</span>';
+    c.title = 'Viendo todos los meses del año: solo para consultar';
+    return;
+  }
   $('#mes-nombre').textContent = nombreMes(app.mes);
   const cerrado = mesCerrado(app.mes);
-  const c = $('#mes-candado');
   c.className = 'candado ' + (cerrado ? 'cerrado' : 'abierto');
   c.innerHTML = (cerrado ? SVG_CANDADO : SVG_CANDADO_ABIERTO) + `<span>${cerrado ? 'Cerrado' : 'Abierto'}</span>`;
   c.title = cerrado ? 'Mes cerrado: no se puede editar' : 'Mes abierto: se puede editar';
@@ -615,6 +623,8 @@ function cerrarSelectorMes() {
 function renderSelectorMes() {
   const anio = app.smAnio;
   $('#sm-anio').textContent = anio;
+  $('#sm-todo-anio').textContent = `Ver todo ${anio}`;
+  $('#sm-todo-anio').disabled = String(anio) > hoyIso().slice(0, 4);
   const hoy = hoyIso().slice(0, 7);
   const r = (app.estado && app.estado.resumen) || {};
   const conMovs = new Set();
@@ -676,8 +686,49 @@ function describirAsiento(a) {
 }
 
 function asientosDelMes() {
-  return C.agrupar((app.estado && app.estado.asientos) || []).map(describirAsiento);
+  // Con "Todo el año" (2.36.0) son los asientos de todos los meses del año elegido.
+  const ls = app.anio ? app.anio.asientos : (app.estado && app.estado.asientos) || [];
+  return C.agrupar(ls).map(describirAsiento);
 }
+
+// ─── Ver todo el año (2.36.0, pedido de la usuaria) ───
+// Planilla, Diario y Mayor de enero a diciembre (o hasta el mes de hoy en el año en curso). Es solo para consultar:
+// para cargar, modificar, borrar o conciliar se elige un mes (cada mes se cierra por separado).
+
+/** ¿Movimientos está mostrando todo el año? (A pagar, Balance e Indicadores siguen por mes). */
+const enAnio = () => !!app.anio && app.vista === 'movimientos' && app.sub !== 'apagar';
+
+async function verAnio(anio) {
+  anio = String(anio);
+  const hoyMes = hoyIso().slice(0, 7);
+  const hasta = anio === hoyMes.slice(0, 4) ? hoyMes : anio + '-12';
+  if (anio > hoyMes.slice(0, 4)) { toast('Ese año todavía no empezó.', true); return; }
+  if (app.editando) cancelarEdicion();
+  cerrarFormCelular();
+  toast(`Trayendo los movimientos de ${anio}…`);
+  const asientos = [];
+  const formales = [];
+  const vistos = new Set();
+  try {
+    for (let m = anio + '-01'; m <= hasta; m = C.mesSiguiente(m)) {
+      const j = m === app.mes && app.estado ? app.estado : await llamar('estado', { mes: m });
+      asientos.push(...(j.asientos || []));
+      (j.formales || []).forEach((l) => { const k = l.id + '|' + l.linea; if (!vistos.has(k)) { vistos.add(k); formales.push(l); } });
+    }
+  } catch (e) { toast('No se pudieron traer todos los meses: ' + e.message, true); return; }
+  app.anio = { anio, hasta, asientos, formales: formales.filter((l) => String(l.fecha).slice(0, 4) === anio) };
+  if (app.vista !== 'movimientos') irA('movimientos');
+  if (app.sub === 'apagar') app.sub = 'planilla';
+  render();
+  toast(`Todo ${anio}: ${C.agrupar(asientos).length} asientos. Para cargar o modificar, elegí un mes.`);
+}
+
+function salirDeAnio() {
+  if (!app.anio) return;
+  app.anio = null;
+  render();
+}
+
 
 function pasaFiltros(d) {
   const f = app.filtros;
@@ -712,7 +763,13 @@ function renderMovimientos() {
   $('#sub-apagar').hidden = app.sub !== 'apagar';
   $('#filtros').hidden = app.sub === 'mayor' || app.sub === 'apagar';
   if (app.sub !== 'planilla' && !app.editando) cerrarFormCelular();
-  $('#barra-nuevo').hidden = app.sub !== 'planilla' && !$('#form-mov').classList.contains('abierto');
+  $('#barra-nuevo').hidden = enAnio() || (app.sub !== 'planilla' && !$('#form-mov').classList.contains('abierto'));
+  $('#aviso-anio').hidden = !enAnio();
+  if (enAnio()) {
+    const h = app.anio.hasta.slice(5) === '12' ? 'diciembre' : nombreMes(app.anio.hasta);
+    $('#aviso-anio-txt').textContent = `Viendo todo ${app.anio.anio} (enero a ${h}). Es para consultar: para cargar, modificar, borrar o conciliar, elegí un mes.`;
+    $('#btn-salir-anio').textContent = `Volver a ${nombreMes(app.mes)}`;
+  }
   $('#chips-filtros').hidden = app.sub === 'mayor' || app.sub === 'apagar';
   const vb = $('#volver-balance');
   vb.hidden = !app.desdeBalance;
@@ -801,6 +858,7 @@ function textoCuotas(txt) {
 }
 
 function renderPlanilla(lista) {
+  const anio = enAnio();
   const cerrado = mesCerrado(app.mes);
   $('#lista-mov').innerHTML = lista.map((d) => {
     const a = d.a;
@@ -818,7 +876,7 @@ function renderPlanilla(lista) {
       <td class="notas" title="${esc(a.notas)}">${esc(a.notas)}</td>
       <td>${esc(a.usuario || '')}</td>
       <td class="c-detalle">${esc(detalle)}</td>
-      <td class="acciones">${editable ? '<button class="icono" data-editar aria-label="Editar">✎</button>' : ''}${!cerrado ? '<button class="icono" data-borrar aria-label="Borrar">🗑</button>' : anulable(a) && (app.estado.version || 0) >= 15 ? '<button class="icono" data-anular aria-label="Anular con contraasiento" title="Anular con contraasiento">⊘</button>' : ''}</td>
+      <td class="acciones">${anio ? '' : editable ? '<button class="icono" data-editar aria-label="Editar">✎</button>' : ''}${anio ? '' : !cerrado ? '<button class="icono" data-borrar aria-label="Borrar">🗑</button>' : anulable(a) && (app.estado.version || 0) >= 15 ? '<button class="icono" data-anular aria-label="Anular con contraasiento" title="Anular con contraasiento">⊘</button>' : ''}</td>
     </tr>`;
   }).join('');
   let gastos = 0;
@@ -847,7 +905,7 @@ function compararAsientos(x, y) {
 function renderDiario(lista) {
   // Los asientos del cierre de ejercicio (refundición, cierre y apertura) se ven en el Diario, salvo que haya filtros.
   const conFiltros = Object.values(app.filtros || {}).some(Boolean);
-  const formales = conFiltros ? [] : C.agrupar(app.estado.formales || []);
+  const formales = conFiltros ? [] : C.agrupar((enAnio() ? app.anio.formales : app.estado.formales) || []);
   const asientos = lista.map((d) => d.a).concat(formales).sort(compararAsientos);
   let debe = 0;
   let haber = 0;
@@ -864,7 +922,7 @@ function renderDiario(lista) {
     // 🗑 (o ⊘ en un mes cerrado) también desde el Diario; los asientos del cierre de ejercicio se quitan reabriendo el ejercicio.
     const formal = ['refundicion', 'cierre', 'reapertura'].includes(a.tipo);
     const cerrado = mesCerrado(a.fecha.slice(0, 7));
-    const accion = formal || a.lineas.some((l) => l.pendiente) ? ''
+    const accion = formal || enAnio() || a.lineas.some((l) => l.pendiente) ? ''
       : !cerrado ? '<button class="icono" data-borrar aria-label="Borrar asiento" title="Borrar asiento">🗑</button>'
       : anulable(a) && (app.estado.version || 0) >= 15 ? '<button class="icono" data-anular aria-label="Anular con contraasiento" title="Anular con contraasiento">⊘</button>' : '';
     return filas + `<tr data-id="${esc(a.id)}"><td></td><td></td><td class="nota" colspan="2">${esc(a.concepto)}${a.notas ? ' · ' + esc(a.notas) : ''}${etiquetaAnulado(a)}</td><td class="acciones num">${accion}</td></tr>`;
@@ -881,7 +939,7 @@ function renderMayor() {
   const actual = app.mayorCuenta || '';
   app.mayorAbiertos = app.mayorAbiertos || new Set([actual.charAt(0) || '1']);
   const boton = (c, sub) => {
-    const v = C.saldoHasta(resumen, c.codigo, app.mes);
+    const v = C.saldoHasta(resumen, c.codigo, enAnio() ? app.anio.hasta : app.mes);
     return `<button type="button" data-mayor="${c.codigo}" class="may-cuenta${sub ? ' sub' : ''}${c.codigo === actual ? ' activa' : ''}" title="${esc(c.codigo + ' ' + c.nombre)}">
       <span class="cod">${c.codigo}</span><span class="nom">${esc(c.nombre)}</span><span class="num${C.centavos(v) ? '' : ' cero'}">${plata(v)}</span></button>`;
   };
@@ -918,19 +976,22 @@ function renderMayor() {
     $('#pie-mayor').innerHTML = '';
     return;
   }
-  const may = C.mayor(cod, app.estado.asientos.concat(app.estado.formales || []), resumen, app.mes);
-  const cerrado = mesCerrado(app.mes);
+  const anio = enAnio();
+  const may = anio ? C.mayor(cod, app.anio.asientos.concat(app.anio.formales), resumen, app.anio.anio + '-01')
+    : C.mayor(cod, app.estado.asientos.concat(app.estado.formales || []), resumen, app.mes);
+  const cerrado = anio || mesCerrado(app.mes);
   $('#mayor-titulo').textContent = `${cod} ${nombreCuenta(cod)}`;
   actualizarBotonConciliacion();
+  if (anio) { $('#btn-conciliacion').hidden = true; $('#btn-importar').hidden = true; }
   $('#mayor-saldo').textContent = 'Saldo: ' + plata(may.final);
   const sinConciliar = may.movs.filter((l) => l.conciliado !== 'si').length;
-  $('#lista-mayor').innerHTML = `<tr><td></td><td></td><td></td><td><b>Saldo al inicio del mes</b></td><td></td><td></td><td class="num"><b>${plata(may.inicial).slice(0)}</b></td></tr>`
+  $('#lista-mayor').innerHTML = `<tr><td></td><td></td><td></td><td><b>Saldo al inicio del ${anio ? 'año' : 'mes'}</b></td><td></td><td></td><td class="num"><b>${plata(may.inicial).slice(0)}</b></td></tr>`
     + may.movs.map((l) => `<tr>
       <td><input type="checkbox" data-conciliar="${esc(l.id)}" data-linea="${l.linea}" ${l.conciliado === 'si' ? 'checked' : ''} ${cerrado ? 'disabled' : ''} aria-label="Conciliado"></td>
       <td>${fechaCorta(l.fecha)}</td><td>${nroAsiento(l)}</td><td>${esc(l.concepto)}</td>
       <td class="num">${C.centavos(l.debe) ? plata(l.debe).slice(2) : ''}</td><td class="num">${C.centavos(l.haber) ? plata(l.haber).slice(2) : ''}</td>
       <td class="num">${plata(l.saldo)}</td></tr>`).join('');
-  $('#pie-mayor').innerHTML = `<tr><td colspan="4">Totales del mes${may.movs.length ? ` · ${sinConciliar} sin conciliar` : ''}</td>
+  $('#pie-mayor').innerHTML = `<tr><td colspan="4">Totales del ${anio ? 'año' : 'mes'}${may.movs.length ? ` · ${sinConciliar} sin conciliar` : ''}</td>
     <td class="num">${plata(may.debe).slice(2)}</td><td class="num">${plata(may.haber).slice(2)}</td><td class="num">${plata(may.final)}</td></tr>`;
 }
 
@@ -1311,6 +1372,7 @@ function asientoPorId(id) {
 }
 
 function editar(id) {
+  if (enAnio()) { toast('Estás viendo todo el año: para modificar, elegí el mes del movimiento.', true); return; }
   const a = asientoPorId(id);
   if (!a) return;
   // Facturas a pagar (2.25.0): su gasto se cambia desde la factura y su pago se borra y se vuelve a hacer.
@@ -3206,12 +3268,12 @@ function abrirMenuCuenta(boton) {
   const on = activaSola(c);
   menu.dataset.cuenta = c.codigo;
   menu.innerHTML = `<div class="menu-titulo">${esc(c.codigo)} ${esc(c.nombre)}</div>
-    <button type="button" role="menuitem" data-editar-cuenta="${c.codigo}">✎ Modificar<small>Cambiar el nombre${c.uso === 'tarjeta' ? ', el cierre o el vencimiento' : ''}</small></button>
-    <button type="button" role="menuitem" data-baja="${c.codigo}">${on ? '⊘ Dar de baja<small>Se oculta al cargar; no se pierde nada</small>' : '↺ Volver a activar<small>Vuelve a aparecer al cargar</small>'}</button>
-    ${puedeSaldoInicial(c) ? `<button type="button" role="menuitem" data-saldo-inicial="${c.codigo}">⊕ Saldo inicial<small>Lo que tenía${C.tipoDe(c.codigo) === 'pasivo' ? ' de deuda' : ''} cuando empezaste a registrarla</small></button>` : ''}
-    ${c.uso === 'prestamo' ? `<button type="button" role="menuitem" data-cronograma="${c.codigo}">📅 Cronograma de cuotas<small>Vencimiento y monto de cada cuota, como te lo dio el banco</small></button>` : ''}
-    ${c.uso === 'tarjeta' ? `<button type="button" role="menuitem" data-fechas-tarj="${c.codigo}">📅 Fechas de los resúmenes<small>Cierre y vencimiento de cada mes, como figuran en el resumen</small></button>` : ''}
-    <button type="button" role="menuitem" class="peligro" data-eliminar="${c.codigo}">🗑 Eliminar<small>Si tiene movimientos, elegís a qué cuenta pasarlos</small></button>`;
+    <button type="button" role="menuitem" data-editar-cuenta="${c.codigo}"><span class="mt"><span class="mi mi-editar" aria-hidden="true">✎</span>Modificar</span><small>Cambiar el nombre${c.uso === 'tarjeta' ? ', el cierre o el vencimiento' : ''}</small></button>
+    <button type="button" role="menuitem" data-baja="${c.codigo}">${on ? '<span class="mt"><span class="mi mi-anular" aria-hidden="true">⊘</span>Dar de baja</span><small>Se oculta al cargar; no se pierde nada</small>' : '<span class="mt"><span class="mi mi-agregar" aria-hidden="true">↺</span>Volver a activar</span><small>Vuelve a aparecer al cargar</small>'}</button>
+    ${puedeSaldoInicial(c) ? `<button type="button" role="menuitem" data-saldo-inicial="${c.codigo}"><span class="mt"><span class="mi mi-agregar" aria-hidden="true">⊕</span>Saldo inicial</span><small>Lo que tenía${C.tipoDe(c.codigo) === 'pasivo' ? ' de deuda' : ''} cuando empezaste a registrarla</small></button>` : ''}
+    ${c.uso === 'prestamo' ? `<button type="button" role="menuitem" data-cronograma="${c.codigo}"><span class="mt"><span class="mi mi-datos" aria-hidden="true">📅</span>Cronograma de cuotas</span><small>Vencimiento y monto de cada cuota, como te lo dio el banco</small></button>` : ''}
+    ${c.uso === 'tarjeta' ? `<button type="button" role="menuitem" data-fechas-tarj="${c.codigo}"><span class="mt"><span class="mi mi-datos" aria-hidden="true">📅</span>Fechas de los resúmenes</span><small>Cierre y vencimiento de cada mes, como figuran en el resumen</small></button>` : ''}
+    <button type="button" role="menuitem" class="peligro" data-eliminar="${c.codigo}"><span class="mt"><span class="mi mi-borrar" aria-hidden="true">🗑</span>Eliminar</span><small>Si tiene movimientos, elegís a qué cuenta pasarlos</small></button>`;
   const caja = $('#aj-cuentas').getBoundingClientRect();
   const b = boton.getBoundingClientRect();
   menu.hidden = false;
@@ -3819,11 +3881,13 @@ async function terminarBienvenida() {
 
 function conectarEventos() {
   $$('[data-vista]').forEach((b) => b.addEventListener('click', () => irA(b.dataset.vista)));
-  $('#mes-ant').addEventListener('click', () => cambiarMes(C.mesAnterior(app.mes)));
+  $('#mes-ant').addEventListener('click', () => (enAnio() ? verAnio(Number(app.anio.anio) - 1) : cambiarMes(C.mesAnterior(app.mes))));
   $('#mes-boton').addEventListener('click', () => ($('#selector-meses').hidden ? abrirSelectorMes() : cerrarSelectorMes()));
   $('#sm-anio-ant').addEventListener('click', () => { app.smAnio--; renderSelectorMes(); });
   $('#sm-anio-sig').addEventListener('click', () => { app.smAnio++; renderSelectorMes(); });
   $('#sm-hoy').addEventListener('click', () => { cerrarSelectorMes(); cambiarMes(hoyIso().slice(0, 7)); });
+  $('#sm-todo-anio').addEventListener('click', () => { const a = app.smAnio; cerrarSelectorMes(); verAnio(a); });
+  $('#btn-salir-anio').addEventListener('click', salirDeAnio);
   $('#sm-grilla').addEventListener('click', (e) => {
     const b = e.target.closest('[data-sm-mes]');
     if (b) { cerrarSelectorMes(); if (b.dataset.smMes !== app.mes) cambiarMes(b.dataset.smMes); }
@@ -3850,7 +3914,7 @@ function conectarEventos() {
       cambiarMes(e.key === 'ArrowLeft' ? C.mesAnterior(app.mes) : C.mesSiguiente(app.mes));
     }
   });
-  $('#mes-sig').addEventListener('click', () => cambiarMes(C.mesSiguiente(app.mes)));
+  $('#mes-sig').addEventListener('click', () => (enAnio() ? verAnio(Number(app.anio.anio) + 1) : cambiarMes(C.mesSiguiente(app.mes))));
   document.addEventListener('click', (e) => {
     // Cerrar y Cancelar de los diálogos: son type="button" para que Enter active el botón de aceptar.
     const cerrar = e.target.closest('[data-cerrar]');
