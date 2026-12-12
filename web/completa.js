@@ -565,9 +565,14 @@ function flujoFondos() {
   const ctas = new Set((app.estado.vencimientos || []).map((v) => v.comparte).filter(Boolean));
   ctas.forEach((cod) => {
     if (!cuenta(cod)) return;
+    // Siempre en "Falta cobrar" (2.36.6): positivo a cobrar, negativo = neto a devolver (resta), cero = saldada.
     const saldo = C.centavos(C.saldoHasta(r, cod, mes));
-    if (saldo > 0) entradas.push({ t: `Reintegro de gastos compartidos (${nombreCuenta(cod)})`, v: C.pesos(saldo) });
-    if (saldo < 0) salidas.push({ t: `Tu parte de gastos compartidos a devolver (${nombreCuenta(cod)})`, v: C.pesos(-saldo) });
+    entradas.push({
+      t: saldo > 0 ? `Reintegro de gastos compartidos (saldo de ${nombreCuenta(cod)})`
+        : saldo < 0 ? `Gastos compartidos: neto a devolver vos (saldo de ${nombreCuenta(cod)})`
+          : `Gastos compartidos: ${nombreCuenta(cod)} está saldada`,
+      v: C.pesos(saldo),
+    });
   });
   prestamos().filter((c) => C.tipoDe(c.codigo) === 'pasivo' && cronogramaDe(c.codigo).length).forEach((c) => {
     const q = datosPrestamo(c.codigo).proxima;
@@ -598,7 +603,7 @@ function renderFlujo() {
     <div class="flujo-lista"><h3>Falta cobrar</h3>${lista(f.entradas)}
     <h3>Falta pagar</h3>${lista(f.salidas)}</div>
     <div class="conc-fila fuerte ${C.centavos(f.final) < 0 ? 'negativo' : ''}"><span>Quedaría a fin de ${MESES[Number(f.mes.slice(5)) - 1]}</span><span class="num">${plata(f.final)}</span></div></div>
-    <p class="nota">${C.centavos(f.final) < 0 ? '⚠ No alcanza: van a necesitar plata de una inversión, un ahorro o un préstamo, o postergar algún pago. ' : ''}Cuenta los movimientos que se repiten (con monto) que todavía no cargaste, los resúmenes de tarjeta y las cuotas de préstamos que vencen este mes. Las facturas compartidas salen por el total (las pagan ustedes) y la parte de la otra persona entra como reintegro (el saldo de la cuenta corriente, como en la Liquidación del mes). Los gastos que no se repiten no están: sumá un margen.</p>`;
+    <p class="nota">${C.centavos(f.final) < 0 ? '⚠ No alcanza: van a necesitar plata de una inversión, un ahorro o un préstamo, o postergar algún pago. ' : ''}Cuenta los movimientos que se repiten (con monto) que todavía no cargaste, los resúmenes de tarjeta y las cuotas de préstamos que vencen este mes. Las facturas compartidas salen por el total (las pagan ustedes) y en Falta cobrar va siempre el saldo de la cuenta corriente con la otra persona (lo que les tiene que devolver, o en negativo lo que le devuelven ustedes), como en la Liquidación del mes. Los gastos que no se repiten no están: sumá un margen.</p>`;
 }
 
 // ───────────────────────── Empezar a registrar desde un mes ─────────────────────────
