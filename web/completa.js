@@ -183,13 +183,17 @@ function renderSumasSaldos() {
     + (app.mes.endsWith('-12') ? ' Diciembre se muestra antes de los asientos de cierre del ejercicio.' : '');
 }
 
-function descargarSumasSaldos() {
-  const filas = filasSumasSaldos(app.mes);
+const OPC_SUMAS = { anchos: [10, 36, 16, 16, 16, 16], moneda: [2, 3, 4, 5] };
+function datosSumasSaldos(mes) {
+  const filas = filasSumasSaldos(mes);
   const t = totalesSumas(filas);
-  const datos = [['Código', 'Cuenta', 'Debe', 'Haber', 'Saldo deudor', 'Saldo acreedor']]
+  return [['Código', 'Cuenta', 'Debe', 'Haber', 'Saldo deudor', 'Saldo acreedor']]
     .concat(filas.map((f) => [f.c.codigo, f.c.nombre, Number(f.debe) || '', Number(f.haber) || '', Number(f.deudor) || '', Number(f.acreedor) || '']))
     .concat([['', 'Totales', t.debe, t.haber, t.deudor, t.acreedor]]);
-  descargar(`sumas-y-saldos-${app.mes}.xlsx`, Xlsx.crear('Sumas y saldos', datos, { anchos: [10, 36, 16, 16, 16, 16], moneda: [2, 3, 4, 5] }));
+}
+
+function descargarSumasSaldos() {
+  descargar(`sumas-y-saldos-${app.mes}.xlsx`, Xlsx.crear('Sumas y saldos', datosSumasSaldos(app.mes), OPC_SUMAS));
 }
 
 
@@ -279,14 +283,18 @@ function renderEstadoResultados() {
     + '. Incluye amortizaciones, diferencias de cambio y de arqueo. Las compras en cuotas van completas en el mes de la compra.';
 }
 
-function descargarEstadoResultados() {
-  const e = estadoResultados(app.mes);
+const OPC_ER = { anchos: [44, 18, 18], moneda: [1, 2] };
+function datosEstadoResultados(mes) {
+  const e = estadoResultados(mes);
   const ant = String(Number(e.anio) - 1);
   const filas = (sec) => sec.filas.map((f) => [(f.nivel === 2 ? '    ' : '') + f.c.nombre, Number(f.actual), e.hayAnterior ? Number(f.anterior) : '']);
-  const datos = [[`Estado de resultados, ejercicio ${e.anio} (${periodoTexto(app.mes)})`, '', ''], ['Cuenta', e.anio, e.hayAnterior ? ant : ''], ['Ingresos', '', '']]
+  return [[`Estado de resultados, ejercicio ${e.anio} (${periodoTexto(mes)})`, '', ''], ['Cuenta', e.anio, e.hayAnterior ? ant : ''], ['Ingresos', '', '']]
     .concat(filas(e.ing), [['Total de ingresos', e.ing.total, e.hayAnterior ? e.ing.totalAnt : ''], ['Gastos', '', '']], filas(e.gas),
       [['Total de gastos', e.gas.total, e.hayAnterior ? e.gas.totalAnt : ''], [(C.centavos(e.resultado) >= 0 ? 'Ganancia' : 'Pérdida') + ' del ejercicio', e.resultado, e.hayAnterior ? e.resultadoAnt : '']]);
-  descargar(`estado-de-resultados-${app.mes}.xlsx`, Xlsx.crear('Estado de resultados', datos, { anchos: [44, 18, 18], moneda: [1, 2] }));
+}
+
+function descargarEstadoResultados() {
+  descargar(`estado-de-resultados-${app.mes}.xlsx`, Xlsx.crear('Estado de resultados', datosEstadoResultados(app.mes), OPC_ER));
 }
 
 /**
@@ -333,11 +341,15 @@ function renderEvolucionPN() {
     + ' En una casa no hay aportes ni retiros de socios: lo que se consume ya está en los gastos, así que el patrimonio solo cambia por los resultados y por los saldos iniciales que se cargan.';
 }
 
-function descargarEvolucionPN() {
-  const e = evolucionPN(app.mes);
-  const datos = [[`Evolución del patrimonio neto, ejercicio ${e.anio}`, '', '', '', ''], ['Concepto', 'Saldos iniciales', 'Resultados no asignados', 'Resultado del ejercicio', 'Total']]
+const OPC_EEPN = { anchos: [52, 18, 22, 22, 18], moneda: [1, 2, 3, 4] };
+function datosEvolucionPN(mes) {
+  const e = evolucionPN(mes);
+  return [[`Evolución del patrimonio neto, ejercicio ${e.anio}`, '', '', '', ''], ['Concepto', 'Saldos iniciales', 'Resultados no asignados', 'Resultado del ejercicio', 'Total']]
     .concat(e.filas.map((f) => [f.t].concat(f.v.map(Number), [Number(f.total)])));
-  descargar(`evolucion-patrimonio-neto-${app.mes}.xlsx`, Xlsx.crear('Evolución del PN', datos, { anchos: [52, 18, 22, 22, 18], moneda: [1, 2, 3, 4] }));
+}
+
+function descargarEvolucionPN() {
+  descargar(`evolucion-patrimonio-neto-${app.mes}.xlsx`, Xlsx.crear('Evolución del PN', datosEvolucionPN(app.mes), OPC_EEPN));
 }
 
 // ───────────────────────── Conciliación bancaria (informe) ─────────────────────────
@@ -1812,9 +1824,14 @@ const CLASE_USO = {
 const TIPO_RAIZ = { 1: 'Activo', 2: 'Pasivo', 3: 'Patrimonio', 4: 'Ingresos', 5: 'Gastos' };
 
 /** Plan de cuentas completo en .xlsx, por código: incluye dadas de baja y las cuentas que arma la app. */
+const OPC_PLAN = { anchos: [10, 44, 7, 12, 34, 12, 26, 9, 10, 15, 34, 10, 13] };
 function descargarPlanCuentas() {
+  if (!cuentas().length) { toast('Todavía no hay plan de cuentas.'); return; }
+  descargar(`plan-de-cuentas-${hoyIso()}.xlsx`, Xlsx.crear('Plan de cuentas', datosPlanCuentas(), OPC_PLAN));
+}
+
+function datosPlanCuentas() {
   const todas = ordenCodigo(cuentas());
-  if (!todas.length) { toast('Todavía no hay plan de cuentas.'); return; }
   const usos = (app.estado && app.estado.usos) || {};
   const porCod = {};
   todas.forEach((c) => { porCod[c.codigo] = c; });
@@ -1830,7 +1847,199 @@ function descargarPlanCuentas() {
       madre, hoja ? 'Sí' : 'No (rubro)', CLASE_USO[c.uso] || (reg ? 'Regularizadora' : ''), c.moneda || (hoja && n > 1 ? 'Pesos' : ''),
       c.fijo === 'si' ? 'Sí' : '', Number(c.vida) > 0 ? Number(c.vida) : '', reg, activa(c) ? 'Activa' : 'De baja', movs(c.codigo)]);
   });
-  descargar(`plan-de-cuentas-${hoyIso()}.xlsx`, Xlsx.crear('Plan de cuentas', datos, { anchos: [10, 44, 7, 12, 34, 12, 26, 9, 10, 15, 34, 10, 13] }));
+  return datos;
 }
 
 document.addEventListener('click', (e) => { if (e.target.closest('#btn-plan-descargar')) descargarPlanCuentas(); });
+
+// ───────────────────────── Cierre del ejercicio: control previo y carpeta (2.39.0) ─────────────────────────
+// Pedido de la usuaria contadora. El control repite lo que el script exige (meses cerrados, ejercicio anterior
+// cerrado) y agrega los ajustes de cierre que conviene hacer antes (amortización, revaluación, conciliación).
+// La carpeta junta en un solo .xlsx lo que sería el Libro Inventario y Balances más el Diario y el Mayor del año.
+
+/** Meses AAAA-MM con movimientos según el resumen (sin la clave del cierre 'AAAA-12~'). */
+function mesesConMovimientos() {
+  const r = (app.estado && app.estado.resumen) || {};
+  return [...new Set(Object.values(r).flatMap((x) => Object.keys(x)))].filter((m) => /^\d{4}-\d{2}$/.test(m)).sort();
+}
+
+/** Controles antes de cerrar el ejercicio `anio`: [{ ok (true, false o null = recordatorio), texto, bloquea }]. */
+function controlesEjercicio(anio) {
+  const r = app.estado.resumen;
+  const dic = anio + '-12';
+  const out = [];
+  const add = (ok, texto, bloquea = false) => out.push({ ok, texto, bloquea: bloquea && !ok });
+  const meses = mesesConMovimientos();
+  const abiertos = meses.filter((m) => m.startsWith(anio + '-') && !mesCerrado(m));
+  if (!mesCerrado(dic) && !abiertos.includes(dic)) abiertos.push(dic);
+  add(!abiertos.length, abiertos.length ? `Faltan cerrar: ${abiertos.map((m) => nombreMes(m)).join(', ')}.` : `Todos los meses de ${anio} están cerrados.`, true);
+  const previo = meses.filter((m) => m < anio + '-01').pop();
+  if (previo) {
+    const pa = previo.slice(0, 4);
+    const ok = !!(app.estado.ejercicios || {})[pa];
+    add(ok, ok ? `El ejercicio ${pa} está cerrado.` : `Primero hay que cerrar el ejercicio ${pa}.`, true);
+  }
+  const t = totalesSumas(filasSumasSaldos(dic));
+  add(t.cuadra, t.cuadra ? 'Balance de sumas y saldos al 31/12: Debe = Haber.' : 'El balance de sumas y saldos al 31/12 no cuadra (hay un asiento desbalanceado). Avisanos, es un error.', true);
+  const p = C.patrimonio(r, dic);
+  const e = evolucionPN(dic);
+  add(p.cuadra && e.cuadra, p.cuadra && e.cuadra ? 'Estado patrimonial y evolución del patrimonio neto cuadran.' : 'El estado patrimonial o la evolución del patrimonio neto no cuadran. Avisanos, es un error.', true);
+  // Ajustes de cierre: solo se pueden ver mirando diciembre (los asientos del mes están en memoria).
+  const enDic = app.mes === dic;
+  if (enDic && calculoAmortizacion(dic).length) add(amortizadoEn(dic), amortizadoEn(dic) ? 'La amortización de diciembre está cargada.' : 'Falta la amortización de diciembre de los bienes de uso (reabrí diciembre, Balance › Amortizar bienes de uso).');
+  const sinVida = bienes().filter((b) => !Number(b.vida));
+  if (sinVida.length) add(false, `Bienes de uso sin vida útil, que no se amortizan (correcto solo para un terreno): ${sinVida.map((b) => b.nombre).join(', ')}.`);
+  if (enDic && cuentasEnMoneda().length) add(revaluadoEn(dic), revaluadoEn(dic) ? 'Las cuentas en moneda extranjera están revaluadas al tipo de cambio de cierre.' : 'Falta revaluar las cuentas en dólares y euros al tipo de cambio de cierre.');
+  const invs = inversiones().filter((c) => C.centavos(C.saldoHasta(r, c.codigo, dic)));
+  if (invs.length) add(null, `Revisá que las inversiones estén a su valor al 31/12 (Indicadores › Inversiones): ${invs.map((c) => c.nombre).join(', ')}.`);
+  const negativos = medios().filter((c) => C.centavos(C.saldoHasta(r, c.codigo, dic)) < 0);
+  if (negativos.length) add(false, `Medios con saldo negativo al 31/12 (falta una entrada o sobra una salida, salvo un descubierto): ${negativos.map((c) => `${c.nombre} ${plata(C.saldoHasta(r, c.codigo, dic))}`).join(', ')}.`);
+  const aFavor = tarjetas().filter((c) => C.centavos(C.saldoHasta(r, c.codigo, dic)) < 0);
+  if (aFavor.length) add(false, `Tarjetas con saldo a favor al 31/12: ${aFavor.map((c) => c.nombre).join(', ')}.`);
+  const aCobrar = creditos().filter((c) => C.centavos(C.saldoHasta(r, c.codigo, dic)) < 0);
+  if (aCobrar.length) add(false, `Créditos con saldo negativo al 31/12: ${aCobrar.map((c) => c.nombre).join(', ')}.`);
+  if (app.estado.pendientesConciliar) {
+    const sin = app.estado.pendientesConciliar.filter((l) => String(l.fecha) <= dic + '-31');
+    add(!sin.length, sin.length ? `${sin.length} movimientos de bancos y tarjetas hasta el 31/12 sin conciliar (Mayor › Conciliar con el extracto).` : 'Bancos y tarjetas conciliados al 31/12.');
+  }
+  add(!cola.length, cola.length ? `${cola.length} movimientos esperan para enviarse a la planilla (falta conexión).` : 'Todo lo cargado está en la planilla.', true);
+  return out;
+}
+
+const iconoControl = (c) => (c.ok === true ? '✓' : c.ok === null ? 'ℹ️' : c.bloquea ? '❌' : '⚠️');
+
+/** Diálogo previo al cierre del ejercicio. Devuelve true si se elige cerrar. */
+function controlCierreEjercicio(anio) {
+  const cs = controlesEjercicio(anio);
+  const bloquea = cs.some((c) => c.bloquea);
+  const avisos = cs.filter((c) => c.ok === false && !c.bloquea).length;
+  $('#ej-titulo').textContent = `Cerrar el ejercicio ${anio}`;
+  const orden = (c) => (c.bloquea ? 0 : c.ok === false ? 1 : c.ok === null ? 2 : 3);
+  $('#ej-lista').innerHTML = cs.slice().sort((a, b) => orden(a) - orden(b))
+    .map((c) => `<div class="aviso-item"><span>${iconoControl(c)}</span><span>${esc(c.texto)}</span></div>`).join('');
+  $('#ej-nota').textContent = bloquea ? 'Hay que resolver lo marcado con ❌ antes de cerrar.'
+    : avisos ? 'Lo marcado con ⚠️ no impide cerrar, pero conviene revisarlo: después del cierre, corregir algo de este año obliga a reabrir el ejercicio.'
+      : 'Todo listo. Antes de cerrar podés bajar la carpeta del ejercicio para guardarla.';
+  $('#btn-ej-cerrar').disabled = bloquea;
+  const dlg = $('#dlg-ejercicio');
+  dlg.returnValue = '';
+  dlg.showModal();
+  return new Promise((ok) => dlg.addEventListener('close', () => ok(dlg.returnValue === 'cerrar'), { once: true }));
+}
+
+/** Hasta qué mes va la carpeta del año: diciembre si el año terminó; si no, el mes de hoy (o el que se mira). */
+function hastaCarpeta(anio) {
+  const hoy = hoyIso().slice(0, 7);
+  if (anio + '-12' <= hoy) return anio + '-12';
+  return hoy.startsWith(anio) ? hoy : app.mes;
+}
+
+/** Estado de situación patrimonial al fin de `mes`, con rubros y subtotales (antes del cierre del ejercicio). */
+function datosSituacion(mes) {
+  const r = app.estado.resumen;
+  const filas = [[`Estado de situación patrimonial al ${ultimoDia(mes).split('-').reverse().join('/')}`, '', ''], ['Código', 'Cuenta', 'Importe']];
+  const saldo = (cod) => C.saldoHasta(r, cod, mes);
+  const rama = (cod, nivelBase) => {
+    ordenCodigo(cuentas().filter((c) => c.padre === cod)).forEach((c) => {
+      if (!C.centavos(saldo(c.codigo))) return;
+      const sangria = '    '.repeat(nivel(c.codigo) - nivelBase);
+      if (esHoja(c.codigo)) { filas.push([c.codigo, sangria + c.nombre, Number(saldo(c.codigo))]); return; }
+      filas.push([c.codigo, sangria + c.nombre, '']);
+      rama(c.codigo, nivelBase);
+      filas.push(['', sangria + 'Total ' + c.nombre, Number(saldo(c.codigo))]);
+    });
+  };
+  filas.push(['1', 'ACTIVO', '']);
+  rama('1', 2);
+  filas.push(['', 'TOTAL DEL ACTIVO', Number(saldo('1'))], ['', '', ''], ['2', 'PASIVO', '']);
+  rama('2', 2);
+  filas.push(['', 'TOTAL DEL PASIVO', Number(saldo('2'))], ['', '', '']);
+  const e = evolucionPN(mes);
+  const fin = e.filas[e.filas.length - 1].v;
+  const pn = e.filas[e.filas.length - 1].total;
+  filas.push(['3', 'PATRIMONIO NETO', ''], ['', '    Saldos iniciales', Number(fin[0])], ['', '    Resultados no asignados', Number(fin[1])],
+    ['', `    Resultado del ejercicio (${periodoTexto(mes)})`, Number(fin[2])], ['', 'TOTAL DEL PATRIMONIO NETO', Number(pn)],
+    ['', 'TOTAL DEL PASIVO Y PATRIMONIO NETO', C.pesos(C.centavos(saldo('2')) + C.centavos(pn))]);
+  const cuadra = C.centavos(saldo('1')) === C.centavos(saldo('2')) + C.centavos(pn);
+  filas.push(['', '', ''], ['', cuadra ? 'Control: Activo = Pasivo + Patrimonio neto ✓' : 'Control: NO cuadra Activo con Pasivo + Patrimonio neto', '']);
+  return filas;
+}
+
+/** Libro mayor del año: por cada cuenta imputable con saldo o movimientos, saldo al inicio, líneas y saldo corrido. */
+function datosMayorAnio(anio, asientos) {
+  const r = app.estado.resumen;
+  const inicioClave = (Number(anio) - 1) + '-12~';
+  const porCuenta = {};
+  asientos.forEach((a) => a.lineas.forEach((l) => { (porCuenta[l.cuenta] = porCuenta[l.cuenta] || []).push({ a, l }); }));
+  const filas = [['Código', 'Cuenta', 'N.º', 'Fecha', 'Concepto', 'Debe', 'Haber', 'Saldo']];
+  ordenCodigo(cuentas().filter((c) => esHoja(c.codigo))).forEach((c) => {
+    const ini = C.saldoHasta(r, c.codigo, inicioClave);
+    const movs = porCuenta[c.codigo] || [];
+    if (!movs.length && !C.centavos(ini)) return;
+    let saldo = C.centavos(ini);
+    filas.push([c.codigo, c.nombre, '', '', `Saldo al 1/1/${anio}`, '', '', C.pesos(saldo)]);
+    movs.forEach(({ a, l }) => {
+      saldo += C.centavos(C.saldoNatural(c.codigo, Number(l.debe) || 0, Number(l.haber) || 0));
+      filas.push([c.codigo, c.nombre, nroAsiento(a), fechaLarga(a.fecha), a.concepto, Number(l.debe) || '', Number(l.haber) || '', C.pesos(saldo)]);
+    });
+    filas.push(['', '', '', '', '', '', '', '']);
+  });
+  return filas;
+}
+
+/** Carpeta del ejercicio: un .xlsx con carátula y controles, plan de cuentas, estados, sumas y saldos, Diario y Mayor. */
+async function descargarCarpetaEjercicio(anio = app.mes.slice(0, 4)) {
+  if (!app.estado) return;
+  const hasta = hastaCarpeta(anio);
+  const desde = anio + '-01';
+  const boton = $('#btn-carpeta');
+  if (boton) boton.disabled = true;
+  ocupado(1);
+  try {
+    const lineas = await lineasDeMeses(desde, hasta, (m, i) => { toast(`Armando la carpeta: ${nombreMes(m)} (${i})…`); }, true);
+    const asientos = C.agrupar(lineas).sort(compararAsientos);
+    const diario = [['N.º', 'Fecha', 'Concepto', 'Código', 'Cuenta', 'Debe', 'Haber', 'Tipo', 'Notas', 'Quién', 'Conciliado', 'N.º interno']];
+    let td = 0;
+    let th = 0;
+    asientos.forEach((a) => a.lineas.slice().sort((x, y) => (C.centavos(y.debe) > 0) - (C.centavos(x.debe) > 0)).forEach((l) => {
+      td += C.centavos(l.debe);
+      th += C.centavos(l.haber);
+      diario.push([nroAsiento(a), fechaLarga(a.fecha), a.concepto, l.cuenta, nombreCuenta(l.cuenta), Number(l.debe) || '', Number(l.haber) || '', TIPOS_MOV[a.tipo] || a.tipo, a.notas || '', a.usuario || '', l.conciliado ? 'sí' : '', a.numero || '']);
+    }));
+    diario.push(['', '', 'Totales', '', '', C.pesos(td), C.pesos(th), '', '', '', '', '']);
+    const cerrado = !!(app.estado.ejercicios || {})[anio];
+    const cs = controlesEjercicio(anio);
+    const caratula = [[`Carpeta del ejercicio ${anio}`, ''],
+      ['Período', `1/1/${anio} al ${ultimoDia(hasta).split('-').reverse().join('/')}${hasta.endsWith('-12') ? '' : ' (ejercicio en curso)'}`],
+      ['Estado del ejercicio', cerrado ? 'Cerrado (los estados se leen antes de la refundición y el cierre)' : 'Abierto'],
+      ['Emitida', `${fechaLarga(hoyIso())} por ${config.nombre || ''}`.trim()],
+      ['Asientos', asientos.length], ['', ''], ['Controles', '']]
+      .concat(cs.map((c) => [iconoControl(c), c.texto]))
+      .concat([['', ''], ['Contenido', ''], ['Plan de cuentas', 'Todas las cuentas, con su código y clase'],
+        ['Situación patrimonial', 'Activo, Pasivo y Patrimonio neto al cierre del período'], ['Estado de resultados', 'Comparado con el mismo período del año anterior'],
+        ['Evolución del PN', 'Saldos iniciales, resultados no asignados y resultado del ejercicio'], ['Sumas y saldos', 'Debe, Haber y saldos por cuenta'],
+        ['Libro diario', 'Todos los asientos del período, con los del cierre del ejercicio'], ['Libro mayor', 'Cada cuenta con su saldo al inicio y saldo corrido']]);
+    const blob = Xlsx.crearLibro([
+      { nombre: 'Carátula', filas: caratula, opciones: { anchos: [24, 110] } },
+      { nombre: 'Plan de cuentas', filas: datosPlanCuentas(), opciones: OPC_PLAN },
+      { nombre: 'Situación patrimonial', filas: datosSituacion(hasta), opciones: { anchos: [10, 52, 18], moneda: [2] } },
+      { nombre: 'Estado de resultados', filas: datosEstadoResultados(hasta), opciones: OPC_ER },
+      { nombre: 'Evolución del PN', filas: datosEvolucionPN(hasta), opciones: OPC_EEPN },
+      { nombre: 'Sumas y saldos', filas: datosSumasSaldos(hasta), opciones: OPC_SUMAS },
+      { nombre: 'Libro diario', filas: diario, opciones: { anchos: [8, 12, 32, 10, 28, 16, 16, 16, 24, 12, 10, 10], moneda: [5, 6] } },
+      { nombre: 'Libro mayor', filas: datosMayorAnio(anio, asientos), opciones: { anchos: [10, 28, 8, 12, 36, 16, 16, 16], moneda: [5, 6, 7] } },
+    ]);
+    descargar(`carpeta-ejercicio-${anio}.xlsx`, blob);
+    toast(`Carpeta del ejercicio ${anio} descargada (${asientos.length} asientos).`);
+  } catch (err) {
+    toast(err.message, true);
+  } finally {
+    ocupado(-1);
+    if (boton) boton.disabled = false;
+  }
+}
+
+document.addEventListener('click', (e) => {
+  if (e.target.closest('#btn-carpeta')) descargarCarpetaEjercicio();
+  if (e.target.closest('#btn-ej-carpeta')) descargarCarpetaEjercicio($('#ej-titulo').textContent.slice(-4));
+});

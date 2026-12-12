@@ -2,7 +2,7 @@
 // App web sin compilación: habla con un Apps Script pegado a una planilla de Google Sheets.
 'use strict';
 
-const VERSION = '2.38.2';
+const VERSION = '2.39.0';
 // Versión mínima del script que esta app necesita (la manda `estado`).
 const VERSION_SCRIPT = 25;
 const LS_CONFIG = 'hog.config';
@@ -1946,6 +1946,7 @@ function renderBalance() {
   const anio = app.mes.slice(0, 4);
   const ej = app.mes.endsWith('-12') && (app.estado.version || 0) >= 15;
   $('#btn-ejercicio').hidden = !ej;
+  if ($('#btn-carpeta')) $('#btn-carpeta').textContent = `📁 Carpeta del ejercicio ${anio}`;
   if (ej) $('#btn-ejercicio').textContent = (app.estado.ejercicios || {})[anio] ? `Reabrir el ejercicio ${anio}` : `Cerrar el ejercicio ${anio}`;
 }
 
@@ -1953,7 +1954,8 @@ function renderBalance() {
 async function cerrarOReabrirEjercicio() {
   const anio = app.mes.slice(0, 4);
   const cerrado = !!(app.estado.ejercicios || {})[anio];
-  if (!cerrado && !mesCerrado(anio + '-12')) { toast(`Primero cerrá diciembre ${anio} (y los meses del año que sigan abiertos).`, true); return; }
+  // Antes de pedir el PIN, el control previo (2.39.0): lo que falta para cerrar y los ajustes de cierre.
+  if (!cerrado && !(await controlCierreEjercicio(anio))) return;
   const r = app.estado.resumen;
   let resC = 0;
   for (let m = anio + '-01'; m <= anio + '-12'; m = C.mesSiguiente(m)) resC += C.centavos(C.resultado(r, m));

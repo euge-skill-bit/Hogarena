@@ -95,17 +95,28 @@
     + '<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>'
     + '</styleSheet>';
 
-  /** Devuelve los bytes del .xlsx (un arreglo de partes, listo para new Blob(...)). */
+  /** Devuelve los bytes del .xlsx (un arreglo de partes, listo para new Blob(...)). Una sola hoja. */
   function partes(nombreHoja, filas, opciones = {}) {
+    return partesLibro([{ nombre: nombreHoja, filas, opciones }]);
+  }
+
+  /** Libro con varias hojas: hojas = [{ nombre, filas, opciones }]. */
+  function partesLibro(hojas) {
     const enc = new TextEncoder();
-    const hoja = esc(String(nombreHoja).replace(/[\\/?*[\]:]/g, ' ').slice(0, 31));
+    const usados = new Set();
+    const nombres = hojas.map((h, i) => {
+      let n = String(h.nombre).replace(/[\\/?*[\]:]/g, ' ').slice(0, 31) || `Hoja ${i + 1}`;
+      while (usados.has(n.toLowerCase())) n = n.slice(0, 28) + ' ' + (i + 1);
+      usados.add(n.toLowerCase());
+      return esc(n);
+    });
     const archivos = {
       '[Content_Types].xml': '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
         + '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
         + '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
         + '<Default Extension="xml" ContentType="application/xml"/>'
         + '<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>'
-        + '<Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>'
+        + hojas.map((h, i) => `<Override PartName="/xl/worksheets/sheet${i + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`).join('')
         + '<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>'
         + '</Types>',
       '_rels/.rels': '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
@@ -114,15 +125,15 @@
         + '</Relationships>',
       'xl/workbook.xml': '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
         + '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">'
-        + `<sheets><sheet name="${hoja}" sheetId="1" r:id="rId1"/></sheets></workbook>`,
+        + '<sheets>' + nombres.map((n, i) => `<sheet name="${n}" sheetId="${i + 1}" r:id="rId${i + 1}"/>`).join('') + '</sheets></workbook>',
       'xl/_rels/workbook.xml.rels': '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
         + '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
-        + '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/>'
-        + '<Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>'
+        + hojas.map((h, i) => `<Relationship Id="rId${i + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${i + 1}.xml"/>`).join('')
+        + `<Relationship Id="rId${hojas.length + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>`
         + '</Relationships>',
       'xl/styles.xml': ESTILOS,
-      'xl/worksheets/sheet1.xml': hojaXml(filas, opciones),
     };
+    hojas.forEach((h, i) => { archivos[`xl/worksheets/sheet${i + 1}.xml`] = hojaXml(h.filas, h.opciones || {}); });
     return zip(Object.keys(archivos).map((nombre) => ({ nombre, datos: enc.encode(archivos[nombre]) })));
   }
 
@@ -130,7 +141,11 @@
     return new Blob(partes(nombreHoja, filas, opciones), { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
   }
 
-  const api = { crear, partes, crc32 };
+  function crearLibro(hojas) {
+    return new Blob(partesLibro(hojas), { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+  }
+
+  const api = { crear, crearLibro, partes, partesLibro, crc32 };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else raiz.Xlsx = api;
 })(this);
