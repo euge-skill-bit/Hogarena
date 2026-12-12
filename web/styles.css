@@ -1101,3 +1101,10 @@ summary:hover::before, button:hover > .chev { border-color: var(--texto, #1f2933
   .hero.perdida { background: linear-gradient(135deg, #5E2410 0%, #7A3014 100%); }
   img.logo, .marca img { filter: none; }
 }
+
+/* 2.42.1, pedido de la usuaria: en la PC los filtros de facturas (con el buscador) van en una sola fila. */
+@media (min-width: 761px) {
+  .venc-filtros { flex-wrap: nowrap; }
+  .venc-filtros select { flex: 1 1 0; min-width: 0; max-width: none; width: auto; }
+  .venc-filtros input { flex: 1.4 1 0; min-width: 0; max-width: none; width: auto; }
+}
