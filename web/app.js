@@ -2,9 +2,9 @@
 // App web sin compilación: habla con un Apps Script pegado a una planilla de Google Sheets.
 'use strict';
 
-const VERSION = '2.44.1';
+const VERSION = '2.45.0';
 // Versión mínima del script que esta app necesita (la manda `estado`).
-const VERSION_SCRIPT = 28;
+const VERSION_SCRIPT = 29;
 const LS_CONFIG = 'hog.config';
 const LS_CACHE = 'hog.cache';
 const LS_COLA = 'hog.cola';
@@ -170,7 +170,9 @@ const instrumentos = () => (app.estado && app.estado.instrumentos) || [];
 const instrumento = (id) => instrumentos().find((x) => x.id === id);
 const instrumentosDe = (cod, todos) => instrumentos().filter((x) => x.cuenta === cod && (todos || x.activa !== 'no'))
   .sort((a, b) => compararNombres(a.nombre, b.nombre));
-const TIPOS_INSTRUMENTO = { debito: 'Tarjeta de débito', automatico: 'Débito automático', transferencia: 'Transferencia', otro: 'Otro' };
+const TIPOS_INSTRUMENTO = { debito: 'Tarjeta de débito', automatico: 'Débito automático', transferencia: 'Transferencia', virtual: 'Cuenta virtual', prepaga: 'Tarjeta prepaga', otro: 'Otro' };
+// 2.45.0 (script v29): un tipo que no está en la lista es un tipo propio de la familia y se muestra tal cual.
+const etiquetaTipoInst = (t) => TIPOS_INSTRUMENTO[t] || t || 'Otro';
 /** Instrumento que figura en las líneas de un asiento (en la línea de la cuenta bancaria). */
 const instrumentoDeLineas = (lineas) => ((lineas || []).find((l) => l.instrumento) || {}).instrumento || '';
 /** "Cta. BBVA (T. Déb. Visa)": la cuenta y, si se pagó con un instrumento de esa cuenta, su nombre. */

@@ -117,7 +117,8 @@ const CARPETA_RESPALDO = 'Hogareña respaldos';
 // el cierre van en la clave 'AAAA-12~' (después de diciembre y antes de enero), así el Balance y los saldos al 31/12
 // se ven antes del cierre y desde enero las cuentas de resultado arrancan en cero y el patrimonio sale de la apertura.
 const TIPOS_FORMALES = ['refundicion', 'cierre', 'reapertura'];
-const TIPOS_INSTRUMENTO = ['debito', 'automatico', 'transferencia', 'otro'];
+// v29 (pedido de la usuaria): cuenta virtual y tarjeta prepaga; cualquier otro texto se guarda como tipo propio de la familia.
+const TIPOS_INSTRUMENTO = ['debito', 'automatico', 'transferencia', 'virtual', 'prepaga', 'otro'];
 const esFormal = (f) => TIPOS_FORMALES.indexOf(f.tipo) >= 0;
 /** Movimientos sin los asientos del cierre de ejercicio (para valuar antes del cierre: revaluación, cálculo del cierre). */
 function leerMovimientos() { return leer('asientos').filter((f) => !esFormal(f)); }
@@ -703,7 +704,7 @@ const ACCIONES = {
     const c = cuentas[cuenta];
     // v27 (pedido de la usuaria): también de una tarjeta de crédito, para los débitos automáticos que se cargan a la tarjeta.
     if (!c || (c.uso !== 'medio' && c.uso !== 'tarjeta')) throw new Error('El instrumento tiene que ser de una cuenta de plata disponible (banco, billetera o efectivo) o de una tarjeta de crédito.');
-    const tipo = TIPOS_INSTRUMENTO.indexOf(d.tipo) >= 0 ? d.tipo : 'otro';
+    const tipo = TIPOS_INSTRUMENTO.indexOf(d.tipo) >= 0 ? d.tipo : (texto(d.tipo, 30) || 'otro');
     const lista = leer('instrumentos');
     const id = texto(d.id, 40);
     const ya = id ? lista.find((x) => x.id === id) : null;
@@ -1260,7 +1261,7 @@ function estado(mes) {
     pendientesConciliar,
     anulados,
     ejercicios: ejerciciosCerrados(todas),
-    version: 28,
+    version: 29,
   };
 }
 

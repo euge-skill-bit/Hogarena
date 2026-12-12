@@ -2061,7 +2061,7 @@ function renderInstrumentos() {
   $('#inst-titulo').textContent = `Instrumentos de ${c.nombre}`;
   const lista = instrumentosDe(c.codigo, true);
   $('#inst-lista').innerHTML = lista.length ? lista.map((i) => `<div class="inst-fila${i.activa === 'no' ? ' inactiva' : ''}">
-      <span><b>${esc(i.nombre)}</b> <span class="etiqueta">${esc(TIPOS_INSTRUMENTO[i.tipo] || 'Otro')}</span>${i.activa === 'no' ? ' <span class="etiqueta">de baja</span>' : ''}</span>
+      <span><b>${esc(i.nombre)}</b> <span class="etiqueta">${esc(etiquetaTipoInst(i.tipo))}</span>${i.activa === 'no' ? ' <span class="etiqueta">de baja</span>' : ''}</span>
       <span class="acciones">
         <button type="button" class="icono" data-inst-editar="${esc(i.id)}" title="Cambiar el nombre" aria-label="Cambiar el nombre de ${esc(i.nombre)}">✎</button>
         <button type="button" class="icono" data-inst-baja="${esc(i.id)}" title="${i.activa === 'no' ? 'Volver a activar' : 'Dar de baja'}" aria-label="${i.activa === 'no' ? 'Volver a activar' : 'Dar de baja'} ${esc(i.nombre)}">${i.activa === 'no' ? '↺' : '⊘'}</button>
@@ -2077,7 +2077,7 @@ function abrirInstrumentos(cod) {
   $('#inst-nombre').value = '';
   // 2.43.0: en una tarjeta de crédito lo habitual es el débito automático (servicios cargados a la tarjeta).
   const esTarjeta = (cuenta(cod) || {}).uso === 'tarjeta';
-  $('#inst-tipo').value = esTarjeta ? 'automatico' : 'debito';
+  opcionesTipoInst(esTarjeta ? 'automatico' : 'debito');
   $('#inst-nombre').placeholder = esTarjeta ? 'Ej.: Débito automático Visa' : 'Ej.: T. Déb. Visa';
   $('#inst-nota').textContent = esTarjeta
     ? 'Un débito automático cargado a la tarjeta no es una cuenta: el gasto va contra la tarjeta (entra en su resumen) y el movimiento recuerda que fue por débito automático.'
@@ -2086,6 +2086,31 @@ function abrirInstrumentos(cod) {
   $('#dlg-instrumentos').showModal();
   setTimeout(() => $('#inst-nombre').focus(), 50);
 }
+
+// 2.45.0 (script v29): los tipos de la app más los propios que ya usa la familia, en orden alfabético, y al final
+// "＋ Agregar un tipo…" para crear otro (se guarda como texto en el instrumento).
+function opcionesTipoInst(elegido) {
+  const propios = [...new Set(instrumentos().map((i) => i.tipo).filter((t) => t && !TIPOS_INSTRUMENTO[t]))];
+  if (elegido && !TIPOS_INSTRUMENTO[elegido] && propios.indexOf(elegido) < 0) propios.push(elegido);
+  const ops = Object.keys(TIPOS_INSTRUMENTO).map((k) => [k, TIPOS_INSTRUMENTO[k]]).concat(propios.map((t) => [t, t]))
+    .sort((a, b) => compararNombres(a[1], b[1]));
+  const sel = $('#inst-tipo');
+  sel.innerHTML = ops.map(([v, t]) => `<option value="${esc(v)}">${esc(t)}</option>`).join('')
+    + ((app.estado.version || 0) >= 29 ? '<option value="+nuevo">＋ Agregar un tipo…</option>' : '');
+  sel.value = elegido;
+  sel.dataset.antes = elegido;
+}
+
+document.addEventListener('change', async (e) => {
+  if (e.target.id !== 'inst-tipo' || e.target.value !== '+nuevo') return;
+  const sel = e.target;
+  const t = await pedir({ titulo: 'Nuevo tipo de instrumento', texto: 'Por ejemplo "Billetera QR" o "Link de pago". Queda disponible para todos los instrumentos.', campo: 'text', etiqueta: 'Tipo', valor: '', boton: 'Agregar' });
+  $('#dlg-instrumentos').open || $('#dlg-instrumentos').showModal();
+  const nombre = (t || '').trim().slice(0, 30);
+  if (!nombre) { sel.value = sel.dataset.antes || 'otro'; return; }
+  const ya = Object.keys(TIPOS_INSTRUMENTO).find((k) => compararNombres(TIPOS_INSTRUMENTO[k], nombre) === 0);
+  opcionesTipoInst(ya || nombre);
+});
 
 async function guardarInstrumento(datos, msg) {
   try {
