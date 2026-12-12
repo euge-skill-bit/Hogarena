@@ -760,6 +760,9 @@ label.check input { width: 18px; height: 18px; min-height: 0; }
   .venc-tabla td[data-l]::before { content: attr(data-l) ": "; color: var(--suave); }
   .venc-tabla td.v-estado { grid-column: 1 / -1; }
   .venc-tabla .venc-acc { grid-column: 1 / -1; text-align: left; margin-top: 6px; }
+  .venc-tabla td.v-igual { display: none; }
+  .venc-tabla td.v-miparte { grid-row: auto; text-align: left; font-weight: 600; }
+  .venc-tabla td.num[data-l]:not(.v-miparte) { grid-column: 2; }
   .venc-tabla .venc-acc button:first-child { margin-left: 0; }
 }
 @media (min-width: 761px) {
@@ -815,3 +818,4 @@ label.check input { width: 18px; height: 18px; min-height: 0; }
 @media (max-width: 700px) {
   .tabla-caja { max-height: 70vh; }
 }
+.venc-tabla td.v-igual { color: var(--suave); }

@@ -799,6 +799,8 @@ const hayDebitos = () => ((app.estado && app.estado.version) || 0) >= 20;
  */
 const hayCompartidas = () => ((app.estado && app.estado.version) || 0) >= 21;
 const hayPagaOtro = () => ((app.estado && app.estado.version) || 0) >= 22;
+/** Lo que le toca a la casa de una factura (2.33.3, pedido de la usuaria): el total menos la parte de la otra persona. */
+const miParte = (v) => (v.comparte ? C.pesos(C.centavos(v.monto) - C.centavos(parteAjena(v.monto, v.parte))) : Number(v.monto) || 0);
 const parteAjena = (monto, parte) => C.pesos(Math.round(C.centavos(monto) * (Number(parte) || 0) / 100));
 const debitoAConfirmar = (v) => !v.pagado && v.debito === 'si' && !!v.medio && diasHasta(v.vencimiento) <= 0;
 const estadoFactura = (v) => (v.pagado ? 'pagada' : v.paga === 'otro' ? 'otro' : debitoAConfirmar(v) ? 'confirmar' : diasHasta(v.vencimiento) < 0 ? 'vencida' : 'pendiente');
@@ -811,7 +813,8 @@ const COLS_FACTURAS = [
   ['categoria', 'Categoría', (v) => sinAcentos(nombreCuenta(v.cuenta) || '')],
   ['deuda', 'Cuenta a pagar', (v) => sinAcentos(nombreCuenta(v.deuda) || '')],
   ['medio', 'Medio de pago', (v) => sinAcentos(nombreCuenta(medioFactura(v)) || '')],
-  ['monto', 'Monto', (v) => Number(v.monto) || 0],
+  ['monto', 'Monto total', (v) => Number(v.monto) || 0],
+  ['miparte', 'Mi parte', (v) => miParte(v)],
   ['estado', 'Estado', (v) => ({ confirmar: 0, vencida: 0, pendiente: 1, otro: 2, pagada: 2 })[estadoFactura(v)]],
 ];
 
@@ -881,18 +884,18 @@ function renderFacturas() {
     return `<tr data-venc="${esc(v.id)}"${v.pagado || v.paga === 'otro' ? ' class="hecho"' : ''}><td data-l="Mes" class="v-mes">${mesCorto(mesFactura(v))}</td><td data-l="Vence">${fechaDMA(v.vencimiento)}</td>
       <td class="v-concepto">${esc(v.concepto)}${v.comparte ? ` <span class="etiqueta" title="${esc(nombreCuenta(v.comparte))}: ${plata(parteAjena(v.monto, v.parte))}">compartida ${formato.format(Number(v.parte)).replace(/,00$/, '')} %</span>` : ''}${v.notas ? `<br><small class="nota">${esc(v.notas)}</small>` : ''}</td>
       <td data-l="Categoría" class="v-angosta">${esc(v.cuenta ? nombreCuenta(v.cuenta) : '')}</td><td data-l="Cuenta a pagar" class="v-angosta">${esc(v.deuda ? nombreCuenta(v.deuda) : '')}</td>
-      <td data-l="Medio de pago" class="v-angosta"${v.pagado && v.medio && medioFactura(v) !== v.medio ? ` title="Previsto: ${esc(nombreCuenta(v.medio))}"` : ''}>${medioFactura(v) ? esc(nombreCuenta(medioFactura(v))) : '<span class="nota">—</span>'}</td><td class="num">${Number(v.monto) ? plata(v.monto) : ''}</td><td class="v-estado">${cuando}</td><td class="venc-acc">${acciones}</td></tr>`;
+      <td data-l="Medio de pago" class="v-angosta"${v.pagado && v.medio && medioFactura(v) !== v.medio ? ` title="Previsto: ${esc(nombreCuenta(v.medio))}"` : ''}>${medioFactura(v) ? esc(nombreCuenta(medioFactura(v))) : '<span class="nota">—</span>'}</td><td class="num" data-l="Monto total">${Number(v.monto) ? plata(v.monto) : ''}</td><td class="num v-miparte${v.comparte ? '' : ' v-igual'}" data-l="Mi parte">${Number(v.monto) ? plata(miParte(v)) : ''}</td><td class="v-estado">${cuando}</td><td class="venc-acc">${acciones}</td></tr>`;
   }).join('');
   const suma = lista.reduce((s, v) => s + C.centavos(v.monto), 0);
   const th = COLS_FACTURAS.map(([k, t]) => {
     const activo = k === f.orden;
     const flecha = activo ? (f.dir > 0 ? ' ▲' : ' ▼') : '';
-    return `<th class="${k === 'monto' ? 'num ' : ''}${k === 'categoria' || k === 'deuda' || k === 'medio' ? 'v-angosta' : ''}" aria-sort="${activo ? (f.dir > 0 ? 'ascending' : 'descending') : 'none'}"><button type="button" class="th-orden" data-vorden="${k}" title="Ordenar por ${t.toLowerCase()}">${t}${flecha}</button></th>`;
+    return `<th class="${k === 'monto' || k === 'miparte' ? 'num ' : ''}${k === 'categoria' || k === 'deuda' || k === 'medio' ? 'v-angosta' : ''}" aria-sort="${activo ? (f.dir > 0 ? 'ascending' : 'descending') : 'none'}"><button type="button" class="th-orden" data-vorden="${k}" title="Ordenar por ${t.toLowerCase()}">${t}${flecha}</button></th>`;
   }).join('');
   $('#venc-lista').innerHTML = !todas.length ? '<p class="nota">No hay facturas anotadas. Anotalas cuando llegan y pagalas desde acá.</p>'
     : !filas ? '<p class="nota">Ninguna factura coincide con los filtros.</p>'
       : `<div class="tabla-caja"><table class="tabla venc-tabla"><thead><tr>${th}<th>Acciones</th></tr></thead><tbody>${filas}</tbody>
-        <tfoot><tr><td colspan="6">${lista.length} ${lista.length === 1 ? 'factura' : 'facturas'}${lista.length !== todas.length ? ` de ${todas.length}` : ''}</td><td class="num">${plata(C.pesos(suma))}</td><td colspan="2"></td></tr></tfoot></table></div>`;
+        <tfoot><tr><td colspan="6">${lista.length} ${lista.length === 1 ? 'factura' : 'facturas'}${lista.length !== todas.length ? ` de ${todas.length}` : ''}</td><td class="num">${plata(C.pesos(suma))}</td><td class="num">${plata(C.pesos(lista.reduce((t, v) => t + C.centavos(miParte(v)), 0)))}</td><td colspan="2"></td></tr></tfoot></table></div>`;
 }
 
 async function dialogoFactura(base = {}) {
