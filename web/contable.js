@@ -87,7 +87,17 @@
     if (tipo === 'ingreso' && d[0] && tipoDe(d[0].cuenta) === 'ingreso') {
       return Object.assign(m, { monto: -total, categoria: d[0].cuenta, medio: h[0] && h[0].cuenta, devolucion: true });
     }
-    if (tipo === 'gasto') Object.assign(m, { categoria: d[0] && d[0].cuenta, medio: h[0] && h[0].cuenta });
+    if (tipo === 'gasto') {
+      Object.assign(m, { categoria: d[0] && d[0].cuenta, medio: h[0] && h[0].cuenta });
+      // Factura compartida (2.31.0): además de la categoría va al Debe la parte de otra persona (un crédito en su cuenta
+      // corriente). El gasto propio es solo la categoría; lo compartido se informa aparte.
+      const propias = d.filter((l) => tipoDe(l.cuenta) === 'gasto');
+      const ajenas = d.filter((l) => tipoDe(l.cuenta) !== 'gasto');
+      if (propias.length && ajenas.length) {
+        Object.assign(m, { categoria: propias[0].cuenta, monto: pesos(propias.reduce((s, l) => s + centavos(l.debe), 0)),
+          compartido: pesos(ajenas.reduce((s, l) => s + centavos(l.debe), 0)), cuentaCompartida: ajenas[0].cuenta });
+      }
+    }
     else if (tipo === 'ingreso') Object.assign(m, { medio: d[0] && d[0].cuenta, categoria: h[0] && h[0].cuenta });
     else if (tipo === 'transferencia') Object.assign(m, { destino: d[0] && d[0].cuenta, medio: h[0] && h[0].cuenta });
     else if (tipo === 'pago_tarjeta') {

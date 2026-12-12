@@ -494,4 +494,15 @@ prueba('ticket: QR fiscal de ARCA', () => {
   assert.strictEqual(T.leerQr('https://www.afip.gob.ar/fe/qr/?p=@@@'), null);
 });
 
+prueba('factura compartida: el gasto propio es solo la categoría', () => {
+  const ls = [{ cuenta: '5.2.1', debe: 5000.5, haber: 0 }, { cuenta: '1.4.1', debe: 5000.5, haber: 0 }, { cuenta: '2.3', debe: 0, haber: 10001 }];
+  assert.ok(C.balanceado(ls));
+  const m = C.leerLineas('gasto', ls);
+  assert.strictEqual(m.categoria, '5.2.1');
+  assert.strictEqual(m.monto, 5000.5);
+  assert.strictEqual(m.compartido, 5000.5);
+  assert.strictEqual(m.cuentaCompartida, '1.4.1');
+  assert.strictEqual(m.medio, '2.3');
+});
+
 console.log(`\n${n} pruebas contables OK`);

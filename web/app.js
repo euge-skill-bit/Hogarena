@@ -2,9 +2,9 @@
 // App web sin compilación: habla con un Apps Script pegado a una planilla de Google Sheets.
 'use strict';
 
-const VERSION = '2.30.0';
+const VERSION = '2.31.0';
 // Versión mínima del script que esta app necesita (la manda `estado`).
-const VERSION_SCRIPT = 20;
+const VERSION_SCRIPT = 21;
 const LS_CONFIG = 'hog.config';
 const LS_CACHE = 'hog.cache';
 const LS_COLA = 'hog.cola';
@@ -649,7 +649,10 @@ function describirAsiento(a) {
     r.categoriaCod = cod;
   };
   // Una devolución de gasto suma (+) y una devolución de ingreso resta (−); se marca con la palabra "devolución".
-  if (a.tipo === 'gasto') { rubroYCat(m.categoria); r.medio = nombreCuenta(m.medio); r.signo = m.devolucion ? 'ingreso' : 'gasto'; }
+  if (a.tipo === 'gasto') {
+    rubroYCat(m.categoria); r.medio = nombreCuenta(m.medio); r.signo = m.devolucion ? 'ingreso' : 'gasto';
+    if (m.compartido) r.monto = m.monto; // factura compartida: el gasto propio (lo de la otra persona es un crédito)
+  }
   else if (a.tipo === 'ingreso') { rubroYCat(m.categoria); r.medio = nombreCuenta(m.medio); r.signo = m.devolucion ? 'gasto' : 'ingreso'; }
   else if (a.tipo === 'pago_tarjeta') {
     r.rubro = 'Pago de tarjeta'; r.categoria = nombreCuenta(m.destino); r.medio = nombreCuenta(m.medio); r.monto = total;
@@ -969,10 +972,10 @@ function renderForm() {
   if (t === 'gasto' || t === 'ingreso') {
     $('#m-categoria').innerHTML = opcionesAgrupadas(t === 'gasto' ? categoriasGasto() : categoriasIngreso(), cat, 'Elegí…');
   }
-  const listaMedio = t === 'gasto' ? medios().concat(tarjetas(), deudas()) : t === 'transferencia' ? medios().concat(inversiones(), bienes(), creditos()) : t === 'ingreso' ? medios().concat(inversiones(), creditos()) : medios();
+  const listaMedio = t === 'gasto' ? medios().concat(tarjetas(), deudas(), creditos()) : t === 'transferencia' ? medios().concat(inversiones(), bienes(), creditos()) : t === 'ingreso' ? medios().concat(inversiones(), creditos()) : medios();
   $('#m-medio').innerHTML = opcionesAgrupadas(listaMedio, med, 'Elegí…');
   if (t === 'pago_tarjeta') $('#m-destino').innerHTML = opcionesAgrupadas(tarjetas(), des, 'Elegí…');
-  if (t === 'transferencia') $('#m-destino').innerHTML = opcionesAgrupadas(medios().concat(inversiones(), bienes(), deudas()), des, 'Elegí…');
+  if (t === 'transferencia') $('#m-destino').innerHTML = opcionesAgrupadas(medios().concat(inversiones(), bienes(), deudas(), creditos()), des, 'Elegí…');
   if (t === 'prestamo') {
     const s = val('#m-sentido');
     const raiz = s === 'dado' || s === 'cobro' ? '1' : '2';
@@ -1596,6 +1599,7 @@ function usarVoz() {
  * Compensaciones (desde 2.25.0 por mes de vencimiento): cada línea de Imp-Serv va al mes de su vencimiento y, si no
  * tiene, al de su fecha. Con facturas devengadas el gasto puede ser de hasta dos meses antes del vencimiento.
  */
+const usoDe = (codigo) => ((cuentas().find((c) => c.codigo === codigo) || {}).uso || '');
 function datosCompensaciones(lineas) {
   const rub = rubroImpServ();
   if (!rub) return null;
@@ -1606,6 +1610,13 @@ function datosCompensaciones(lineas) {
     rubro: rub,
     filas: cats.map((c) => {
       const ls = delMes.filter((l) => l.cuenta === c.codigo);
+      // Factura compartida (2.31.0): la parte de la otra persona fue a su cuenta corriente en el mismo asiento del
+      // gasto (fa-…); el valor de la factura es el total. Si era 100 % de la otra persona, no hay línea de la categoría:
+      // se la reconoce por la factura.
+      const ids = new Set(ls.map((l) => l.id).concat((app.estado.vencimientos || []).filter((v) => v.cuenta === c.codigo && v.asiento).map((v) => v.asiento)));
+      // (También la anulación de una factura compartida, que lleva el mismo vencimiento y descuenta las dos partes.)
+      const ajenas = delMes.filter((l) => ids.has(l.id) && (String(l.id).startsWith('fa-') || l.anula) && l.cuenta !== c.codigo && usoDe(l.cuenta) === 'credito');
+      ls.push(...ajenas);
       const total = C.pesos(ls.reduce((s, l) => s + C.centavos(l.debe) - C.centavos(l.haber), 0));
       const venc = ls.map((l) => l.vencimiento).filter(Boolean).sort().pop() || '';
       return { nombre: c.nombre, valor: total, vencimiento: venc };
