@@ -903,3 +903,11 @@ button.secundario:is([data-venc-pagar], [data-venc-confirmar], [data-pagar-resum
   color: #6B4E00; border-color: #E2BE45; background: #FFF4C2;
 }
 button.secundario:is([data-venc-pagar], [data-venc-confirmar], [data-pagar-resumen], [data-pagar-cuota]):hover, #btn-venc-confirmar:hover { background: #FFEB99; }
+
+/* Orden de todas las grillas (2.37.0): el título de la columna se toca para ordenar. */
+.tabla th.ordenable { cursor: pointer; user-select: none; }
+.tabla th.ordenable:hover { text-decoration: underline; }
+.tabla th.ordenable:focus-visible { outline: 2px solid var(--acento); outline-offset: -2px; }
+.tabla th.ordenable::after { content: ' ↕'; opacity: .35; font-size: .85em; }
+.tabla th.ordenable[aria-sort="ascending"]::after { content: ' ▲'; opacity: 1; }
+.tabla th.ordenable[aria-sort="descending"]::after { content: ' ▼'; opacity: 1; }

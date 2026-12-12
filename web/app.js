@@ -2,7 +2,7 @@
 // App web sin compilación: habla con un Apps Script pegado a una planilla de Google Sheets.
 'use strict';
 
-const VERSION = '2.36.6';
+const VERSION = '2.37.0';
 // Versión mínima del script que esta app necesita (la manda `estado`).
 const VERSION_SCRIPT = 23;
 const LS_CONFIG = 'hog.config';
@@ -985,7 +985,7 @@ function renderMayor() {
   if (anio) { $('#btn-conciliacion').hidden = true; $('#btn-importar').hidden = true; }
   $('#mayor-saldo').textContent = 'Saldo: ' + plata(may.final);
   const sinConciliar = may.movs.filter((l) => l.conciliado !== 'si').length;
-  $('#lista-mayor').innerHTML = `<tr><td></td><td></td><td></td><td><b>Saldo al inicio del ${anio ? 'año' : 'mes'}</b></td><td></td><td></td><td class="num"><b>${plata(may.inicial).slice(0)}</b></td></tr>`
+  $('#lista-mayor').innerHTML = `<tr data-fijo><td></td><td></td><td></td><td><b>Saldo al inicio del ${anio ? 'año' : 'mes'}</b></td><td></td><td></td><td class="num"><b>${plata(may.inicial).slice(0)}</b></td></tr>`
     + may.movs.map((l) => `<tr>
       <td><input type="checkbox" data-conciliar="${esc(l.id)}" data-linea="${l.linea}" ${l.conciliado === 'si' ? 'checked' : ''} ${cerrado ? 'disabled' : ''} aria-label="Conciliado"></td>
       <td>${fechaCorta(l.fecha)}</td><td>${nroAsiento(l)}</td><td>${esc(l.concepto)}</td>
@@ -1877,7 +1877,7 @@ function renderBalance() {
   const suma = (vals) => C.pesos(vals.reduce((s, v) => s + C.centavos(v), 0));
   const celda = (v, cod, mes, clase = '') => `<td class="num ${clase}${C.centavos(v) ? '' : ' cero'}${cod ? ' clic' : ''}${mes === app.mes ? ' mes-actual' : ''}${sinIndice.has(mes) ? ' sin-ipc' : ''}"${cod ? ` data-rubro="${cod}" data-mes="${mes || ''}"` : ''}>${plata(v).replace('$ ', '')}</td>`;
   const fila = (f) => `<tr><td class="clic" data-rubro="${f.codigo}" data-mes="">${esc(f.nombre)}</td>${f.valores.map((v, i) => celda(v, f.codigo, meses[i])).join('')}${celda(suma(f.valores), f.codigo, '')}</tr>`;
-  const filaTotal = (titulo, vals, clase) => `<tr class="${clase}"><td>${titulo}</td>${vals.map((v, i) => `<td class="num${meses[i] === app.mes ? ' mes-actual' : ''}${v < 0 ? ' negativo' : ''}">${plata(v).replace('$ ', '')}</td>`).join('')}<td class="num">${plata(suma(vals)).replace('$ ', '')}</td></tr>`;
+  const filaTotal = (titulo, vals, clase) => `<tr class="${clase}" data-fijo><td>${titulo}</td>${vals.map((v, i) => `<td class="num${meses[i] === app.mes ? ' mes-actual' : ''}${v < 0 ? ' negativo' : ''}">${plata(v).replace('$ ', '')}</td>`).join('')}<td class="num">${plata(suma(vals)).replace('$ ', '')}</td></tr>`;
   // Las diferencias de arqueo solo aparecen si se usaron en el período.
   const usada = (f) => !/\.9$/.test(f.codigo) || f.valores.some(Boolean);
   b.ingresos = b.ingresos.filter(usada);

@@ -1646,3 +1646,157 @@ document.addEventListener('DOMContentLoaded', () => {
   });
   $('#si-cotiz').addEventListener('input', () => $('#si-orig').dispatchEvent(new Event('input')));
 });
+
+// ───────────────────────── Orden de todas las grillas ─────────────────────────
+// 2.37.0, pedido de la usuaria: toda grilla con encabezado se ordena tocando el título de la columna
+// (▲ ascendente, ▼ descendente y, la tercera vez, el orden original). Es genérico: vale para cualquier
+// table.tabla con thead, también las nuevas. Las filas de sección y de totales quedan fijas en su lugar y
+// se ordena lo que está entre ellas; los asientos del Diario (asiento-inicio + sus líneas) y los rubros
+// del Estado de resultados (er-rubro + er-cuenta) se mueven en bloque. El orden se recuerda en memoria
+// por grilla y se vuelve a aplicar cuando la grilla se redibuja. Facturas a pagar tiene su propio orden.
+const ordenGrillas = new Map(); // clave de la grilla → { col, dir }
+
+function claveGrilla(t) {
+  if (t.id) return '#' + t.id;
+  const tb = t.tBodies[0];
+  if (tb && tb.id) return '#' + tb.id;
+  const cont = t.parentElement && t.parentElement.closest('[id]');
+  return cont ? '#' + cont.id + ':' + Array.from(cont.querySelectorAll('table')).indexOf(t) : null;
+}
+
+const grillaOrdenable = (t) => t.matches('table.tabla') && t.tHead && t.tHead.rows.length && t.tBodies.length
+  && !t.tHead.querySelector('.th-orden') && !t.classList.contains('conc-total');
+
+function textoCelda(td) {
+  if (!td) return '';
+  const tilde = td.querySelector('input[type=checkbox]');
+  if (tilde) return tilde.checked ? '1' : '0';
+  const campo = td.querySelector('input, select');
+  if (campo) return campo.tagName === 'SELECT' ? ((campo.selectedOptions[0] || {}).textContent || '') : campo.value;
+  return td.textContent;
+}
+
+/** Clave para comparar: { n } si es fecha (d/m o dd/mm/aa), monto o número; { t } si es texto; null si está vacía. */
+function claveCelda(txt) {
+  const s = String(txt).replace(/\s+/g, ' ').trim();
+  if (!s || s === '—' || s === '-') return null;
+  let m = s.match(/^(\d{1,2})\/(\d{1,2})(?:\/(\d{2,4}))?$/);
+  if (m) return { n: (m[3] ? Number(m[3].slice(-2)) : 0) * 10000 + Number(m[2]) * 100 + Number(m[1]) };
+  m = s.match(/^([+−\-⇄▲▼]?)\s*(?:US\$|\$|€)?\s*([+−-]?)\s*(\d{1,3}(?:\.\d{3})+|\d+)(?:,(\d+))?\s*%?$/);
+  if (m) {
+    const n = Number(m[3].replace(/\./g, '') + (m[4] ? '.' + m[4] : ''));
+    return { n: /[−-]/.test(m[1] + m[2]) ? -n : n };
+  }
+  return { t: s };
+}
+
+function compararClaves(a, b) {
+  if (!a || !b) return a ? -1 : b ? 1 : 0; // las vacías siempre al final
+  if ('n' in a && 'n' in b) return a.n - b.n;
+  if ('n' in a) return -1;
+  if ('n' in b) return 1;
+  return a.t.localeCompare(b.t, 'es', { numeric: true, sensitivity: 'base' });
+}
+
+const inicioDeBloque = (tr) => tr.classList.contains('asiento-inicio') || tr.classList.contains('er-rubro');
+
+/** Parte el cuerpo en filas fijas (secciones, totales, avisos) y tramos de bloques que se ordenan entre sí. */
+function partesGrilla(tb, ncols) {
+  const filas = Array.from(tb.rows);
+  const conBloques = filas.some(inicioDeBloque);
+  const partes = [];
+  let tramo = null;
+  filas.forEach((tr) => {
+    const fija = 'fijo' in tr.dataset || /(^|\s)(seccion|total|resultado|er-seccion|er-total)(\s|$)/.test(tr.className);
+    if (!fija && conBloques && !inicioDeBloque(tr) && tramo && tramo.length) { tramo[tramo.length - 1].push(tr); return; }
+    const primera = tr.cells[0] ? tr.cells[0].textContent.trim() : '';
+    if (fija || tr.cells.length < ncols || /^totales?\b/i.test(primera)) {
+      tramo = null;
+      partes.push(tr);
+      return;
+    }
+    if (!tramo) { tramo = []; partes.push(tramo); }
+    tramo.push([tr]);
+  });
+  return partes;
+}
+
+function aplicarOrdenGrilla(t, st) {
+  const tb = t.tBodies[0];
+  const filas = Array.from(tb.rows);
+  if (!filas.length) return;
+  filas.forEach((tr, i) => { if (tr._ordOriginal === undefined) tr._ordOriginal = i; });
+  const ncols = Array.from(t.tHead.rows[0].cells).reduce((s, c) => s + c.colSpan, 0);
+  const frag = document.createDocumentFragment();
+  partesGrilla(tb, ncols).forEach((p) => {
+    if (!Array.isArray(p)) { frag.appendChild(p); return; }
+    const bloques = p.map((b) => ({ b, k: st ? claveCelda(textoCelda(b[0].cells[st.col])) : null, o: b[0]._ordOriginal }));
+    bloques.sort((x, y) => {
+      if (st) {
+        const c = compararClaves(x.k, y.k);
+        if (c) return x.k && y.k ? c * st.dir : c; // las vacías quedan al final en los dos sentidos
+      }
+      return x.o - y.o;
+    });
+    bloques.forEach((x) => x.b.forEach((tr) => frag.appendChild(tr)));
+  });
+  tb.appendChild(frag);
+}
+
+function marcarEncabezado(t, st) {
+  Array.from(t.tHead.rows[0].cells).forEach((th, i) => {
+    if (th.classList.contains('ordenable')) th.setAttribute('aria-sort', st && st.col === i ? (st.dir > 0 ? 'ascending' : 'descending') : 'none');
+  });
+}
+
+/** Prepara los encabezados de las grillas nuevas y vuelve a ordenar las que se redibujaron. */
+function revisarGrillas() {
+  $$('table.tabla').forEach((t) => {
+    if (!grillaOrdenable(t)) return;
+    Array.from(t.tHead.rows[0].cells).forEach((th) => {
+      if (th.classList.contains('ordenable')) return;
+      const nombre = th.textContent.trim();
+      const oculto = th.querySelector('.oculto');
+      if (!nombre || (oculto && oculto.textContent.trim() === nombre)) return; // columnas de acciones
+      th.classList.add('ordenable');
+      th.tabIndex = 0;
+      th.title = 'Ordenar por ' + nombre.toLowerCase();
+    });
+    const st = ordenGrillas.get(claveGrilla(t));
+    marcarEncabezado(t, st);
+    const tb = t.tBodies[0];
+    if (st && tb.rows.length && tb.rows[0]._ordOriginal === undefined) aplicarOrdenGrilla(t, st);
+  });
+}
+
+function alternarOrdenGrilla(th) {
+  const t = th.closest('table');
+  const clave = t && claveGrilla(t);
+  if (!clave) return;
+  const col = th.cellIndex;
+  const antes = ordenGrillas.get(clave);
+  const dir = antes && antes.col === col ? (antes.dir > 0 ? -1 : 0) : 1;
+  const st = dir ? { col, dir } : null;
+  if (st) ordenGrillas.set(clave, st); else ordenGrillas.delete(clave);
+  aplicarOrdenGrilla(t, st);
+  marcarEncabezado(t, st);
+}
+
+document.addEventListener('click', (e) => {
+  const th = e.target.closest && e.target.closest('th.ordenable');
+  if (th && !e.target.closest('button, a, input, select, label')) alternarOrdenGrilla(th);
+});
+document.addEventListener('keydown', (e) => {
+  if ((e.key === 'Enter' || e.key === ' ') && e.target.matches && e.target.matches('th.ordenable')) {
+    e.preventDefault();
+    e.stopPropagation();
+    alternarOrdenGrilla(e.target);
+  }
+}, true);
+let revisionGrillas = false;
+new MutationObserver(() => {
+  if (revisionGrillas) return;
+  revisionGrillas = true;
+  requestAnimationFrame(() => { revisionGrillas = false; revisarGrillas(); });
+}).observe(document.body, { childList: true, subtree: true });
+revisarGrillas();
