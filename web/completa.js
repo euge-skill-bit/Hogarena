@@ -12,7 +12,8 @@
 /** Cuentas patrimoniales imputables a las que se les puede cargar saldo inicial. */
 function puedeSaldoInicial(c) {
   const t = C.tipoDe(c.codigo);
-  return (t === 'activo' || t === 'pasivo') && esHoja(c.codigo) && !c.regulariza && activaSola(c);
+  // 2.46.2: también la amortización acumulada (regularizadora), para cargar lo amortizado antes de empezar a registrar.
+  return (t === 'activo' || t === 'pasivo') && esHoja(c.codigo) && activaSola(c);
 }
 
 /**
@@ -22,11 +23,13 @@ function puedeSaldoInicial(c) {
 async function abrirSaldoInicial(codigo) {
   const c = cuenta(codigo);
   if (!c) return;
-  const pasivo = C.tipoDe(codigo) === 'pasivo';
+  // Una regularizadora del activo tiene saldo acreedor, como un pasivo: lo amortizado va al Haber.
+  const reg = !!c.regulariza;
+  const pasivo = C.tipoDe(codigo) === 'pasivo' || reg;
   const dlg = $('#dlg-saldo-ini');
   $('#si-titulo').textContent = 'Saldo inicial de ' + c.nombre;
-  $('#si-nota').textContent = `Para una cuenta que ya tenía ${pasivo ? 'deuda' : 'saldo'} el día que empezaste a registrarla. Se carga un asiento de apertura: ${pasivo ? '3.1 Saldos iniciales (D) / ' + c.nombre + ' (H)' : c.nombre + ' (D) / 3.1 Saldos iniciales (H)'}. Si el saldo era al revés (un descubierto, un saldo a favor), ponelo con signo menos.`;
-  $('#si-lbl-monto').textContent = pasivo ? 'Lo que se debía, en pesos' : 'Saldo en pesos';
+  $('#si-nota').textContent = reg ? `Lo amortizado del bien desde que se compró hasta el día que empezaste a registrar (valor de origen ÷ vida útil × meses de uso). Se carga un asiento de apertura: 3.1 Saldos iniciales (D) / ${c.nombre} (H).` : `Para una cuenta que ya tenía ${pasivo ? 'deuda' : 'saldo'} el día que empezaste a registrarla. Se carga un asiento de apertura: ${pasivo ? '3.1 Saldos iniciales (D) / ' + c.nombre + ' (H)' : c.nombre + ' (D) / 3.1 Saldos iniciales (H)'}. Si el saldo era al revés (un descubierto, un saldo a favor), ponelo con signo menos.`;
+  $('#si-lbl-monto').textContent = reg ? 'Amortización acumulada, en pesos' : pasivo ? 'Lo que se debía, en pesos' : 'Saldo en pesos';
   $('#si-fecha').value = app.mes + '-01';
   $('#si-monto').value = '';
   $('#si-orig').value = '';
@@ -1652,7 +1655,19 @@ document.addEventListener('DOMContentLoaded', () => {
   $('#lib-lineas').addEventListener('change', totalesLibre);
   $('#lib-lineas').addEventListener('click', (e) => { if (e.target.closest('[data-lib-quitar]') && $$('#lib-lineas tr').length > 2) { e.target.closest('tr').remove(); totalesLibre(); } });
   $('#det-salud').addEventListener('toggle', () => { if ($('#det-salud').open) renderSalud(); });
-  document.addEventListener('click', (e) => {
+  document.addEventListener('click', async (e) => {
+    const r = e.target.closest('[data-crear-amort]');
+    if (r) {
+      cerrarMenuCuenta();
+      const b = cuenta(r.dataset.crearAmort);
+      if (!b) return;
+      try {
+        await api('cuentaGuardar', { nombre: ('Amort. acum. ' + b.nombre).slice(0, 60), padre: b.padre, uso: '', regulariza: b.codigo });
+        await cargar();
+        toast(`Creada "Amort. acum. ${b.nombre}". Si ya tenía amortización, cargala con ⋯ › Saldo inicial.`);
+      } catch (err) { toast(err.message, true); }
+      return;
+    }
     const s = e.target.closest('[data-saldo-inicial]');
     if (s) { cerrarMenuCuenta(); abrirSaldoInicial(s.dataset.saldoInicial); }
   });
