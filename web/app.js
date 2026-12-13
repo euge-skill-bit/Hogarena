@@ -2,7 +2,7 @@
 // App web sin compilación: habla con un Apps Script pegado a una planilla de Google Sheets.
 'use strict';
 
-const VERSION = '2.46.0';
+const VERSION = '2.46.1';
 // Versión mínima del script que esta app necesita (la manda `estado`).
 const VERSION_SCRIPT = 31;
 const LS_CONFIG = 'hog.config';
@@ -3300,8 +3300,16 @@ function diasTarjeta(c) {
 }
 
 /** Cuenta fija de la app (3.1 Saldos iniciales, etc.): se muestra con su código pero sin botones. */
+// 2.46.1 (pedido de la usuaria): las cuentas que necesita la app (3.1, 4.9 y 5.9) se ven en el plan con la marca
+// "reservada" y sin acciones, así se entiende por qué el código 5.9 no queda libre.
+const MOTIVO_RESERVADA = {
+  '3.1': 'La usa la app para los saldos iniciales (asiento de apertura)',
+  '4.9': 'La usa la app para los ajustes de arqueo (sobrante)',
+  '5.9': 'La usa la app para los ajustes de arqueo (faltante)',
+};
 function filaFija(c, nivelFila, usos) {
-  return `<div class="clas-fila fija" style="--nivel:${nivelFila}"><span class="cod">${c.codigo}</span><span class="nom">${esc(c.nombre)} <span class="etiqueta">fija</span></span>${chipUsos(c, usos)}</div>`;
+  const motivo = (MOTIVO_RESERVADA[c.codigo] || 'La arma la app') + ': no se modifica ni se elimina, y su código no se usa para otra cuenta.';
+  return `<div class="clas-fila fija" style="--nivel:${nivelFila}" title="${esc(motivo)}"><span class="cod">${c.codigo}</span><span class="nom">${esc(c.nombre)} <span class="etiqueta" title="${esc(motivo)}">🔒 reservada</span></span>${chipUsos(c, usos)}</div>`;
 }
 
 /**
@@ -3319,7 +3327,6 @@ function renderClasificadores() {
   // ¿Se muestra? Las de baja solo con el interruptor; con búsqueda, si coincide ella o alguna hija.
   // `todas`: la madre coincide con la búsqueda, así que se muestran todas sus hijas.
   const visible = (c, todas) => {
-    if (c.codigo === '4.9' || c.codigo === '5.9') return false;
     if (!verBajas && !activaSola(c)) return false;
     if (todas || coincide(c)) return true;
     return cuentas().some((h) => h.padre === c.codigo && visible(h));
