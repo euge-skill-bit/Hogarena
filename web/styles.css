@@ -1122,3 +1122,6 @@ summary:hover::before, button:hover > .chev { border-color: var(--texto, #1f2933
 .candado-mes.cerrado { color: var(--ico-ambar); background: var(--ico-ambar-f); }
 .candado-mes.abierto { color: var(--ico-verde); background: var(--ico-verde-f); }
 .candado-mes:hover { filter: brightness(.95); box-shadow: inset 0 0 0 1px currentColor; }
+
+/* Diálogo de confirmación con renglones (2.46.4: facturas parecidas) */
+#dlg-pin-texto.lineas { white-space: pre-line; }

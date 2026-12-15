@@ -1017,6 +1017,22 @@ async function dialogoFactura(base = {}) {
   datos.fecha = base.fecha && base.fecha.slice(0, 7) === datos.vencimiento.slice(0, 7) ? base.fecha : datos.vencimiento.slice(0, 7) + '-01';
   if (!datos.cuenta || !(datos.monto > 0)) { toast('Faltan la categoría o el monto: con ellos se registra el gasto', true); return; }
   if (!cerrado && mesCerrado(datos.fecha.slice(0, 7))) { toast(`${nombreMes(datos.fecha.slice(0, 7))} está cerrado: la factura va con fecha de un mes abierto.`, true); return; }
+  // Control de duplicadas (2.46.4, pedido de la usuaria: con el filtro "Sin pagar" no veía la ya pagada y la cargó dos veces).
+  // Mira todas las facturas, no solo las que muestra la grilla.
+  const cambiaClave = !base.id || base.cuenta !== datos.cuenta || String(base.vencimiento || '').slice(0, 7) !== datos.vencimiento.slice(0, 7)
+    || sinAcentos(String(base.concepto || '').trim()) !== sinAcentos(datos.concepto);
+  if (cambiaClave) {
+    const dup = facturasParecidas(datos);
+    if (dup.length) {
+      const lista = dup.map((v) => `• ${v.concepto} · ${nombreCuenta(v.cuenta)} · vence ${fechaDMA(v.vencimiento)} · ${plata(Number(v.monto) || 0)} · ${ETIQUETA_ESTADO_FACTURA[estadoFactura(v)] || ''}`).join('\n');
+      const seguir = await pedir({
+        titulo: dup.length > 1 ? `Ya hay ${dup.length} facturas parecidas en ${nombreMes(datos.vencimiento.slice(0, 7))}` : `Ya hay una factura parecida en ${nombreMes(datos.vencimiento.slice(0, 7))}`,
+        texto: `${lista}\n\nMisma categoría o mismo concepto con vencimiento en el mismo mes. Puede que no la veas en la lista por los filtros. ¿La anotás igual? (si es otra factura distinta, sí; si es la misma, cancelá).`,
+        boton: 'Anotarla igual', destructivo: true, lineas: true,
+      });
+      if (!seguir) return;
+    }
+  }
   try {
     const r = await api('vencimientoGuardar', datos);
     await cargar();
@@ -1024,6 +1040,17 @@ async function dialogoFactura(base = {}) {
     toast(pagada ? (datos.compartida ? `Factura marcada como compartida ✓: ${plata(parteAjena(datos.monto, datos.parte))} pasan a ${nombreCuenta(datos.comparte) || 'la cuenta corriente'}` : 'Factura modificada ✓') : cerrado ? 'Factura modificada ✓'
       : `${base.id ? 'Factura modificada' : 'Factura anotada'} ✓: gasto de ${nombreMes(datos.fecha.slice(0, 7))} contra ${deuda}`);
   } catch (e) { toast(e.message, true); }
+}
+
+const ETIQUETA_ESTADO_FACTURA = { pagada: 'pagada', otro: 'la paga la otra persona', confirmar: 'débito a confirmar', vencida: 'vencida', pendiente: 'pendiente' };
+
+/** Facturas con vencimiento en el mismo mes y la misma categoría o el mismo concepto (sin la propia). */
+function facturasParecidas(d) {
+  const mes = String(d.vencimiento || '').slice(0, 7);
+  const conc = sinAcentos(String(d.concepto || '').trim());
+  return ((app.estado && app.estado.vencimientos) || []).filter((v) => v.id !== d.id
+    && String(v.vencimiento || '').slice(0, 7) === mes
+    && (v.cuenta === d.cuenta || (conc && sinAcentos(String(v.concepto || '').trim()) === conc)));
 }
 
 async function borrarFactura(id) {

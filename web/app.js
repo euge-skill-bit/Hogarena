@@ -2,7 +2,7 @@
 // App web sin compilación: habla con un Apps Script pegado a una planilla de Google Sheets.
 'use strict';
 
-const VERSION = '2.46.3';
+const VERSION = '2.46.4';
 // Versión mínima del script que esta app necesita (la manda `estado`).
 const VERSION_SCRIPT = 31;
 const LS_CONFIG = 'hog.config';
@@ -533,10 +533,11 @@ function toast(msg, error = false, accion = null) {
 }
 
 /** Diálogo para confirmar, pedir el PIN o un texto. Devuelve el valor, true, o null si cancela. */
-function pedir({ titulo, texto, campo = '', etiqueta = 'PIN de administración', valor = '', boton = 'Confirmar', opciones = '', destructivo = false }) {
+function pedir({ titulo, texto, campo = '', etiqueta = 'PIN de administración', valor = '', boton = 'Confirmar', opciones = '', destructivo = false, lineas = false }) {
   const dlg = $('#dlg-pin');
   $('#dlg-pin-titulo').textContent = titulo;
   $('#dlg-pin-texto').textContent = texto || '';
+  $('#dlg-pin-texto').classList.toggle('lineas', lineas); // respeta los saltos de línea del texto
   $('#dlg-pin-texto').hidden = !texto;
   const lab = $('#dlg-pin-campo');
   const inp = $('#dlg-pin-valor');
