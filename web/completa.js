@@ -850,15 +850,26 @@ const COLS_FACTURAS = [
   ['estado', 'Estado', (v) => ({ confirmar: 0, vencida: 0, pendiente: 1, otro: 2, pagada: 2 })[estadoFactura(v)]],
 ];
 
+/** Filtros con que arranca A pagar (2.46.5, pedido de la usuaria): el mes del calendario de arriba y las sin pagar. */
+function filtrosFacturasIniciales() {
+  return { mes: app.mes || '', estado: 'sin', cuenta: '', deuda: '', medio: '', texto: '', orden: 'vence', dir: 1 };
+}
+
+/** Al entrar a A pagar los filtros vuelven a los de arranque (conserva el orden elegido). */
+function entrarAPagar() {
+  const orden = app.vencF ? { orden: app.vencF.orden, dir: app.vencF.dir } : {};
+  app.vencF = Object.assign(filtrosFacturasIniciales(), orden);
+}
+
 /** Filtros de la grilla (en memoria, por pantalla): mes, estado, categoría, cuenta a pagar, medio y texto. */
 function filtrosFacturas(todas) {
   // Por defecto, solo las sin pagar (pedido de la usuaria, 2.29.4); se ve como chip y se quita con ×.
-  const f = app.vencF || (app.vencF = { mes: '', estado: 'sin', cuenta: '', deuda: '', medio: '', texto: '', orden: 'vence', dir: 1 });
+  const f = app.vencF || (app.vencF = filtrosFacturasIniciales());
   const opciones = (lista, valor, todos) => `<option value="">${todos}</option>` + lista.map(([k, t]) => `<option value="${esc(k)}"${k === valor ? ' selected' : ''}>${esc(t)}</option>`).join('');
   const unicos = (fn) => [...new Set(todas.map(fn).filter(Boolean))];
   const porNombre = (cods) => cods.map((c) => [c, nombreCuenta(c) || c]).sort((a, b) => a[1].localeCompare(b[1], 'es'));
   $('#venc-filtros').innerHTML = `
-    <select data-vf="mes" aria-label="Mes">${opciones(unicos(mesFactura).sort().map((m) => [m, mesCorto(m)]), f.mes, 'Todos los meses')}</select>
+    <select data-vf="mes" aria-label="Mes">${opciones([...new Set(unicos(mesFactura).concat(f.mes ? [f.mes] : []))].sort().map((m) => [m, mesCorto(m)]), f.mes, 'Todos los meses')}</select>
     <select data-vf="estado" aria-label="Estado">${opciones([['confirmar', 'Débitos a confirmar'], ['otro', 'Las paga la otra persona'], ['pagada', 'Pagadas'], ['pendiente', 'Pendientes'], ['sin', 'Sin pagar (pendientes y vencidas)'], ['vencida', 'Vencidas']], f.estado, 'Todos los estados')}</select>
     <select data-vf="cuenta" aria-label="Categoría">${opciones(porNombre(unicos((v) => v.cuenta)), f.cuenta, 'Todas las categorías')}</select>
     <select data-vf="deuda" aria-label="Cuenta a pagar">${opciones(porNombre(unicos((v) => v.deuda)), f.deuda, 'Todas las cuentas a pagar')}</select>
@@ -1659,7 +1670,7 @@ document.addEventListener('DOMContentLoaded', () => {
     app.vencF.orden = k;
     renderFacturas();
   });
-  $('#btn-ver-apagar').addEventListener('click', () => { app.sub = 'apagar'; renderMovimientos(); });
+  $('#btn-ver-apagar').addEventListener('click', () => { app.sub = 'apagar'; entrarAPagar(); renderMovimientos(); });
   $('#venc-lista').addEventListener('click', (e) => {
     const fila = e.target.closest('[data-venc]');
     if (!fila) return;

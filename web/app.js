@@ -2,7 +2,7 @@
 // App web sin compilación: habla con un Apps Script pegado a una planilla de Google Sheets.
 'use strict';
 
-const VERSION = '2.46.4';
+const VERSION = '2.46.5';
 // Versión mínima del script que esta app necesita (la manda `estado`).
 const VERSION_SCRIPT = 31;
 const LS_CONFIG = 'hog.config';
@@ -592,6 +592,8 @@ function irA(vista) {
 }
 
 function cambiarMes(mes) {
+  // El filtro de mes de A pagar sigue al calendario si estaba en el mes que se miraba (2.46.5).
+  if (app.vencF && app.vencF.mes === app.mes) app.vencF.mes = mes;
   app.mes = mes;
   app.anio = null;
   if (app.editando) cancelarEdicion();
@@ -4163,7 +4165,7 @@ function conectarEventos() {
   });
 
   // Movimientos
-  $$('#v-movimientos [data-sub]').forEach((b) => b.addEventListener('click', () => { app.sub = b.dataset.sub; renderMovimientos(); }));
+  $$('#v-movimientos [data-sub]').forEach((b) => b.addEventListener('click', () => { if (b.dataset.sub === 'apagar' && app.sub !== 'apagar' && typeof entrarAPagar === 'function') entrarAPagar(); app.sub = b.dataset.sub; renderMovimientos(); }));
   $('#filtros').addEventListener('submit', aplicarFiltros);
   // Filtros al instante, como en A pagar (2.29.6, unificado por pedido de la usuaria): sin botón Buscar.
   $('#filtros').addEventListener('change', (e) => { if (e.target.matches('select')) aplicarFiltros(); });
