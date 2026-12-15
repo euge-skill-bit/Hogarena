@@ -2,7 +2,7 @@
 // App web sin compilación: habla con un Apps Script pegado a una planilla de Google Sheets.
 'use strict';
 
-const VERSION = '2.46.5';
+const VERSION = '2.46.6';
 // Versión mínima del script que esta app necesita (la manda `estado`).
 const VERSION_SCRIPT = 31;
 const LS_CONFIG = 'hog.config';
@@ -77,12 +77,39 @@ function plata(n) {
 }
 /** Lee "1.234,50", "1234.5" o "$ 2.100" como número. */
 function leerMonto(t) {
+  // Como en las planillas (2.46.6, pedido de la usuaria): "=2+3" o "=1.500,50*3" se calcula.
+  if (/^\s*=/.test(String(t || ''))) { const n = calcularMonto(t); return isFinite(n) ? Math.round(n * 100) / 100 : 0; }
+  return leerNumeroMonto(t);
+}
+/** Un importe suelto en formato argentino (1.500,50) o con punto decimal (1500.5). */
+function leerNumeroMonto(t) {
   let s = String(t || '').replace(/[^\d,.-]/g, '');
   if (!s) return 0;
   if (s.includes(',')) s = s.replace(/\./g, '').replace(',', '.');
   else if (/^-?\d{1,3}(\.\d{3})+$/.test(s)) s = s.replace(/\./g, '');
   const n = Number(s);
   return isFinite(n) ? Math.round(n * 100) / 100 : 0;
+}
+/** Calcula una fórmula de monto que empieza con "=": + − * / ( ), "x" como por, "%" como porcentaje (=1000*21%).
+ * Sin eval: un analizador chico. Devuelve NaN si no se entiende. */
+function calcularMonto(t) {
+  const txt = String(t || '').trim().replace(/^=/, '').replace(/\$/g, '').replace(/\s+/g, '').replace(/[x×]/gi, '*').replace(/÷/g, '/').replace(/[−–]/g, '-');
+  const tok = txt.match(/[\d.,]+%?|[-+*/()]/g);
+  if (!tok || tok.join('') !== txt) return NaN;
+  let i = 0;
+  const num = () => {
+    const k = tok[i];
+    if (k === '(') { i++; const v = suma(); if (tok[i] !== ')') throw 0; i++; return v; }
+    if (k === '-') { i++; return -num(); }
+    if (k === '+') { i++; return num(); }
+    if (!k || !/^[\d.,]+%?$/.test(k)) throw 0;
+    i++;
+    const v = leerNumeroMonto(k.replace('%', ''));
+    return k.endsWith('%') ? v / 100 : v;
+  };
+  const prod = () => { let v = num(); while (tok[i] === '*' || tok[i] === '/') { const o = tok[i++]; const w = num(); v = o === '*' ? v * w : v / w; } return v; };
+  const suma = () => { let v = prod(); while (tok[i] === '+' || tok[i] === '-') { const o = tok[i++]; const w = prod(); v = o === '+' ? v + w : v - w; } return v; };
+  try { const v = suma(); return i === tok.length && isFinite(v) ? v : NaN; } catch (e) { return NaN; }
 }
 function nombreMes(mes, corto) {
   const [a, m] = mes.split('-').map(Number);
@@ -4210,6 +4237,7 @@ function conectarEventos() {
   document.addEventListener('focusout', (e) => {
     const el = e.target;
     if (el.tagName !== 'INPUT' || el.inputMode !== 'decimal' || !el.value.trim()) return;
+    if (/^\s*=/.test(el.value) && !isFinite(calcularMonto(el.value))) { toast(`No entendí la cuenta "${el.value.trim()}": usá números con + − * / y paréntesis, por ejemplo =1.500+2.300,50`, true); return; }
     const v = leerMonto(el.value);
     if (v) { el.value = formato.format(v); el.dispatchEvent(new Event('input', { bubbles: true })); }
   });
