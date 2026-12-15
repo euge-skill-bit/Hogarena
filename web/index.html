@@ -196,7 +196,7 @@
       <div id="sub-mayor" class="sub" hidden>
         <div class="mayor">
           <aside class="mayor-cuentas">
-            <input id="mayor-buscar" type="search" placeholder="Buscar cuenta" aria-label="Buscar cuenta">
+            <div class="mayor-buscador"><input id="mayor-buscar" type="search" placeholder="Buscar cuenta" aria-label="Buscar cuenta"><button type="button" class="secundario" id="btn-mayor-todo" aria-expanded="false"><span class="chev" aria-hidden="true"></span><span class="txt">Expandir todo</span></button></div>
             <div id="mayor-lista"></div>
           </aside>
           <section class="tarjeta mayor-detalle">
@@ -605,7 +605,7 @@
               <li>Diario: todos los asientos del mes en orden, con su número, el Debe y el Haber.</li>
               <li>Cada asiento tiene 🗑 a la derecha, en la línea del concepto, igual que en la Planilla: los ajustes, arqueos y asientos manuales se borran desde acá. El asiento de apertura (también "Saldos al empezar a registrar") pide el PIN de administración. En un mes cerrado aparece ⊘ en lugar del 🗑: anula el asiento con un contraasiento en el mes abierto. La refundición, el cierre y la apertura del ejercicio no se borran: se quitan reabriendo el ejercicio.</li>
               <li>Numeración: cada ejercicio (año calendario) empieza en el asiento N.º 1 y sigue correlativo por fecha, sin huecos, aunque se borren movimientos. El asiento de apertura va primero. Si cargás o borrás algo con fecha anterior, se corren los números siguientes de ese año: quedan definitivos cuando cerrás el mes (y los anteriores del año). Aparte, cada asiento tiene un número interno de registro, que no cambia nunca y es el que figura en el historial de cambios: lo ves al apoyar el mouse sobre el número en el Diario y en la columna "N.º interno" del Libro diario descargado.</li>
-              <li>Mayor: los movimientos de una sola cuenta con el saldo que va quedando. Sirve para controlar una tarjeta o una cuenta del banco.</li>
+              <li>Mayor: los movimientos de una sola cuenta con el saldo que va quedando. Sirve para controlar una tarjeta o una cuenta del banco. La lista de cuentas de la izquierda está agrupada por Activo, Pasivo, Patrimonio, Ingresos y Gastos: cada grupo se abre tocando su título, y el botón "Expandir todo" los abre todos (cuando hay alguno abierto pasa a "Contraer todo" y los cierra).</li>
               <li>La lista de cuentas del Mayor está agrupada en cajas (1 Activo, 2 Pasivo, 4 Ingresos, 5 Gastos) que se abren y cierran tocando el título, con los rubros como subtítulos. Cada fila muestra el código, el nombre y el saldo. En el celular, al elegir una cuenta la pantalla baja sola a sus movimientos.</li>
               <li><b>Asiento manual</b> (Diario › "＋ Asiento manual (con PIN)"): para lo que no entra en ningún tipo de movimiento, como reclasificar un gasto mal imputado, pasar un saldo de una cuenta a otra o un ajuste de resultados de ejercicios anteriores contra el Patrimonio. Elegís cada cuenta y si va al Debe o al Haber; la app no deja guardar si no balancea. Se carga como ajuste, con el PIN de administración, y se deshace o se borra como cualquier asiento del mes abierto. Para lo de todos los días usá los tipos de movimiento: arman el asiento solos y sin errores.</li></ul></details>
             <details><summary>Control de la contabilidad</summary><ul>

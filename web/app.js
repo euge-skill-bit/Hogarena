@@ -2,7 +2,7 @@
 // App web sin compilación: habla con un Apps Script pegado a una planilla de Google Sheets.
 'use strict';
 
-const VERSION = '2.46.7';
+const VERSION = '2.46.8';
 // Versión mínima del script que esta app necesita (la manda `estado`).
 const VERSION_SCRIPT = 31;
 const LS_CONFIG = 'hog.config';
@@ -1040,6 +1040,23 @@ function renderDiario(lista) {
   $('#diario-haber').textContent = plata(C.pesos(haber)).slice(2);
 }
 
+/** Botón "Expandir todo / Contraer todo" de la lista de cuentas del Mayor (2.46.8, pedido de la usuaria). */
+function actualizarBotonMayor() {
+  const b = $('#btn-mayor-todo');
+  if (!b) return;
+  const grupos = $$('#mayor-lista .may-grupo');
+  b.hidden = !grupos.length;
+  const algo = grupos.some((d) => d.open);
+  b.setAttribute('aria-expanded', String(algo));
+  b.querySelector('.txt').textContent = algo ? 'Contraer todo' : 'Expandir todo';
+}
+function alternarMayorTodo() {
+  const grupos = $$('#mayor-lista .may-grupo');
+  const abrir = !grupos.some((d) => d.open);
+  grupos.forEach((d) => { d.open = abrir; if (abrir) app.mayorAbiertos.add(d.dataset.raiz); else app.mayorAbiertos.delete(d.dataset.raiz); });
+  actualizarBotonMayor();
+}
+
 function renderMayor() {
   const filtro = sinAcentos($('#mayor-buscar').value);
   const grupos = [['1', 'Activo'], ['2', 'Pasivo'], ['3', 'Patrimonio'], ['4', 'Ingresos'], ['5', 'Gastos']];
@@ -1073,9 +1090,11 @@ function renderMayor() {
     return `<details class="may-grupo" data-raiz="${raiz}"${abierto ? ' open' : ''}><summary><span class="cod">${raiz}</span><span class="nom">${titulo}</span><span class="contador">${cs.length}</span></summary>${cuerpo}</details>`;
   }).join('') || '<p class="nota">No hay cuentas con ese nombre o código.</p>';
   $$('#mayor-lista .may-grupo').forEach((d) => d.addEventListener('toggle', () => {
+    actualizarBotonMayor();
     if (filtro) return;
     if (d.open) app.mayorAbiertos.add(d.dataset.raiz); else app.mayorAbiertos.delete(d.dataset.raiz);
   }));
+  actualizarBotonMayor();
   const cod = app.mayorCuenta;
   if (!cod || !cuenta(cod)) {
     $('#mayor-titulo').textContent = 'Elegí una cuenta';
@@ -4249,6 +4268,7 @@ function conectarEventos() {
     if (e.target.closest('[data-anular]')) return anular(tr.dataset.id);
     if (e.target.closest('[data-editar]') || esCelular()) return editar(tr.dataset.id);
   });
+  $('#btn-mayor-todo').addEventListener('click', alternarMayorTodo);
   $('#lista-diario').addEventListener('click', (e) => {
     const tr = e.target.closest('tr[data-id]');
     if (!tr) return;

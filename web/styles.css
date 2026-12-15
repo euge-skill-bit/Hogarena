@@ -1125,3 +1125,11 @@ summary:hover::before, button:hover > .chev { border-color: var(--texto, #1f2933
 
 /* Diálogo de confirmación con renglones (2.46.4: facturas parecidas) */
 #dlg-pin-texto.lineas { white-space: pre-line; }
+
+/* Mayor: buscador y Expandir/Contraer todo en una fila (2.46.8) */
+.mayor-buscador { display: flex; gap: 8px; align-items: center; }
+.mayor-buscador input { flex: 1; min-width: 0; }
+.mayor-buscador button { white-space: nowrap; }
+#btn-mayor-todo .chev { margin: 0 10px 2px 2px; }
+#btn-mayor-todo[aria-expanded="true"] .chev { transform: rotate(-135deg) translate(-2px, -2px); margin-bottom: -4px; }
+#btn-mayor-todo[aria-expanded="false"] .chev { transform: rotate(45deg); }
