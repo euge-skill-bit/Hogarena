@@ -893,13 +893,14 @@ function renderFacturas() {
   if (!sec) return;
   sec.hidden = !hayVencimientos();
   if (sec.hidden) return;
-  const pend = facturasPendientes();
-  const total = pend.reduce((s, v) => s + C.centavos(v.monto), 0);
-  $('#venc-total').textContent = pend.length ? `${pend.length} sin pagar · ${plata(C.pesos(total))}` : 'nada pendiente ✓';
   // Todas las que trae la planilla: las sin pagar y las pagadas de los últimos meses (2.29.0: con filtros y orden).
   const todas = app.estado.vencimientos.slice();
   const lista = filtrosFacturas(todas);
   app.vencLista = lista;
+  // El título sigue a los filtros (2.46.7, pedido de la usuaria): sin pagar de lo que se ve en la grilla.
+  const pend = lista.filter((v) => !v.pagado && v.paga !== 'otro');
+  const total = pend.reduce((s, v) => s + C.centavos(v.monto), 0);
+  $('#venc-total').textContent = pend.length ? `${pend.length} sin pagar · ${plata(C.pesos(total))}` : (lista.length ? 'nada pendiente ✓' : 'ninguna con estos filtros');
   $('#btn-liquidacion').hidden = !creditos().length;
   const aConfirmar = todas.filter(debitoAConfirmar).length;
   $('#btn-venc-confirmar').hidden = !aConfirmar;
@@ -1464,8 +1465,9 @@ async function clonarTodas() {
  * en 3 días + lo que se repite sin cargar) y una sola línea de resumen en la Planilla con el enlace.
  */
 function renderResumenAPagar() {
-  const pend = facturasPendientes();
-  const urgentes = pend.filter((v) => diasHasta(v.vencimiento) <= 3).length;
+  // Las sin pagar del mes que se mira y las de meses anteriores que quedaron sin pagar (2.46.7, pedido de la usuaria:
+  // el número rojo cuenta todas, no solo las urgentes, para revisar los vencimientos al entrar).
+  const pend = facturasPendientes().filter((v) => mesFactura(v) <= app.mes);
   const vencidas = pend.filter((v) => diasHasta(v.vencimiento) < 0).length;
   const rec = $('#recurrentes-mes').hidden ? 0 : recurrentes().filter((a) => !cargadoEnMes(a)).length;
   const cuotas = !$('#cuotas-mes').hidden;
@@ -1475,10 +1477,11 @@ function renderResumenAPagar() {
   if (cuotas) partes.push(`cuotas de tarjeta ${$('#cuotas-mes-total').textContent.replace(/^[·\s]+/, '')}`);
   $('#apagar-resumen').hidden = !partes.length;
   $('#apagar-resumen-txt').textContent = partes.join(' · ');
-  const n = urgentes + rec;
+  const n = pend.length + rec;
   $('#apagar-cuenta').hidden = !n;
   $('#apagar-cuenta').textContent = n;
   $('#apagar-cuenta').setAttribute('aria-label', `${n} para atender`);
+  $('#apagar-cuenta').title = `${pend.length} ${pend.length === 1 ? 'factura sin pagar' : 'facturas sin pagar'} hasta ${nombreMes(app.mes)}${vencidas ? ` (${vencidas} ${vencidas === 1 ? 'vencida' : 'vencidas'})` : ''}${rec ? ` y ${rec} para confirmar` : ''}`;
   $('#apagar-vacio').hidden = !($('#venc-sec').hidden && $('#recurrentes-mes').hidden && $('#cuotas-mes').hidden);
   // Índice arriba (2.33.1, pedido de la usuaria: la grilla quedaba larga y no se llegaba a lo de abajo): un botón por
   // sección visible, con su cantidad o total; lleva a la sección y la abre.
