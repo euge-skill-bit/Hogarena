@@ -236,7 +236,7 @@ main { max-width: 1760px; margin: 0 auto; padding: 8px 28px 40px; }
 .tabla-diario tr.asiento-inicio td { border-top: 2px solid var(--borde); }
 .tabla-diario td.haber-cuenta { padding-left: 34px; }
 
-.mayor { display: grid; grid-template-columns: 340px 1fr; gap: 14px; align-items: start; }
+.mayor { display: grid; grid-template-columns: clamp(380px, 32vw, 520px) minmax(0, 1fr); gap: 14px; align-items: start; }
 .mayor-cuentas { display: flex; flex-direction: column; gap: 8px; }
 #mayor-lista { display: flex; flex-direction: column; gap: 6px; max-height: 72vh; overflow: auto; }
 
