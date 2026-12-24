@@ -194,9 +194,18 @@ function verMasEnAyuda(tema) {
   d.scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
 
-// ───────── Expandir y contraer todo en el instructivo ─────────
-function ayudaTodo(abrir) {
+// ───────── Expandir y contraer todo en el instructivo (un solo botón, como en el Mayor) ─────────
+function actualizarBotonAyuda() {
+  const b = $('#ayuda-todo');
+  const algo = $$('#ayuda-contenido details').some((d) => !d.hidden && d.open);
+  b.setAttribute('aria-expanded', String(algo));
+  b.querySelector('.txt').textContent = algo ? 'Contraer todo' : 'Expandir todo';
+}
+
+function alternarAyudaTodo() {
+  const abrir = !$$('#ayuda-contenido details').some((d) => !d.hidden && d.open);
   $$('#ayuda-contenido details').forEach((d) => { if (!d.hidden) d.open = abrir; });
+  actualizarBotonAyuda();
 }
 
 function conectarAyudas() {
@@ -230,8 +239,11 @@ function conectarAyudas() {
   window.addEventListener('resize', () => cerrarAyudaCtx(false));
   window.addEventListener('scroll', () => cerrarAyudaCtx(false), true);
 
-  $('#ayuda-expandir').addEventListener('click', () => ayudaTodo(true));
-  $('#ayuda-contraer').addEventListener('click', () => ayudaTodo(false));
+  $('#ayuda-todo').addEventListener('click', alternarAyudaTodo);
+  // El texto del botón sigue lo que se abre o cierra a mano (toggle no sube: se escucha en la captura) y la búsqueda.
+  $('#ayuda-contenido').addEventListener('toggle', actualizarBotonAyuda, true);
+  $('#ayuda-buscar').addEventListener('input', actualizarBotonAyuda);
+  actualizarBotonAyuda();
 }
 
 document.addEventListener('DOMContentLoaded', conectarAyudas);

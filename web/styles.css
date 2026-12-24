@@ -1158,9 +1158,9 @@ summary:hover::before, button:hover > .chev { border-color: var(--texto, #1f2933
 .mayor-buscador { display: flex; gap: 8px; align-items: center; }
 .mayor-buscador input { flex: 1; min-width: 0; }
 .mayor-buscador button { white-space: nowrap; }
-#btn-mayor-todo .chev { margin: 0 10px 2px 2px; }
-#btn-mayor-todo[aria-expanded="true"] .chev { transform: rotate(-135deg) translate(-2px, -2px); margin-bottom: -4px; }
-#btn-mayor-todo[aria-expanded="false"] .chev { transform: rotate(45deg); }
+#btn-mayor-todo .chev, #ayuda-todo .chev { margin: 0 10px 2px 2px; }
+#btn-mayor-todo[aria-expanded="true"] .chev, #ayuda-todo[aria-expanded="true"] .chev { transform: rotate(-135deg) translate(-2px, -2px); margin-bottom: -4px; }
+#btn-mayor-todo[aria-expanded="false"] .chev, #ayuda-todo[aria-expanded="false"] .chev { transform: rotate(45deg); }
 
 /* Selector Cargar en: Grilla | Formulario (2.47.6) */
 .modo-carga { display: inline-flex; align-items: center; gap: 8px; margin-left: 4px; }
@@ -1200,5 +1200,6 @@ summary .ayuda-i { margin-left: 8px; }
 .ayuda-barra input { flex: 1 1 260px; min-width: 0; }
 @media (max-width: 760px) {
   .pop-ayuda { left: 8px; right: 8px; bottom: 8px; top: auto; width: auto; max-width: none; font-size: 15px; }
-  .ayuda-barra button { flex: 1 1 40%; }
+  .ayuda-barra button { flex: 1 1 100%; }
 }
+#ayuda-todo { white-space: nowrap; }
