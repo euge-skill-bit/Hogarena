@@ -963,7 +963,7 @@ async function dialogoFactura(base = {}) {
     ? `El gasto de esta factura quedó en ${nombreMes(mesGastoFactura(base))}, que está cerrado: solo podés cambiar el medio previsto y las notas. Para corregir el resto, borrala (se anula) y anotala de nuevo.`
     : base.id && !base.asiento
       ? 'Esta factura se anotó sin asiento (versión anterior). Al guardarla se registra el gasto en el mes del vencimiento, contra "Servicios e impuestos a pagar".'
-      : 'Se registra el gasto en el mes del vencimiento (día 1), contra la cuenta a pagar (lo devengado). Queda en la lista y en Avisos hasta que la pagues.';
+      : 'El gasto se registra en el mes del vencimiento y la deuda queda «a pagar» hasta que la pagues.';
   $('#venc-concepto').value = base.concepto || '';
   $('#venc-cuenta').innerHTML = opcionesAgrupadas(categoriasGasto(), base.cuenta || '', 'Elegí…');
   const aPagar = cuentasAPagar();
@@ -1010,11 +1010,13 @@ async function dialogoFactura(base = {}) {
   // Varios vencimientos de una vez: al anotar una factura nueva y también al modificar una que está pendiente
   // (la actual se modifica y cada fecha agregada crea otra factura igual). No en las pagadas ni en las de un mes cerrado.
   $('#venc-extra').hidden = pagada || cerrado;
+  $('#venc-extra').open = false;
   $('#venc-extra-nota').textContent = base.id
     ? 'Para lo que se paga varias veces por mes o en fechas que cambian (por ejemplo, las sesiones de psicología). Esta factura se modifica y cada fecha que agregues crea otra factura nueva igual a esta; si el monto es distinto, escribilo.'
     : 'Para lo que se paga varias veces por mes o en fechas que cambian (por ejemplo, las sesiones de psicología). Cada fecha que agregues crea otra factura igual a esta; si el monto es distinto, escribilo.';
   $('#venc-extra-lista').innerHTML = '';
   $('#venc-extra-agregar').onclick = () => {
+    $('#venc-extra').open = true;
     $('#venc-extra-lista').insertAdjacentHTML('beforeend', `<div class="fila-campos venc-extra-fila">
       <label>Vence<input type="date" data-vx="fecha"></label>
       <label>Monto <small class="nota">(vacío = el mismo)</small><input inputmode="decimal" data-vx="monto" placeholder="$ 0,00"></label>
@@ -1389,15 +1391,41 @@ function medioFactura(v) {
 function claveFactura(concepto, cuenta, mes) { return `${sinAcentos(String(concepto || '').trim())}|${cuenta}|${mes}`; }
 function clavesFacturas() { return new Set(app.estado.vencimientos.map((x) => claveFactura(x.concepto, x.cuenta, mesFactura(x)))); }
 
-/** Arma (sin guardar) las copias de una factura para el resto del año; anota en `claves` las que agrega. */
-function planClon(v, claves, anioPedido) {
+const PERIODOS = [[1, 'Todos los meses (mensual)'], [2, 'Cada 2 meses (bimestral)'], [3, 'Cada 3 meses (trimestral)'], [6, 'Cada 6 meses (semestral)']];
+const LS_PERIODO = 'hog.periodoFact'; // por concepto y categoría: cada cuántos meses se repite (por dispositivo)
+
+/**
+ * Cada cuántos meses se repite una factura (2.51.0): lo que muestran las ya cargadas de ese concepto (la distancia entre las
+ * dos últimas) y, si hay una sola, lo que se eligió la última vez; si no, todos los meses.
+ */
+function pasoHabitual(v) {
+  const g = claveFactura(v.concepto, v.cuenta, '');
+  const meses = [...new Set(app.estado.vencimientos.filter((x) => claveFactura(x.concepto, x.cuenta, '') === g && x.vencimiento).map((x) => mesFactura(x)))].sort();
+  if (meses.length >= 2) {
+    const [a, b] = meses.slice(-2);
+    const d = (Number(b.slice(0, 4)) - Number(a.slice(0, 4))) * 12 + Number(b.slice(5)) - Number(a.slice(5));
+    if (PERIODOS.some((p) => p[0] === d)) return d;
+  }
+  return Number(leerLS(LS_PERIODO, {})[g]) || 1;
+}
+
+/**
+ * Arma (sin guardar) las copias de una factura para el resto del año; anota en `claves` las que agrega.
+ * `opc.paso`: cada cuántos meses (1 = mensual, 2 = bimestral…); `opc.primero`: fecha del primer vencimiento nuevo
+ * (por defecto, el de la factura corrido un período). Si el primero cae en otro año, se arma ese año entero.
+ */
+function planClon(v, claves, anioPedido, opc = {}) {
+  const paso = opc.paso || 1;
   const mesFac = mesFactura(v);
   // Desde la de diciembre se clona el año siguiente entero, enero a diciembre (pedido de la usuaria, 2.29.2).
-  const anio = anioPedido || (mesFac.slice(5) === '12' ? String(Number(mesFac.slice(0, 4)) + 1) : mesFac.slice(0, 4));
+  let anio = anioPedido || (mesFac.slice(5) === '12' ? String(Number(mesFac.slice(0, 4)) + 1) : mesFac.slice(0, 4));
+  const desde = opc.primero || sumarMeses(v.vencimiento, paso);
+  if (desde.slice(0, 4) > anio) anio = desde.slice(0, 4);
   const nuevas = [];
   const salteadas = [];
-  for (let k = 1; sumarMeses(v.vencimiento, k).slice(0, 4) <= anio; k++) {
-    const vencimiento = sumarMeses(v.vencimiento, k);
+  for (let k = 0; k < 400; k++) {
+    const vencimiento = sumarMeses(desde, k * paso);
+    if (vencimiento.slice(0, 4) > anio) break;
     if (vencimiento.slice(0, 4) < anio) continue;
     const fecha = vencimiento.slice(0, 7) + '-01'; // el gasto, el día 1 del mes del vencimiento (2.29.7)
     const clave = claveFactura(v.concepto, v.cuenta, vencimiento.slice(0, 7));
@@ -1408,6 +1436,75 @@ function planClon(v, claves, anioPedido) {
       compartida: !!v.comparte, comparte: v.comparte || '', parte: Number(v.parte) || 0, paga: v.paga || '' });
   }
   return { anio, nuevas, salteadas };
+}
+
+/**
+ * Diálogo de clonado (2.51.0, pedido de la usuaria): por cada factura, cada cuánto se repite (mensual, bimestral…) y el primer
+ * vencimiento nuevo, con la vista previa de los meses que se van a anotar. Devuelve las filas confirmadas o null.
+ * Cada fila: { v, anio, paso, primero, manual }.
+ */
+async function dialogoClonar({ titulo, nota, filas }) {
+  const dlg = $('#dlg-clonar');
+  $('#clo-titulo').textContent = titulo;
+  $('#clo-nota').textContent = nota;
+  const opcionesPaso = (sel) => PERIODOS.map(([k, t]) => `<option value="${k}"${k === sel ? ' selected' : ''}>${t}</option>`).join('');
+  $('#clo-global-lbl').hidden = filas.length < 2;
+  $('#clo-global').innerHTML = '<option value="">— elegir —</option>' + opcionesPaso(0);
+  $('#clo-filas').innerHTML = filas.map((f, i) => `<tr data-i="${i}">
+    <td>${esc(f.v.concepto)}<br><small class="nota">${plata(f.v.monto)} · última: vence ${fechaDMA(f.v.vencimiento)}</small></td>
+    <td><select data-clo="paso" aria-label="Cada cuánto se repite ${esc(f.v.concepto)}">${opcionesPaso(f.paso)}</select></td>
+    <td><input type="date" data-clo="primero" value="${f.primero}" aria-label="Primer vencimiento de ${esc(f.v.concepto)}"></td>
+    <td data-clo="previa" class="clo-previa"></td></tr>`).join('');
+  const repintar = () => {
+    const claves = clavesFacturas();
+    let total = 0;
+    filas.forEach((f, i) => {
+      const p = planClon(f.v, claves, f.anio, { paso: f.paso, primero: f.primero });
+      f.plan = p;
+      total += p.nuevas.length;
+      const celda = $(`#clo-filas tr[data-i="${i}"] [data-clo="previa"]`);
+      celda.innerHTML = p.nuevas.length
+        ? `<b>${p.nuevas.length}</b>: ${p.nuevas.map((n) => nombreMes(n.vencimiento.slice(0, 7), true)).join(', ')}` + (p.salteadas.length ? `<br><small class="nota">Se saltean (ya la tienen o están cerrados): ${p.salteadas.join(', ')}</small>` : '')
+        : `<span class="nota">Ninguna${p.salteadas.length ? ` (ya la tienen o están cerrados: ${p.salteadas.join(', ')})` : ''}</span>`;
+    });
+    $('#clo-ok').textContent = `Anotar ${total}`;
+    $('#clo-ok').disabled = !total;
+    $('#clo-resumen').textContent = total ? `Se anotan ${total} ${total === 1 ? 'factura' : 'facturas'}, cada una con su gasto en su mes (devengado).` : 'No hay nada para anotar con esos datos.';
+  };
+  $('#clo-filas').onchange = (e) => {
+    const tr = e.target.closest('tr[data-i]');
+    if (!tr) return;
+    const f = filas[Number(tr.dataset.i)];
+    if (e.target.dataset.clo === 'paso') {
+      f.paso = Number(e.target.value);
+      if (!f.manual) { f.primero = sumarMeses(f.v.vencimiento, f.paso); tr.querySelector('[data-clo="primero"]').value = f.primero; }
+    } else if (e.target.dataset.clo === 'primero') {
+      if (e.target.value) { f.primero = e.target.value; f.manual = true; } else e.target.value = f.primero;
+    }
+    repintar();
+  };
+  $('#clo-global').onchange = (e) => {
+    const paso = Number(e.target.value);
+    if (!paso) return;
+    filas.forEach((f, i) => {
+      f.paso = paso;
+      f.manual = false;
+      f.primero = sumarMeses(f.v.vencimiento, paso);
+      const tr = $(`#clo-filas tr[data-i="${i}"]`);
+      tr.querySelector('[data-clo="paso"]').value = String(paso);
+      tr.querySelector('[data-clo="primero"]').value = f.primero;
+    });
+    repintar();
+  };
+  repintar();
+  dlg.returnValue = '';
+  dlg.showModal();
+  const ok = await new Promise((res) => dlg.addEventListener('close', () => res(dlg.returnValue === 'ok'), { once: true }));
+  if (!ok) return null;
+  const ls = leerLS(LS_PERIODO, {});
+  filas.forEach((f) => { ls[claveFactura(f.v.concepto, f.v.cuenta, '')] = f.paso; });
+  guardarLS(LS_PERIODO, ls);
+  return filas;
 }
 
 /** Guarda una por una con progreso; si algo falla, dice cuántas quedaron y que volver a clonar completa lo que falta. */
@@ -1431,17 +1528,14 @@ async function clonarFacturaAnio(id) {
   const v = app.estado.vencimientos.find((x) => x.id === id);
   if (!v) return;
   if (!v.cuenta || !Number(v.monto)) { toast('A esa factura le faltan la categoría o el monto: modificala (✎) antes de clonarla.', true); return; }
-  const { anio, nuevas, salteadas } = planClon(v, clavesFacturas());
-  if (!nuevas.length) { toast(`Los meses que quedan de ${anio} ya tienen esta factura (o están cerrados).`, true); return; }
-  const deuda = nombreCuenta(v.deuda) || 'Servicios e impuestos a pagar';
-  const ok = await pedir({
+  const paso = pasoHabitual(v);
+  const hechas = await dialogoClonar({
     titulo: 'Clonar para el resto del año',
-    texto: `Se anotan ${nuevas.length} facturas "${v.concepto}" de ${plata(v.monto)}, de ${nombreMes(nuevas[0].fecha.slice(0, 7))} a ${nombreMes(nuevas[nuevas.length - 1].fecha.slice(0, 7))}, con el mismo día de vencimiento y las mismas notas. Cada una registra su gasto en su mes contra ${deuda}. Cuando llegue cada factura real, si el monto cambió, corregilo con ✎.`
-      + (salteadas.length ? ` Se saltean (ya la tienen o están cerrados): ${salteadas.join(', ')}.` : ''),
-    boton: `Anotar ${nuevas.length}`,
+    nota: `Se anotan facturas "${v.concepto}" iguales a esta (mismo monto, día de vencimiento, notas y cuentas). Elegí cada cuánto se repite y cuándo vence la primera.`,
+    filas: [{ v, anio: undefined, paso, primero: sumarMeses(v.vencimiento, paso), manual: false }],
   });
-  if (!ok) return;
-  await guardarClones(nuevas);
+  if (!hechas) return;
+  await guardarClones(hechas.flatMap((f) => f.plan.nuevas));
 }
 
 /**
@@ -1465,9 +1559,7 @@ async function clonarTodas() {
       .sort((a, b) => (a.vencimiento < b.vencimiento ? 1 : -1))[0] || v;
     grupos.set(g, ultima);
   }
-  const claves = clavesFacturas();
-  const todas = [];
-  const resumen = [];
+  const filas = [];
   for (const v of grupos.values()) {
     // Si la última es de diciembre y es la única de ese año, es el punto de partida del año siguiente; si el año ya
     // está completo hasta diciembre, no hay nada que agregar (tocar dos veces no salta al año que viene).
@@ -1475,19 +1567,18 @@ async function clonarTodas() {
     const sola = !app.estado.vencimientos.some((x) => x !== v && claveFactura(x.concepto, x.cuenta, '') === claveFactura(v.concepto, v.cuenta, '')
       && mesFactura(x).slice(0, 4) === anioUlt);
     const anio = mesFactura(v).slice(5) === '12' && sola ? String(Number(anioUlt) + 1) : anioUlt;
-    const { nuevas } = planClon(v, claves, anio);
-    if (!nuevas.length) continue;
-    todas.push(...nuevas);
-    resumen.push(`${v.concepto} (${nuevas.length}, hasta ${nombreMes(nuevas[nuevas.length - 1].fecha.slice(0, 7))})`);
+    const paso = pasoHabitual(v);
+    filas.push({ v, anio, paso, primero: sumarMeses(v.vencimiento, paso), manual: false });
   }
-  if (!todas.length) { toast('Ya están todas hasta diciembre (o los meses que faltan están cerrados): no hay nada para agregar.', true); return; }
-  const ok = await pedir({
+  if (!filas.length) { toast('No hay facturas para clonar en la grilla.', true); return; }
+  const hechas = await dialogoClonar({
     titulo: 'Clonar todas para el resto del año',
-    texto: `Se anotan ${todas.length} facturas nuevas, cada una con el mismo monto, día de vencimiento, notas y cuentas que la última que ya tenés: ${resumen.join('; ')}. `
-      + 'No se repiten los meses que ya tienen esa factura ni los meses cerrados. Cada una registra su gasto en su mes (devengado). Cuando llegue la factura real, si el monto cambió, corregilo con ✎.',
-    boton: `Anotar ${todas.length}`,
+    nota: 'Cada factura se anota con el mismo monto, día de vencimiento, notas y cuentas que la última que ya tenés. Elegí de cada una cada cuánto se repite (mensual, bimestral…) y cuándo vence la primera nueva; ya viene según lo que muestran las que cargaste. No se repiten los meses que ya tienen esa factura ni los meses cerrados. Cuando llegue la factura real, si el monto cambió, corregilo con ✎.',
+    filas,
   });
-  if (!ok) return;
+  if (!hechas) return;
+  const todas = hechas.flatMap((f) => f.plan.nuevas);
+  if (!todas.length) { toast('Ya están todas hasta diciembre (o los meses que faltan están cerrados): no hay nada para agregar.', true); return; }
   await guardarClones(todas);
 }
 

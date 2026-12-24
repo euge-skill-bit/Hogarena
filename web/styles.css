@@ -712,7 +712,7 @@ body.cargando .marca img { animation: pulso 1s infinite alternate; }
 .opciones-radio input { margin-top: 3px; width: 18px; height: 18px; min-height: 0; }
 .opciones-radio span { display: flex; flex-direction: column; gap: 2px; }
 .opciones-radio small { color: var(--suave); font-size: 13px; }
-label.check { display: flex; gap: 8px; align-items: center; min-height: 44px; font-size: 14px; }
+label.check { display: flex; flex-direction: row; gap: 10px; align-items: center; min-height: 44px; font-size: 14px; color: var(--texto); text-align: left; cursor: pointer; }
 label.check input { width: 18px; height: 18px; min-height: 0; }
 .mayor > * { min-width: 0; }
 
@@ -1173,11 +1173,19 @@ summary:hover::before, button:hover > .chev { border-color: var(--texto, #1f2933
   .cabecera { padding-left: 14px; padding-right: 14px; }
 }
 
-/* Varios vencimientos en una factura (2.48.0) */
-.venc-extra { margin: 4px 0 10px; padding: 10px 12px; border: 1px dashed var(--borde-fuerte); border-radius: 10px; }
+/* Varios vencimientos en una factura (2.48.0; plegado desde 2.51.0) */
+.venc-extra { border: 1px dashed var(--borde-fuerte); border-radius: 10px; padding: 0 12px 10px; }
 .venc-extra[hidden] { display: none !important; }
+.venc-extra > summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; font-weight: 600; font-size: 14px; color: var(--acento); }
+.venc-extra > .nota { margin: 0 0 8px; }
 .venc-extra-fila { align-items: end; margin-bottom: 6px; }
 .venc-extra-fila .icono { align-self: end; margin-bottom: 4px; }
+/* Diálogo de factura: bloques, y Cancelar/Guardar siempre a la vista (2.51.0) */
+#dlg-venc .dlg-cuerpo { gap: 10px; }
+#dlg-venc .venc-sub { margin: 6px 0 -2px; padding-top: 12px; border-top: 1px solid var(--borde); font-size: 12px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: var(--suave); }
+#dlg-venc #venc-comparte-datos { margin: 0 0 4px; padding: 10px 12px; border-radius: 10px; background: var(--acento-suave); display: flex; flex-direction: column; gap: 10px; }
+#dlg-venc #venc-comparte-datos[hidden] { display: none !important; }
+#dlg-venc .botones.fin { position: sticky; bottom: -18px; margin: 4px -20px -18px; padding: 12px 20px; background: var(--tarjeta); border-top: 1px solid var(--borde); border-radius: 0 0 16px 16px; }
 /* Movimientos de un préstamo (2.48.0) */
 #dlg-prest-movs .pm-caja { max-height: 52vh; overflow: auto; }
 
@@ -1217,3 +1225,13 @@ summary .ayuda-i { margin-left: 8px; }
 #dlg-circuito .dlg-cuerpo { max-height: 85vh; overflow: auto; }
 .rel-chip.rel-abierto { border-color: var(--gasto); background: var(--aviso); color: var(--gasto); }
 .rel-chip.rel-abierto:hover { background: var(--gasto); color: #fff; }
+
+/* Clonar facturas con periodicidad (2.51.0) */
+#dlg-clonar .clo-caja { max-height: 52vh; overflow: auto; margin-bottom: 8px; }
+#dlg-clonar .clo-global { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
+#dlg-clonar .clo-global select { max-width: 260px; }
+#dlg-clonar td { vertical-align: top; }
+#dlg-clonar .clo-previa { min-width: 180px; font-size: 13px; }
+#dlg-clonar [data-clo="primero"] { min-width: 140px; }
+#dlg-clonar [data-clo="paso"] { min-width: 190px; }
+#dlg-clonar .tabla td:first-child { min-width: 130px; }

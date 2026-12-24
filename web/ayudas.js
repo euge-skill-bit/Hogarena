@@ -15,7 +15,7 @@ const AYUDAS_CTX = {
   },
   facturas: {
     t: 'Facturas a pagar',
-    x: 'Anotás cada factura con su vencimiento: el gasto queda registrado en el mes del vencimiento y la deuda queda «a pagar» hasta que la pagás con el botón Pagar. Si una factura vence varias veces por mes, usá «Agregar otro vencimiento» al anotarla. Lo que comparten con otra persona se arregla a fin de mes con «Liquidación del mes».',
+    x: 'Anotás cada factura con su vencimiento: el gasto queda registrado en el mes del vencimiento y la deuda queda «a pagar» hasta que la pagás con el botón Pagar. Si una factura vence varias veces por mes, usá «Agregar otro vencimiento» al anotarla. Con ⧉ clonás una factura para el resto del año eligiendo si se repite todos los meses o cada 2, 3 o 6, y cuándo vence la primera. Lo que comparten con otra persona se arregla a fin de mes con «Liquidación del mes».',
     tema: 'Facturas a pagar (telefonía, servicios, impuestos)',
   },
   'cuotas-mes': {
@@ -95,7 +95,7 @@ const UBICACIONES_AYUDA = [
   { sel: '#sub-apagar summary', texto: /^Para confirmar/, clave: 'recurrentes', donde: 'beforeend' },
   { sel: '#venc-campo-comparte .check', clave: 'factura-compartida', donde: 'beforeend' },
   { sel: '#venc-campo-debito', clave: 'factura-debito', donde: 'beforeend' },
-  { sel: '#venc-extra-agregar', clave: 'factura-varios', donde: 'afterend' },
+  { sel: '#venc-extra > summary', clave: 'factura-varios', donde: 'beforeend' },
   { sel: '#ind-flujo-sec h2', clave: 'flujo', donde: 'beforeend' },
   { sel: '#ind-tarjetas-sec h2', clave: 'tarjetas', donde: 'beforeend' },
   { sel: '#ind-prestamos-sec h2', clave: 'prestamos', donde: 'beforeend' },

@@ -522,8 +522,8 @@
               <li><b>Varias cuentas a pagar</b>: cualquier cuenta del Pasivo que diga "a pagar" en el nombre funciona igual. Por ejemplo, para las cuotas de actividades (fijas pero con monto que cambia) creá en Ajustes › 2 Pasivo una cuenta "Cuotas de actividades a pagar" (clase deuda) y elegila en "Cuenta a pagar" al anotar. Si no elegís, va a "Servicios e impuestos a pagar".</li>
               <li><b>Control de duplicadas</b>: al anotar una factura (o al cambiarle la categoría, el concepto o el mes del vencimiento), la app busca en todas las facturas, aunque los filtros las oculten, si ya hay otra de la misma categoría o el mismo concepto que vence en el mismo mes. Si la hay, te la muestra con su estado (pendiente, vencida, pagada) y te pregunta si la anotás igual: si es otra factura distinta (por ejemplo dos cuotas del mismo impuesto), confirmás; si es la misma, cancelás. Ojo con los filtros: la lista arranca mostrando solo las sin pagar del mes, y los filtros activos se ven como chips arriba de la grilla.</li>
               <li><b>Repetir</b> (↻ en cada factura de la lista, pagada o no) abre una factura nueva con el mismo concepto, categoría, cuenta a pagar, medio y monto: cambiás el monto si hace falta y ponés el vencimiento.</li>
-              <li><b>Clonar para el resto del año</b> (⧉ en cada factura): desde esa factura anota una igual por cada mes siguiente hasta diciembre (por ejemplo, de la de enero salen febrero a diciembre; de la de diciembre, enero a diciembre del año siguiente), con el mismo día de vencimiento, el mismo monto y las mismas notas. Antes te muestra cuántas va a anotar. Cada una registra su gasto en su mes; cuando llega la factura real, si el monto cambió, corregilo con ✎. Saltea los meses que ya tienen esa factura (mismo concepto y categoría) y los cerrados, así que si se corta a la mitad podés volver a tocarlo y completa solo lo que falta. Criterio: en sentido estricto el gasto se devenga cuando llega cada factura; anotarlas de antemano sirve para ver todo el año de compromisos, y el estado patrimonial a una fecha solo incluye las facturas de los meses hasta ese día.</li>
-              <li><b>Clonar todas para el resto del año</b> (botón debajo de la grilla): hace lo mismo con todas las facturas que se ven en la grilla, según los filtros que tengas puestos. Toma cada concepto con su categoría una sola vez y lo clona desde la última factura que ya tenés de ese concepto hasta diciembre (si de ese concepto solo tenés la de diciembre, todo el año siguiente). <b>No repite</b>: saltea los meses que ya tienen esa factura y los cerrados, así que tocarlo dos veces no duplica nada. Antes te muestra cuántas va a anotar de cada una.</li>
+              <li><b>Clonar para el resto del año</b> (⧉ en cada factura): desde esa factura anota otras iguales hasta diciembre (por ejemplo, de la de enero salen febrero a diciembre; de la de diciembre, enero a diciembre del año siguiente), con el mismo día de vencimiento, el mismo monto y las mismas notas. Antes te abre un cartel donde elegís <b>cada cuánto se repite</b> (todos los meses, cada 2 meses, cada 3 o cada 6) y <b>cuándo vence la primera</b> nueva (viene la fecha de la última corrida un período, y la podés cambiar); abajo ves los meses que se van a anotar. Una factura bimestral, por ejemplo, queda en enero, marzo, mayo… y no se anotan los meses del medio. Cada una registra su gasto en su mes; cuando llega la factura real, si el monto cambió, corregilo con ✎. Saltea los meses que ya tienen esa factura (mismo concepto y categoría) y los cerrados, así que si se corta a la mitad podés volver a tocarlo y completa solo lo que falta. Criterio: en sentido estricto el gasto se devenga cuando llega cada factura; anotarlas de antemano sirve para ver todo el año de compromisos, y el estado patrimonial a una fecha solo incluye las facturas de los meses hasta ese día.</li>
+              <li><b>Clonar todas para el resto del año</b> (botón debajo de la grilla): hace lo mismo con todas las facturas que se ven en la grilla, según los filtros que tengas puestos. En el cartel elegís, factura por factura, cada cuánto se repite y cuándo vence la primera nueva (ya viene según la distancia entre las dos últimas que cargaste, y se recuerda lo que elegiste); si querés lo mismo para todas, usá "Misma periodicidad para todas". Toma cada concepto con su categoría una sola vez y lo clona desde la última factura que ya tenés de ese concepto hasta diciembre (si de ese concepto solo tenés la de diciembre, todo el año siguiente). <b>No repite</b>: saltea los meses que ya tienen esa factura y los cerrados, así que tocarlo dos veces no duplica nada. Antes te muestra cuántas va a anotar de cada una.</li>
               <li><b>Débito automático</b>: al anotar (o con ✎) tildá "Se paga sola por débito automático" y elegí en Medio de pago la cuenta o tarjeta donde se debita. Hasta el vencimiento se ve como Pendiente con la etiqueta "débito aut." y Avisos te recuerda 3 días antes que haya saldo. Desde el día del vencimiento queda como <b>Débito a confirmar</b>: cuando lo veas en el extracto, tocá "Confirmar débito" en la fila, o "✓ Confirmar débitos (N)" arriba de la grilla para confirmar todos juntos. Se registra el pago con la fecha del vencimiento (si ese mes está cerrado, con la de hoy), igual que con Pagar: cuenta a pagar (D) / cuenta del débito (H), y queda Deshacer. No se registra solo a propósito: el débito puede rebotar o venir por otro monto; si el monto fue otro, corregilo con ✎ antes de confirmar. El filtro Estado tiene "Débitos a confirmar".</li>
               <li><b>Facturas compartidas</b> (por ejemplo, con un familiar que paga la mitad): al anotar la factura (o con ✎) tildá "Compartida", poné el % que le toca a la otra persona (50 de entrada) y su cuenta corriente (si no tenés, se crea sola "Cta. cte. gastos compartidos", un crédito a cobrar del Activo; podés cambiarle el nombre en Ajustes). Criterio contable: su parte no es gasto de ustedes sino un crédito contra esa persona. El asiento queda categoría (D, la parte de ustedes) + cuenta corriente (D, la suya) / cuenta a pagar (H, el total). Vos pagás el 100 % al vencimiento con Pagar o Confirmar débito, como siempre. Cuando te devuelve su parte, cargá una <b>Transferencia</b> de la cuenta corriente a la cuenta donde entra la plata. Si es al revés (una factura que paga la otra persona y vos le devolvés tu parte, como un seguro), anotala igual, compartida, y en "¿Quién la paga?" elegí "La otra persona": se registra solo tu parte como gasto contra la cuenta corriente (se la debés), no queda nada a pagar de tu lado y en la grilla figura "La paga la otra persona" (con su propio filtro en Estado). Para otros gastos sueltos que pague la otra persona por ustedes, cargá un <b>Gasto</b> con tu parte y, como medio de pago, la cuenta corriente. Así el reintegro de fin de mes es uno solo, por la diferencia, y el saldo de la cuenta corriente (Balance › Saldos, Mayor) te dice quién le debe a quién. En la grilla la factura lleva la etiqueta "compartida 50 %", la columna Monto total muestra la factura entera y Mi parte lo que les toca a ustedes; en la Planilla se ve solo el gasto de ustedes. <b>Una factura ya pagada</b> también se puede marcar como compartida: tocá ✎ en la fila (en las pagadas solo se cambian las notas y si es compartida), tildá "Compartida" y guardá. Tu parte queda como gasto y la de la otra persona pasa a la cuenta corriente; el pago no cambia. Si el gasto es de un mes cerrado no se puede (cargá el reintegro como Ingreso o reabrí el mes).</li>
               <li><b>Varios vencimientos de una misma factura</b>: al anotar una factura nueva, debajo de "Vence" tocá "＋ Agregar otro vencimiento" tantas veces como haga falta y poné cada fecha (y el monto, si cambia; vacío es el mismo). Se crea una factura por fecha, iguales en concepto, categoría y demás. Sirve para lo que se paga más de una vez por mes o en fechas que cambian, como las sesiones de psicología. También aparece al modificar una factura pendiente: se modifica esa y cada fecha agregada crea otra nueva, igual a ella. En las ya pagadas no aparece.</li>
@@ -749,6 +749,17 @@
     </form>
   </dialog>
 
+  <dialog id="dlg-clonar" class="dialogo ancho">
+    <form method="dialog" class="dlg-cuerpo">
+      <div class="dlg-cabeza"><h2 id="clo-titulo">Clonar para el resto del año</h2><button type="button" class="icono" data-cerrar aria-label="Cerrar">×</button></div>
+      <p class="nota" id="clo-nota"></p>
+      <label id="clo-global-lbl" class="clo-global">Misma periodicidad para todas<select id="clo-global"></select></label>
+      <div class="tabla-caja clo-caja"><table class="tabla"><thead><tr><th>Factura</th><th>Se repite</th><th>Primer vencimiento</th><th>Se anotan</th></tr></thead><tbody id="clo-filas"></tbody></table></div>
+      <p class="nota" id="clo-resumen"></p>
+      <div class="botones fin"><button type="button" data-cerrar class="secundario">Cancelar</button><button value="ok" class="primario" id="clo-ok">Anotar</button></div>
+    </form>
+  </dialog>
+
   <dialog id="dlg-circuito" class="dialogo ancho">
     <div class="dlg-cuerpo">
       <div class="dlg-cabeza"><h2>Circuito · <span id="cir-titulo"></span></h2><button type="button" class="icono" data-cerrar aria-label="Cerrar">×</button></div>
@@ -954,7 +965,7 @@
   <dialog id="dlg-venc" class="dialogo">
     <form method="dialog" class="dlg-cuerpo">
       <div class="dlg-cabeza"><h2 id="venc-titulo">Anotar una factura a pagar</h2><button type="button" class="icono" data-cerrar aria-label="Cerrar">×</button></div>
-      <p class="nota" id="venc-nota">Se registra el gasto con la fecha de la factura, contra "Servicios e impuestos a pagar" (lo devengado). Queda en la lista y en Avisos hasta que la pagues.</p>
+      <p class="nota" id="venc-nota">El gasto se registra en el mes del vencimiento y la deuda queda «a pagar» hasta que la pagues.</p>
       <label>Concepto<input id="venc-concepto" maxlength="80" placeholder="ej. Telefonía noviembre" required></label>
       <div class="fila-campos">
         <label>Categoría del gasto<select id="venc-cuenta"></select></label>
@@ -964,12 +975,9 @@
         <label>Monto<input id="venc-monto" inputmode="decimal" placeholder="$ 0,00" required></label>
         <label>Vence<input id="venc-fecha" type="date" required></label>
       </div>
-      <div id="venc-extra" class="venc-extra">
-        <p class="nota"><b>¿Más de un vencimiento?</b> <span id="venc-extra-nota"></span></p>
-        <div id="venc-extra-lista"></div>
-        <button type="button" class="secundario" id="venc-extra-agregar">＋ Agregar otro vencimiento</button>
-      </div>
+      <h3 class="venc-sub">Cómo se paga</h3>
       <label id="venc-campo-medio">Medio con que pensás pagarla (opcional)<select id="venc-medio"></select></label>
+      <label class="check" id="venc-campo-debito"><input type="checkbox" id="venc-debito"> Se paga sola por débito automático (en ese medio)</label>
       <div id="venc-campo-comparte">
         <label class="check"><input type="checkbox" id="venc-compartida"> Compartida: una parte le toca a otra persona (te la devuelve)</label>
         <div id="venc-comparte-datos" hidden>
@@ -979,8 +987,13 @@
           <p class="nota" id="venc-comparte-previa"></p>
         </div>
       </div>
-      <label class="check" id="venc-campo-debito"><input type="checkbox" id="venc-debito"> Se paga sola por débito automático (en el medio de arriba)</label>
       <label>Notas<input id="venc-notas" maxlength="200"></label>
+      <details id="venc-extra" class="venc-extra">
+        <summary>¿Más de un vencimiento?</summary>
+        <p class="nota" id="venc-extra-nota"></p>
+        <div id="venc-extra-lista"></div>
+        <button type="button" class="secundario" id="venc-extra-agregar">＋ Agregar otro vencimiento</button>
+      </details>
       <div class="botones fin"><button type="button" data-cerrar class="secundario">Cancelar</button><button value="ok" class="primario">Guardar</button></div>
     </form>
   </dialog>
