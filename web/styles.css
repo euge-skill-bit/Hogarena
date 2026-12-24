@@ -929,6 +929,9 @@ button.secundario:is([data-venc-pagar], [data-venc-confirmar], [data-pagar-resum
 .tabla th.ordenable::after { content: ' ↕'; opacity: .35; font-size: .85em; }
 .tabla th.ordenable[aria-sort="ascending"]::after { content: ' ▲'; opacity: 1; }
 .tabla th.ordenable[aria-sort="descending"]::after { content: ' ▼'; opacity: 1; }
+.tabla th.ordenable[data-prioridad][aria-sort="ascending"]::after { content: ' ▲' attr(data-prioridad); }
+.tabla th.ordenable[data-prioridad][aria-sort="descending"]::after { content: ' ▼' attr(data-prioridad); }
+.tabla th.ordenable { user-select: none; }
 
 /* Control previo al cierre del ejercicio (2.39.0) */
 .ej-lista { max-height: var(--alto-caja); overflow: auto; display: grid; gap: 6px; margin: 8px 0; }

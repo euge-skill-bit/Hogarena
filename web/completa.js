@@ -1727,9 +1727,9 @@ document.addEventListener('DOMContentLoaded', () => {
 // se ordena lo que está entre ellas; los asientos del Diario (asiento-inicio + sus líneas) y los rubros
 // del Estado de resultados (er-rubro + er-cuenta) se mueven en bloque. El orden se recuerda en memoria
 // por grilla y se vuelve a aplicar cuando la grilla se redibuja. Facturas a pagar tiene su propio orden.
-const ordenGrillas = new Map(); // clave de la grilla → { col, dir }
+const ordenGrillas = new Map(); // clave de la grilla → [{ col, dir }, …]: la primera es el criterio principal (2.47.3: Shift+clic suma más)
 // 2.37.2, pedido de la usuaria: el Diario arranca ordenado por N.º de asiento, del más nuevo al más viejo.
-ordenGrillas.set('#lista-diario', { col: 0, dir: -1 });
+ordenGrillas.set('#lista-diario', [{ col: 0, dir: -1 }]);
 
 /** Cuerpo que se ordena: el de los datos (en la Planilla de la PC, la fila de carga va en otro cuerpo aparte, arriba). */
 const cuerpoGrilla = (t) => t.querySelector('tbody:not(.fila-nueva)') || t.tBodies[0];
@@ -1808,11 +1808,14 @@ function aplicarOrdenGrilla(t, st) {
   const frag = document.createDocumentFragment();
   partesGrilla(tb, ncols).forEach((p) => {
     if (!Array.isArray(p)) { frag.appendChild(p); return; }
-    const bloques = p.map((b) => ({ b, k: st ? claveCelda(textoCelda(b[0].cells[st.col])) : null, o: b[0]._ordOriginal }));
+    const bloques = p.map((b) => ({ b, ks: st ? st.map((x) => claveCelda(textoCelda(b[0].cells[x.col]))) : null, o: b[0]._ordOriginal }));
     bloques.sort((x, y) => {
       if (st) {
-        const c = compararClaves(x.k, y.k);
-        if (c) return x.k && y.k ? c * st.dir : c; // las vacías quedan al final en los dos sentidos
+        // Varias columnas: se ordena por la primera y, si empatan, por la siguiente, y así.
+        for (let i = 0; i < st.length; i++) {
+          const c = compararClaves(x.ks[i], y.ks[i]);
+          if (c) return x.ks[i] && y.ks[i] ? c * st[i].dir : c; // las vacías quedan al final en los dos sentidos
+        }
       }
       return x.o - y.o;
     });
@@ -1823,7 +1826,11 @@ function aplicarOrdenGrilla(t, st) {
 
 function marcarEncabezado(t, st) {
   Array.from(t.tHead.rows[0].cells).forEach((th, i) => {
-    if (th.classList.contains('ordenable')) th.setAttribute('aria-sort', st && st.col === i ? (st.dir > 0 ? 'ascending' : 'descending') : 'none');
+    if (!th.classList.contains('ordenable')) return;
+    const k = st ? st.findIndex((x) => x.col === i) : -1;
+    th.setAttribute('aria-sort', k >= 0 ? (st[k].dir > 0 ? 'ascending' : 'descending') : 'none');
+    // Con más de una columna, el número dice la prioridad (1 = principal).
+    if (k >= 0 && st.length > 1) th.dataset.prioridad = String(k + 1); else delete th.dataset.prioridad;
   });
 }
 
@@ -1838,7 +1845,7 @@ function revisarGrillas() {
       if (!nombre || (oculto && oculto.textContent.trim() === nombre)) return; // columnas de acciones
       th.classList.add('ordenable');
       th.tabIndex = 0;
-      th.title = 'Ordenar por ' + nombre.toLowerCase();
+      th.title = 'Ordenar por ' + nombre.toLowerCase() + ' (con Shift se suma como otro criterio)';
     });
     const st = ordenGrillas.get(claveGrilla(t));
     marcarEncabezado(t, st);
@@ -1847,14 +1854,26 @@ function revisarGrillas() {
   });
 }
 
-function alternarOrdenGrilla(th) {
+function alternarOrdenGrilla(th, sumar) {
   const t = th.closest('table');
   const clave = t && claveGrilla(t);
   if (!clave) return;
   const col = th.cellIndex;
-  const antes = ordenGrillas.get(clave);
-  const dir = antes && antes.col === col ? (antes.dir > 0 ? -1 : 0) : 1;
-  const st = dir ? { col, dir } : null;
+  const antes = ordenGrillas.get(clave) || [];
+  const i = antes.findIndex((x) => x.col === col);
+  let st;
+  if (sumar) {
+    // Shift: la columna se suma como criterio siguiente; otra vez la invierte y a la tercera se quita.
+    st = antes.map((x) => ({ col: x.col, dir: x.dir }));
+    if (i < 0) st.push({ col, dir: 1 });
+    else if (st[i].dir > 0) st[i].dir = -1;
+    else st.splice(i, 1);
+  } else {
+    // Clic común: ordena solo por esa columna (▲, ▼ y orden original), como siempre.
+    const dir = antes.length === 1 && i === 0 ? (antes[0].dir > 0 ? -1 : 0) : 1;
+    st = dir ? [{ col, dir }] : [];
+  }
+  if (!st.length) st = null;
   if (st) ordenGrillas.set(clave, st); else ordenGrillas.delete(clave);
   aplicarOrdenGrilla(t, st);
   marcarEncabezado(t, st);
@@ -1862,13 +1881,13 @@ function alternarOrdenGrilla(th) {
 
 document.addEventListener('click', (e) => {
   const th = e.target.closest && e.target.closest('th.ordenable');
-  if (th && !e.target.closest('button, a, input, select, label')) alternarOrdenGrilla(th);
+  if (th && !e.target.closest('button, a, input, select, label')) alternarOrdenGrilla(th, e.shiftKey);
 });
 document.addEventListener('keydown', (e) => {
   if ((e.key === 'Enter' || e.key === ' ') && e.target.matches && e.target.matches('th.ordenable')) {
     e.preventDefault();
     e.stopPropagation();
-    alternarOrdenGrilla(e.target);
+    alternarOrdenGrilla(e.target, e.shiftKey);
   }
 }, true);
 let revisionGrillas = false;
