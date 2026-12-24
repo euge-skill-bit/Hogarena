@@ -2,9 +2,9 @@
 // App web sin compilación: habla con un Apps Script pegado a una planilla de Google Sheets.
 'use strict';
 
-const VERSION = '2.51.2';
+const VERSION = '2.52.0';
 // Versión mínima del script que esta app necesita (la manda `estado`).
-const VERSION_SCRIPT = 31;
+const VERSION_SCRIPT = 32;
 const LS_CONFIG = 'hog.config';
 const LS_CACHE = 'hog.cache';
 const LS_COLA = 'hog.cola';
@@ -3313,6 +3313,8 @@ function cargarPrestamoDeNuevo() {
   $('#m-concepto').focus();
 }
 
+const LS_PAGADAS = 'hog.cuotasPagadas'; // por préstamo, solo si el script no guarda la numeración (antes de la v32)
+
 function cronogramaDe(codigo) {
   return ((app.estado && app.estado.cronogramas) || []).filter((q) => q.prestamo === codigo).sort((a, b) => a.cuota - b.cuota);
 }
@@ -3321,11 +3323,13 @@ function cronogramaDe(codigo) {
 function datosPrestamo(codigo) {
   const crono = cronogramaDe(codigo);
   const { prestado, devuelto, futuro } = movPrestamo(codigo);
-  const tabla = C.amortizacion(prestado, crono.map((q) => q.monto)).map((q, i) => Object.assign(q, { vencimiento: crono[i].vencimiento }));
+  // Numeración del banco (2.52.0): `cuota` de la planilla (script v32) o, si el script es viejo, lo anotado en este dispositivo.
+  const off = crono.length ? Math.max(0, Number(crono[0].cuota) - 1) || Number(leerLS(LS_PAGADAS, {})[codigo]) || 0 : 0;
+  const tabla = C.amortizacion(prestado, crono.map((q) => q.monto)).map((q, i) => Object.assign(q, { vencimiento: crono[i].vencimiento, cuota: off + i + 1 }));
   const resto = C.centavos(prestado) - C.centavos(devuelto);
   // Nunca se muestra un "falta pagar" negativo: lo devuelto de más se avisa aparte (sobrante).
   const totalCuotas = crono.reduce((t, q) => t + C.centavos(q.monto), 0);
-  return { crono, prestado, devuelto, futuro, tabla, totalCuotas: C.pesos(totalCuotas),
+  return { crono, off, total: off + tabla.length, prestado, devuelto, futuro, tabla, totalCuotas: C.pesos(totalCuotas),
     intereses: C.pesos(Math.max(0, totalCuotas - C.centavos(prestado))), proxima: C.proximaCuota(tabla, devuelto),
     pendiente: C.pesos(Math.max(0, resto)), sobrante: C.pesos(Math.max(0, -resto)) };
 }
@@ -3348,11 +3352,11 @@ function renderPrestamos() {
     const debemos = C.tipoDe(c.codigo) === 'pasivo';
     const q = p.proxima;
     const prox = !p.crono.length ? '<p class="nota">Sin cronograma cargado.</p>'
-      : q ? `<p><strong>Próxima: cuota ${q.cuota}/${p.tabla.length}</strong> · vence ${fechaDMA(q.vencimiento)} · ${plata(q.monto)}<br><small class="nota">capital ${plata(q.capital)} + intereses ${plata(q.interes)}</small></p>`
+      : q ? `<p><strong>Próxima: cuota ${q.cuota}/${p.total}</strong> · vence ${fechaDMA(q.vencimiento)} · ${plata(q.monto)}<br><small class="nota">capital ${plata(q.capital)} + intereses ${plata(q.interes)}</small></p>`
         : '<p>✓ Todas las cuotas pagadas.</p>';
     return `<div class="prest-tarjeta"><h3>${esc(c.nombre)}</h3>
       <p>${debemos ? 'Falta pagar' : 'Nos deben'}: <strong>${plata(p.pendiente)}</strong> <small class="nota">de ${plata(p.prestado)} (capital)</small></p>
-      ${p.crono.length ? `<p class="nota">${p.crono.length} cuotas por ${plata(p.totalCuotas)} = capital ${plata(p.prestado)} + intereses y gastos <strong>${plata(p.intereses)}</strong></p>` : ''}
+      ${p.crono.length ? `<p class="nota">${p.crono.length} ${p.crono.length === 1 ? 'cuota' : 'cuotas'}${p.off ? ` (de la ${p.off + 1} a la ${p.total})` : ''} por ${plata(p.totalCuotas)} = capital ${plata(p.prestado)} + intereses y gastos <strong>${plata(p.intereses)}</strong></p>` : ''}
       ${prox}${avisoPrestamo(p, debemos)}${detallePrestamo(c.codigo, p, debemos)}
       <div class="botones">
         <button type="button" class="secundario" data-prest-movs="${c.codigo}" title="Ver, editar y borrar todos los movimientos de este préstamo">🗂 Movimientos</button>
@@ -3444,7 +3448,7 @@ async function pagarCuota(codigo) {
   if (!q) return;
   const si = await pedir({
     titulo: 'Pagar cuota',
-    texto: `¿Querés registrar la cuota ${q.cuota}/${p.tabla.length} de ${nombreCuenta(codigo)} por ${plata(q.capital + (q.interes || 0))}? Se completa el formulario para que lo revises; no se guarda hasta que toques Agregar.`,
+    texto: `¿Querés registrar la cuota ${q.cuota}/${p.total} de ${nombreCuenta(codigo)} por ${plata(q.capital + (q.interes || 0))}? Se completa el formulario para que lo revises; no se guarda hasta que toques Agregar.`,
     boton: 'Sí, completar la cuota',
     destructivo: true,
   });
@@ -3455,10 +3459,10 @@ async function pagarCuota(codigo) {
   renderForm();
   $('#m-fecha').value = hoyIso();
   $('#m-prestamo').value = codigo;
-  $('#m-concepto').value = `Cuota ${q.cuota}/${p.tabla.length} ${nombreCuenta(codigo)}`.slice(0, 100);
+  $('#m-concepto').value = `Cuota ${q.cuota}/${p.total} ${nombreCuenta(codigo)}`.slice(0, 100);
   $('#m-monto').value = formato.format(q.capital);
   $('#m-impuestos').value = q.interes ? formato.format(q.interes) : '';
-  $('#m-cuotas').value = `${q.cuota}/${p.tabla.length}`;
+  $('#m-cuotas').value = `${q.cuota}/${p.total}`;
   const ult = (leerLS(LS_ULTIMOS, {}).prestamo || {}).medio;
   if (ult && [...$('#m-medio').options].some((o) => o.value === ult)) $('#m-medio').value = ult;
   renderForm();
@@ -3467,7 +3471,7 @@ async function pagarCuota(codigo) {
   actualizarPrevia();
   irA('movimientos');
   abrirFormCelular();
-  avisoPrecarga(`Cuota ${q.cuota}/${p.tabla.length} de ${nombreCuenta(codigo)}: todavía no se guardó. Revisá la fecha, la cuenta de la que sale y la de intereses, y tocá Agregar. Después vas a poder deshacerlo.`);
+  avisoPrecarga(`Cuota ${q.cuota}/${p.total} de ${nombreCuenta(codigo)}: todavía no se guardó. Revisá la fecha, la cuenta de la que sale y la de intereses, y tocá Agregar. Después vas a poder deshacerlo.`);
   $('#m-fecha').focus();
 }
 
@@ -3481,6 +3485,7 @@ function abrirCronograma(codigo) {
   const crono = cronogramaDe(codigo);
   $('#cro-cant').value = crono.length || '';
   $('#cro-primero').value = crono[0] ? crono[0].vencimiento : '';
+  $('#cro-pagadas').value = datosPrestamo(codigo).off || '';
   $('#cro-monto').value = crono[0] ? formato.format(crono[0].monto) : '';
   $('#lista-cronograma').innerHTML = '';
   crono.forEach((q) => filaCronograma(q.vencimiento, q.monto));
@@ -3490,7 +3495,7 @@ function abrirCronograma(codigo) {
 
 function filaCronograma(venc, monto) {
   const n = $$('#lista-cronograma tr').length + 1;
-  $('#lista-cronograma').insertAdjacentHTML('beforeend', `<tr><td>${n}</td>
+  $('#lista-cronograma').insertAdjacentHTML('beforeend', `<tr><td data-cro="n">${n}</td>
     <td><input type="date" data-cro="venc" value="${venc || ''}" aria-label="Vencimiento de la cuota ${n}"></td>
     <td class="num"><input inputmode="decimal" data-cro="monto" value="${monto ? formato.format(monto) : ''}" placeholder="$ 0,00" aria-label="Monto de la cuota ${n}"></td>
     <td class="num" data-cro="capital"></td><td class="num" data-cro="interes"></td></tr>`);
@@ -3528,6 +3533,9 @@ function previaCronograma() {
     tr.querySelector('[data-cro="capital"]').textContent = q ? plata(q.capital) : '';
     tr.querySelector('[data-cro="interes"]').textContent = q ? plata(q.interes) : '';
   });
+  // El número de cada cuota sigue al de "cuotas ya pagadas" (la numeración del banco).
+  const off = Math.max(0, Math.floor(Number($('#cro-pagadas').value) || 0));
+  $$('#lista-cronograma tr').forEach((tr, i) => { tr.querySelector('[data-cro="n"]').textContent = off + i + 1; });
   const total = C.pesos(cuotas.reduce((s, q) => s + C.centavos(q.monto || 0), 0));
   $('#cro-total').textContent = cuotas.length
     ? `${cuotas.length} cuotas · total ${plata(total)} · prestado ${plata(prestado)} · intereses y gastos ${plata(C.pesos(Math.max(0, C.centavos(total) - C.centavos(prestado))))}`
@@ -3540,10 +3548,15 @@ async function guardarCronograma(e) {
   const cuotas = leerCronograma();
   const mala = cuotas.findIndex((q) => !q.vencimiento || !(q.monto > 0));
   if (mala >= 0) { toast(`Completá el vencimiento y el monto de la cuota ${mala + 1}`, true); return; }
+  const pagadas = Math.max(0, Math.floor(Number($('#cro-pagadas').value) || 0));
   try {
-    await api('cronogramaGuardar', { prestamo, cuotas });
+    await api('cronogramaGuardar', { prestamo, cuotas, pagadas });
+    // Con el script viejo la planilla no guarda la numeración: se recuerda en este dispositivo.
+    const ls = leerLS(LS_PAGADAS, {});
+    if (pagadas && cuotas.length) ls[prestamo] = pagadas; else delete ls[prestamo];
+    guardarLS(LS_PAGADAS, ls);
     $('#dlg-cronograma').close();
-    toast(cuotas.length ? `Cronograma guardado: ${cuotas.length} cuotas ✓` : 'Cronograma borrado');
+    toast(cuotas.length ? `Cronograma guardado: ${cuotas.length} cuotas ✓${pagadas && (app.estado.version || 0) < 32 ? ' (para que la numeración del banco quede en la planilla para las dos personas, hay que pegar el script nuevo)' : ''}` : 'Cronograma borrado');
     await cargar();
   } catch (err) { toast(err.message, true); }
 }

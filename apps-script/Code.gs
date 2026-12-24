@@ -940,19 +940,21 @@ const ACCIONES = {
   },
 
   /**
-   * Cronograma de un préstamo: { prestamo, cuotas: [{ vencimiento: 'AAAA-MM-DD', monto }] }. Reemplaza el cronograma
-   * anterior de ese préstamo (solo estas filas, nunca asientos). Sin cuotas, lo borra.
+   * Cronograma de un préstamo: { prestamo, pagadas, cuotas: [{ vencimiento: 'AAAA-MM-DD', monto }] }. Reemplaza el cronograma
+   * anterior de ese préstamo (solo estas filas, nunca asientos). Sin cuotas, lo borra. `pagadas` (v32) = cuántas cuotas
+   * del banco ya se pagaron antes de la primera que se carga: la numeración sigue la del banco (con 7, la primera es la 8).
    */
   cronogramaGuardar: (d, usuario) => {
     const prestamo = String(d.prestamo || '');
     const c = leer('cuentas').find((x) => x.codigo === prestamo);
     if (!c || c.uso !== 'prestamo') throw new Error('Esa cuenta no es un préstamo');
+    const pagadas = Math.max(0, Math.min(479, Math.floor(Number(d.pagadas) || 0)));
     const cuotas = (d.cuotas || []).map((q, i) => {
       const venc = String(q.vencimiento || '');
       if (!/^\d{4}-\d{2}-\d{2}$/.test(venc)) throw new Error('Falta el vencimiento de la cuota ' + (i + 1));
       const monto = Math.round(Number(q.monto) * 100) / 100;
       if (!(monto > 0)) throw new Error('Falta el monto de la cuota ' + (i + 1));
-      return { prestamo, cuota: i + 1, vencimiento: venc, monto, actualizado: ahoraIso(), usuario };
+      return { prestamo, cuota: pagadas + i + 1, vencimiento: venc, monto, actualizado: ahoraIso(), usuario };
     });
     if (cuotas.length > 480) throw new Error('Demasiadas cuotas');
     const viejas = leer('cronogramas').filter((r) => r.prestamo === prestamo);
@@ -1263,7 +1265,7 @@ function estado(mes) {
     pendientesConciliar,
     anulados,
     ejercicios: ejerciciosCerrados(todas),
-    version: 31,
+    version: 32,
   };
 }
 

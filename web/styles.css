@@ -1235,3 +1235,5 @@ summary .ayuda-i { margin-left: 8px; }
 #dlg-clonar [data-clo="primero"] { min-width: 140px; }
 #dlg-clonar [data-clo="paso"] { min-width: 190px; }
 #dlg-clonar .tabla td:first-child { min-width: 130px; }
+#dlg-cronograma .cro-pagadas { max-width: 300px; }
+#dlg-cronograma .cro-pagadas .ayuda-campo { display: block; position: static; width: auto; max-width: none; margin-top: 2px; }
