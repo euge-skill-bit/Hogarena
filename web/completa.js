@@ -1007,6 +1007,18 @@ async function dialogoFactura(base = {}) {
   $('#venc-debito').disabled = pagada;
   $('#venc-medio').disabled = pagada;
   $('#venc-notas').value = base.notas || '';
+  // Varios vencimientos de una vez: solo al anotar una factura nueva.
+  $('#venc-extra').hidden = !!base.id;
+  $('#venc-extra-lista').innerHTML = '';
+  $('#venc-extra-agregar').onclick = () => {
+    $('#venc-extra-lista').insertAdjacentHTML('beforeend', `<div class="fila-campos venc-extra-fila">
+      <label>Vence<input type="date" data-vx="fecha"></label>
+      <label>Monto <small class="nota">(vacío = el mismo)</small><input inputmode="decimal" data-vx="monto" placeholder="$ 0,00"></label>
+      <button type="button" class="icono" data-vx-quitar aria-label="Quitar este vencimiento" title="Quitar">×</button></div>`);
+    const f = $$('#venc-extra-lista [data-vx="fecha"]').pop();
+    if (f) f.focus();
+  };
+  $('#venc-extra-lista').onclick = (e) => { const q = e.target.closest('[data-vx-quitar]'); if (q) q.closest('.venc-extra-fila').remove(); };
   ['#venc-concepto', '#venc-cuenta', '#venc-deuda', '#venc-monto', '#venc-fecha'].forEach((s) => { $(s).disabled = cerrado || pagada; });
   dlg.returnValue = '';
   dlg.showModal();
@@ -1035,6 +1047,13 @@ async function dialogoFactura(base = {}) {
   datos.fecha = base.fecha && base.fecha.slice(0, 7) === datos.vencimiento.slice(0, 7) ? base.fecha : datos.vencimiento.slice(0, 7) + '-01';
   if (!datos.cuenta || !(datos.monto > 0)) { toast('Faltan la categoría o el monto: con ellos se registra el gasto', true); return; }
   if (!cerrado && mesCerrado(datos.fecha.slice(0, 7))) { toast(`${nombreMes(datos.fecha.slice(0, 7))} está cerrado: la factura va con fecha de un mes abierto.`, true); return; }
+  // Otros vencimientos de la misma factura (2.48.0): cada fecha es una factura igual, con su monto o el mismo.
+  const extras = $$('#venc-extra-lista .venc-extra-fila').map((r) => ({ vencimiento: r.querySelector('[data-vx="fecha"]').value, monto: leerMonto(r.querySelector('[data-vx="monto"]').value) || 0 }))
+    .filter((x) => x.vencimiento || x.monto);
+  if (extras.some((x) => !x.vencimiento)) { toast('Falta la fecha de uno de los vencimientos que agregaste', true); return; }
+  const cerradoExtra = extras.find((x) => mesCerrado(x.vencimiento.slice(0, 7)));
+  if (cerradoExtra) { toast(`${nombreMes(cerradoExtra.vencimiento.slice(0, 7))} está cerrado: el vencimiento del ${fechaDMA(cerradoExtra.vencimiento)} iría a un mes cerrado.`, true); return; }
+  const otras = extras.map((x) => Object.assign({}, datos, { id: nuevoId(), vencimiento: x.vencimiento, monto: x.monto || datos.monto, fecha: x.vencimiento.slice(0, 7) + '-01' }));
   // Control de duplicadas (2.46.4, pedido de la usuaria: con el filtro "Sin pagar" no veía la ya pagada y la cargó dos veces).
   // Mira todas las facturas, no solo las que muestra la grilla.
   const cambiaClave = !base.id || base.cuenta !== datos.cuenta || String(base.vencimiento || '').slice(0, 7) !== datos.vencimiento.slice(0, 7)
@@ -1053,7 +1072,9 @@ async function dialogoFactura(base = {}) {
   }
   try {
     const r = await api('vencimientoGuardar', datos);
+    for (const o of otras) await api('vencimientoGuardar', o);
     await cargar();
+    if (otras.length) { toast(`${otras.length + 1} facturas anotadas ✓: vencen el ${[datos].concat(otras).map((d) => fechaDMA(d.vencimiento).slice(0, 5)).join(', ')}`); return; }
     const deuda = datos.paga === 'otro' ? nombreCuenta(datos.comparte) || 'la cuenta corriente' : nombreCuenta(r.deuda || '') || 'Servicios e impuestos a pagar';
     toast(pagada ? (datos.compartida ? `Factura marcada como compartida ✓: ${plata(parteAjena(datos.monto, datos.parte))} pasan a ${nombreCuenta(datos.comparte) || 'la cuenta corriente'}` : 'Factura modificada ✓') : cerrado ? 'Factura modificada ✓'
       : `${base.id ? 'Factura modificada' : 'Factura anotada'} ✓: gasto de ${nombreMes(datos.fecha.slice(0, 7))} contra ${deuda}`);

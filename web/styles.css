@@ -1172,3 +1172,11 @@ summary:hover::before, button:hover > .chev { border-color: var(--texto, #1f2933
   main { padding-left: 14px; padding-right: 14px; }
   .cabecera { padding-left: 14px; padding-right: 14px; }
 }
+
+/* Varios vencimientos en una factura (2.48.0) */
+.venc-extra { margin: 4px 0 10px; padding: 10px 12px; border: 1px dashed var(--borde-fuerte); border-radius: 10px; }
+.venc-extra[hidden] { display: none !important; }
+.venc-extra-fila { align-items: end; margin-bottom: 6px; }
+.venc-extra-fila .icono { align-self: end; margin-bottom: 4px; }
+/* Movimientos de un préstamo (2.48.0) */
+#dlg-prest-movs .pm-caja { max-height: 52vh; overflow: auto; }

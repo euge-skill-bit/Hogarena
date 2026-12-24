@@ -2,7 +2,7 @@
 // App web sin compilación: habla con un Apps Script pegado a una planilla de Google Sheets.
 'use strict';
 
-const VERSION = '2.47.7';
+const VERSION = '2.48.0';
 // Versión mínima del script que esta app necesita (la manda `estado`).
 const VERSION_SCRIPT = 31;
 const LS_CONFIG = 'hog.config';
@@ -3194,6 +3194,125 @@ function movPrestamo(codigo) {
   return { prestado: C.pesos(debemos ? h : d), devuelto: C.pesos(debemos ? d : h), futuro: C.pesos(futuro) };
 }
 
+/**
+ * Movimientos de un préstamo en toda la historia (2.48.0, pedido de la usuaria): para ver, editar o borrar todo y volver
+ * a cargarlo cuando quedó mal (por ejemplo, sin los montos de antes de empezar a usar la app).
+ */
+async function movsDePrestamo(codigo) {
+  const meses = Object.keys((app.estado.resumen || {})[codigo] || {}).filter((m) => /^\d{4}-\d{2}$/.test(m)).sort();
+  const lista = [];
+  for (const m of meses) {
+    const j = m === app.mes ? app.estado : await llamar('estado', { mes: m });
+    C.agrupar(j.asientos || []).forEach((x) => {
+      const ls = x.lineas.filter((l) => l.cuenta === codigo);
+      if (!ls.length) return;
+      const capital = ls.reduce((s, l) => s + C.centavos(l.debe) - C.centavos(l.haber), 0);
+      lista.push({ a: x, mes: m, capital: C.pesos(Math.abs(capital)), total: C.pesos(x.lineas.reduce((s, l) => s + C.centavos(l.debe), 0)) });
+    });
+  }
+  return lista.sort((x, y) => (x.a.fecha < y.a.fecha ? -1 : x.a.fecha > y.a.fecha ? 1 : 0));
+}
+
+async function abrirMovsPrestamo(codigo) {
+  const c = cuenta(codigo);
+  if (!c) return;
+  app.pmCuenta = codigo;
+  $('#pm-titulo').textContent = c.nombre;
+  $('#pm-lista').innerHTML = '<tr><td colspan="6" class="nota">Trayendo los movimientos…</td></tr>';
+  $('#pm-nota').textContent = '';
+  $('#pm-total').textContent = '';
+  if (!$('#dlg-prest-movs').open) $('#dlg-prest-movs').showModal();
+  try { await pintarMovsPrestamo(codigo); } catch (e) { $('#pm-lista').innerHTML = `<tr><td colspan="6" class="nota">No se pudieron traer: ${esc(e.message)}</td></tr>`; }
+}
+
+async function pintarMovsPrestamo(codigo) {
+  const lista = await movsDePrestamo(codigo);
+  app.pmLista = lista;
+  const debemos = C.tipoDe(codigo) === 'pasivo';
+  $('#pm-lista').innerHTML = lista.map(({ a, mes, capital, total }) => {
+    const cerrado = mesCerrado(mes);
+    const rotulo = a.tipo === 'apertura' ? 'saldo inicial' : TIPOS_MOV[a.tipo] || a.tipo;
+    const editable = a.tipo !== 'apertura';
+    return `<tr data-id="${esc(a.id)}" data-mes="${mes}"><td>${fechaCorta(a.fecha)}</td><td>${esc(a.concepto)} <span class="etiqueta">${esc(rotulo)}</span>${cerrado ? ' <span class="etiqueta">mes cerrado</span>' : ''}</td>
+      <td class="num">${plata(capital)}</td><td class="num">${plata(total)}</td><td>${esc(textoCuotas(a.cuotas))}</td>
+      <td class="acciones">${editable ? `<button type="button" class="icono" data-pm-editar aria-label="${cerrado ? 'Ver en su mes' : 'Editar'}" title="${cerrado ? 'Ver en su mes' : 'Editar'}">✎</button>` : ''}${editable && !cerrado ? '<button type="button" class="icono" data-pm-borrar aria-label="Borrar" title="Borrar">🗑</button>' : ''}</td></tr>`;
+  }).join('') || '<tr><td colspan="6" class="nota">Este préstamo no tiene movimientos.</td></tr>';
+  const m = movPrestamo(codigo);
+  $('#pm-nota').textContent = `Son todos los movimientos de esta cuenta, de todos los meses. ${debemos ? 'Recibido' : 'Prestado'}: ${plata(m.prestado)} · devuelto: ${plata(m.devuelto)}. Editá o borrá los que están mal y cargá de nuevo lo que falta. Los de un mes cerrado no se borran: se anulan con contraasiento desde Movimientos.`;
+  $('#pm-total').textContent = lista.length ? `${lista.length} ${lista.length === 1 ? 'movimiento' : 'movimientos'}.` : '';
+  $('#pm-borrar-todo').disabled = !lista.some((x) => x.a.tipo !== 'apertura' && !mesCerrado(x.mes));
+  $('#pm-con-crono').parentElement.hidden = !cronogramaDe(codigo).length;
+  $('#pm-con-crono').checked = false;
+}
+
+async function editarDePrestamo(id, mes) {
+  $('#dlg-prest-movs').close();
+  if (mes !== app.mes) { app.mes = mes; app.anio = null; desdeCache(mes); await cargar(); }
+  app.filtros = { buscar: '', tipo: '', rubro: '', categoria: '', medio: '', quien: '' };
+  app.sub = 'planilla';
+  irA('movimientos');
+  editar(id);
+}
+
+async function borrarDePrestamo(id) {
+  const f = (app.pmLista || []).find((x) => x.a.id === id);
+  if (!f) return;
+  const ok = await pedir({ titulo: 'Borrar movimiento', texto: `¿Borrar "${f.a.concepto}" del ${fechaCorta(f.a.fecha)}? Se puede deshacer enseguida.`, boton: 'Borrar', destructivo: true });
+  if (!ok) return;
+  const copia = asientoADatos(f.a);
+  try {
+    await api('asientoBorrar', { id });
+    if (f.mes === app.mes) await cargar();
+    await pintarMovsPrestamo(app.pmCuenta);
+    ofrecerDeshacer('Movimiento borrado', () => api('asientoGuardar', copia).then(() => cargar()));
+  } catch (e) { toast(e.message, true); }
+}
+
+async function borrarTodoPrestamo() {
+  const codigo = app.pmCuenta;
+  const borrables = (app.pmLista || []).filter((x) => x.a.tipo !== 'apertura' && !mesCerrado(x.mes));
+  if (!borrables.length) return;
+  const noBorra = (app.pmLista || []).length - borrables.length;
+  const conCrono = $('#pm-con-crono').checked && cronogramaDe(codigo).length;
+  const ok = await pedir({
+    titulo: 'Borrar todos los movimientos',
+    texto: `Se van a borrar ${borrables.length} ${borrables.length === 1 ? 'movimiento' : 'movimientos'} de "${nombreCuenta(codigo)}" (también la parte de la otra cuenta de cada asiento: por ejemplo, el pago desde el banco)${conCrono ? ' y el cronograma de cuotas' : ''}. `
+      + (noBorra ? `${noBorra} no se tocan (saldo inicial o meses cerrados). ` : '') + 'Queda en el Historial y se puede deshacer enseguida.',
+    boton: 'Borrar todo', destructivo: true,
+  });
+  if (!ok) return;
+  const copias = borrables.map((x) => asientoADatos(x.a));
+  const crono = conCrono ? cronogramaDe(codigo).map((q) => ({ vencimiento: q.vencimiento, monto: q.monto })) : null;
+  try {
+    for (const x of borrables) await api('asientoBorrar', { id: x.a.id });
+    if (crono) await api('cronogramaGuardar', { prestamo: codigo, cuotas: [] });
+    await cargar();
+    await pintarMovsPrestamo(codigo);
+    ofrecerDeshacer(`Se borraron ${borrables.length} movimientos`, async () => {
+      for (const d of copias) await api('asientoGuardar', d);
+      if (crono) await api('cronogramaGuardar', { prestamo: codigo, cuotas: crono });
+      await cargar();
+    });
+  } catch (e) { toast(e.message, true); await cargar(); }
+}
+
+/** "Cargar de nuevo": abre Movimientos con el formulario del préstamo, la cuenta elegida y "Pedimos un préstamo". */
+function cargarPrestamoDeNuevo() {
+  const codigo = app.pmCuenta;
+  $('#dlg-prest-movs').close();
+  irA('movimientos');
+  app.sub = 'planilla';
+  renderMovimientos();
+  if (app.editando) cancelarEdicion();
+  app.tipo = 'prestamo';
+  $('#m-sentido').value = C.tipoDe(codigo) === 'pasivo' ? 'recibido' : 'dado';
+  renderForm();
+  $('#m-prestamo').value = codigo;
+  renderForm();
+  abrirFormCelular();
+  $('#m-concepto').focus();
+}
+
 function cronogramaDe(codigo) {
   return ((app.estado && app.estado.cronogramas) || []).filter((q) => q.prestamo === codigo).sort((a, b) => a.cuota - b.cuota);
 }
@@ -3229,6 +3348,7 @@ function renderPrestamos() {
       ${p.crono.length ? `<p class="nota">${p.crono.length} cuotas por ${plata(p.totalCuotas)} = capital ${plata(p.prestado)} + intereses y gastos <strong>${plata(p.intereses)}</strong></p>` : ''}
       ${prox}${avisoPrestamo(p, debemos)}${detallePrestamo(c.codigo, p, debemos)}
       <div class="botones">
+        <button type="button" class="secundario" data-prest-movs="${c.codigo}" title="Ver, editar y borrar todos los movimientos de este préstamo">🗂 Movimientos</button>
         ${hayScript ? `<button type="button" class="secundario" data-cronograma="${c.codigo}">📅 Cronograma</button>` : ''}
         ${debemos && q ? `<button type="button" class="primario" data-pagar-cuota="${c.codigo}">Pagar cuota ${q.cuota}</button>` : ''}
       </div></div>`;
@@ -4688,7 +4808,18 @@ function conectarEventos() {
     if (b) { cerrarMenuCuenta(); abrirCronograma(b.dataset.cronograma); }
     const p = e.target.closest('[data-pagar-cuota]');
     if (p) pagarCuota(p.dataset.pagarCuota);
+    const pm = e.target.closest('[data-prest-movs]');
+    if (pm) abrirMovsPrestamo(pm.dataset.prestMovs);
   });
+  $('#pm-lista').addEventListener('click', (e) => {
+    const t = e.target.closest('tr[data-id]');
+    if (!t) return;
+    if (e.target.closest('[data-pm-editar]')) editarDePrestamo(t.dataset.id, t.dataset.mes);
+    else if (e.target.closest('[data-pm-borrar]')) borrarDePrestamo(t.dataset.id);
+  });
+  $('#pm-borrar-todo').addEventListener('click', borrarTodoPrestamo);
+  $('#pm-cronograma').addEventListener('click', () => { const c = app.pmCuenta; $('#dlg-prest-movs').close(); abrirCronograma(c); });
+  $('#pm-cargar').addEventListener('click', cargarPrestamoDeNuevo);
   document.addEventListener('click', (e) => {
     const b = e.target.closest('[data-fechas-tarj]');
     if (b) { cerrarMenuCuenta(); abrirFechasResumenes(b.dataset.fechasTarj); }
