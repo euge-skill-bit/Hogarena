@@ -1731,9 +1731,12 @@ const ordenGrillas = new Map(); // clave de la grilla → { col, dir }
 // 2.37.2, pedido de la usuaria: el Diario arranca ordenado por N.º de asiento, del más nuevo al más viejo.
 ordenGrillas.set('#lista-diario', { col: 0, dir: -1 });
 
+/** Cuerpo que se ordena: el de los datos (en la Planilla de la PC, la fila de carga va en otro cuerpo aparte, arriba). */
+const cuerpoGrilla = (t) => t.querySelector('tbody:not(.fila-nueva)') || t.tBodies[0];
+
 function claveGrilla(t) {
   if (t.id) return '#' + t.id;
-  const tb = t.tBodies[0];
+  const tb = cuerpoGrilla(t);
   if (tb && tb.id) return '#' + tb.id;
   const cont = t.parentElement && t.parentElement.closest('[id]');
   return cont ? '#' + cont.id + ':' + Array.from(cont.querySelectorAll('table')).indexOf(t) : null;
@@ -1797,7 +1800,7 @@ function partesGrilla(tb, ncols) {
 }
 
 function aplicarOrdenGrilla(t, st) {
-  const tb = t.tBodies[0];
+  const tb = cuerpoGrilla(t);
   const filas = Array.from(tb.rows);
   if (!filas.length) return;
   filas.forEach((tr, i) => { if (tr._ordOriginal === undefined) tr._ordOriginal = i; });
@@ -1839,7 +1842,7 @@ function revisarGrillas() {
     });
     const st = ordenGrillas.get(claveGrilla(t));
     marcarEncabezado(t, st);
-    const tb = t.tBodies[0];
+    const tb = cuerpoGrilla(t);
     if (st && tb.rows.length && tb.rows[0]._ordOriginal === undefined) aplicarOrdenGrilla(t, st);
   });
 }

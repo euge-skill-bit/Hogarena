@@ -215,7 +215,7 @@ main { max-width: 1280px; margin: 0 auto; padding: 8px 28px 40px; }
 .tabla-mov tr.fila-edit select, .tabla-mov tr.fila-edit input { max-width: 100%; }
 .tabla-mov tr.fila-edit select[data-f="tipo"] { width: 100px; }
 .tabla-mov tr.fila-edit input[data-f="fecha"] { width: 126px; }
-.tabla-mov tr.fila-edit select[data-f="categoria"], .tabla-mov tr.fila-edit select[data-f="medio"], .tabla-mov tr.fila-edit select[data-f="sentido"] { width: 116px; }
+.tabla-mov tr.fila-edit select[data-f="rubro"], .tabla-mov tr.fila-edit select[data-f="categoria"], .tabla-mov tr.fila-edit select[data-f="medio"], .tabla-mov tr.fila-edit select[data-f="sentido"] { width: 116px; }
 .tabla-mov tr.fila-edit input[data-f="concepto"] { width: 100%; min-width: 130px; }
 .tabla-mov tr.fila-edit input[data-f="monto"] { width: 96px; text-align: right; }
 .tabla-mov tr.fila-edit input[data-f="cuotas"] { width: 58px; }

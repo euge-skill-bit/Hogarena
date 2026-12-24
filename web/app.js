@@ -2,7 +2,7 @@
 // App web sin compilación: habla con un Apps Script pegado a una planilla de Google Sheets.
 'use strict';
 
-const VERSION = '2.47.1';
+const VERSION = '2.47.2';
 // Versión mínima del script que esta app necesita (la manda `estado`).
 const VERSION_SCRIPT = 31;
 const LS_CONFIG = 'hog.config';
@@ -1698,19 +1698,17 @@ function listaMedioPara(t) {
 
 /** Cuentas que se pueden elegir en la columna Categoría según el tipo (la misma lista que el formulario). */
 function listaCuentaPara(v) {
-  if (v.tipo === 'gasto') return categoriasGasto();
-  if (v.tipo === 'ingreso') return categoriasIngreso();
+  if (v.tipo === 'gasto') return categoriasGasto().filter((c) => enRubro(c.codigo, v.rubro));
+  if (v.tipo === 'ingreso') return categoriasIngreso().filter((c) => enRubro(c.codigo, v.rubro));
   if (v.tipo === 'pago_tarjeta') return tarjetas();
   if (v.tipo === 'transferencia') return medios().concat(inversiones(), bienes(), deudas(), creditos());
   const raiz = v.sentido === 'dado' || v.sentido === 'cobro' ? '1' : '2';
   return prestamos().filter((c) => c.codigo.startsWith(raiz + '.'));
 }
 
-/** Rubro (segundo nivel) de una categoría, para mostrarlo al lado. */
-function rubroDe(codigo) {
-  const r = String(codigo || '').split('.').slice(0, 2).join('.');
-  return codigo && r !== codigo && cuenta(r) ? cuenta(r).nombre : '';
-}
+/** Código del rubro (segundo nivel) al que pertenece una categoría. */
+const rubroCod = (codigo) => (codigo ? String(codigo).split('.').slice(0, 2).join('.') : '');
+const enRubro = (codigo, rubro) => !rubro || codigo === rubro || String(codigo).startsWith(rubro + '.');
 
 function medioHabitual(tipo, lista) {
   const m = (leerLS(LS_ULTIMOS, {})[tipo] || {}).medio;
@@ -1731,13 +1729,25 @@ function valoresDeAsiento(a) {
 }
 
 /** Celdas de una fila editable (la de carga o la de un movimiento que se edita). */
+/** Opciones del campo Rubro: los rubros de gastos o de ingresos, por nombre. */
+function opcionesRubro(tipo, elegido) {
+  const lista = rubros(tipo === 'gasto' ? '5' : '4').filter((c) => c.codigo !== C.ARQUEO_FALTANTE && c.codigo !== C.ARQUEO_SOBRANTE)
+    .sort((a, b) => a.nombre.localeCompare(b.nombre, 'es', { sensitivity: 'base' }));
+  return '<option value="">Todos</option>' + lista.map((c) => `<option value="${esc(c.codigo)}"${c.codigo === elegido ? ' selected' : ''}>${esc(c.nombre)}</option>`).join('');
+}
+
 function celdasFila(v, esNueva) {
   const t = v.tipo;
   const sel = (f, html, etiqueta, extra) => `<select data-f="${f}" aria-label="${esc(etiqueta)}"${extra || ''}>${html}</select>`;
   const cuotasOk = t === 'gasto' || t === 'prestamo';
-  const rubro = t === 'prestamo'
+  const conRubro = t === 'gasto' || t === 'ingreso';
+  const rub = conRubro ? (v.rubro || rubroCod(v.categoria)) : '';
+  v = Object.assign({}, v, { rubro: rub });
+  const rubro = conRubro
+    ? sel('rubro', opcionesRubro(t, rub), 'Rubro')
+    : t === 'prestamo'
     ? sel('sentido', Object.keys(SENTIDOS).map((k) => `<option value="${k}"${k === v.sentido ? ' selected' : ''}>${SENTIDOS[k]}</option>`).join(''), '¿Qué pasó?')
-    : `<span data-rubro>${esc(t === 'gasto' || t === 'ingreso' ? rubroDe(v.categoria) : '')}</span>`;
+    : '';
   const lblMedio = t === 'prestamo' ? 'Cuenta' : ETIQUETAS[t].medio;
   const ok = esNueva ? 'Agregar' : 'Guardar';
   return `<td>${sel('tipo', TIPOS_CARGA.map((x) => `<option value="${x}"${x === t ? ' selected' : ''}>${TIPOS_MOV[x]}</option>`).join(''), 'Tipo de movimiento', esNueva ? '' : ' disabled title="Para cambiar el tipo, borrá el movimiento y cargalo de nuevo"')}</td>
@@ -1755,7 +1765,7 @@ function celdasFila(v, esNueva) {
 
 function leerFila(tr) {
   const g = (f) => { const el = tr.querySelector(`[data-f="${f}"]`); return el ? el.value : ''; };
-  return { tipo: g('tipo') || 'gasto', sentido: g('sentido') || 'recibido', fecha: g('fecha'), concepto: g('concepto'), monto: g('monto'),
+  return { tipo: g('tipo') || 'gasto', sentido: g('sentido') || 'recibido', rubro: g('rubro'), fecha: g('fecha'), concepto: g('concepto'), monto: g('monto'),
     categoria: g('categoria'), medio: g('medio'), cuotas: g('cuotas'), notas: g('notas') };
 }
 
@@ -1874,7 +1884,7 @@ function completarFila(tr) {
   const t = sinAcentos(v.concepto.trim());
   const c = t && ((app.estado && app.estado.conceptos) || []).find((x) => sinAcentos(x.concepto) === t);
   if (!c || !TIPOS_CARGA.includes(c.tipo)) return;
-  const nv = Object.assign({}, v, { tipo: c.tipo });
+  const nv = Object.assign({}, v, { tipo: c.tipo, rubro: '' });
   const cat = c.tipo === 'gasto' ? c.debe[0] : c.tipo === 'ingreso' ? c.haber[0] : c.tipo === 'pago_tarjeta' ? c.debe.find((x) => C.tipoDe(x) === 'pasivo') : c.tipo === 'transferencia' ? c.debe[0] : '';
   const med = c.tipo === 'ingreso' || c.tipo === 'gasto' ? (c.tipo === 'gasto' ? c.haber[0] : c.debe[0]) : c.haber[0];
   const esta = (lista, cod) => cod && lista.some((x) => x.codigo === cod);
@@ -1894,6 +1904,7 @@ function conectarGrilla() {
     if (f === 'tipo') {
       const v = leerFila(tr);
       v.categoria = '';
+      v.rubro = '';
       v.cuotas = '';
       if (!listaMedioPara(v.tipo).some((c) => c.codigo === v.medio)) v.medio = medioHabitual(v.tipo, listaMedioPara(v.tipo));
       pintarFila(tr, v, !tr.dataset.id);
@@ -1901,10 +1912,15 @@ function conectarGrilla() {
       const v = leerFila(tr);
       v.categoria = '';
       pintarFila(tr, v, !tr.dataset.id);
+    } else if (f === 'rubro') {
+      // Al elegir el rubro, la categoría muestra solo las suyas (y se vacía si era de otro rubro).
+      const v = leerFila(tr);
+      if (v.categoria && !enRubro(v.categoria, v.rubro)) v.categoria = '';
+      pintarFila(tr, v, !tr.dataset.id);
     } else if (f === 'categoria') {
-      const r = tr.querySelector('[data-rubro]');
-      const t = leerFila(tr).tipo;
-      if (r) r.textContent = t === 'gasto' || t === 'ingreso' ? rubroDe(e.target.value) : '';
+      // Al elegir una categoría, el rubro se completa solo.
+      const r = tr.querySelector('[data-f="rubro"]');
+      if (r && e.target.value) r.value = rubroCod(e.target.value);
     } else if (f === 'concepto') completarFila(tr);
   });
   tabla.addEventListener('keydown', (e) => {
