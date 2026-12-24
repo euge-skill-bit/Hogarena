@@ -211,14 +211,20 @@ main { max-width: 1280px; margin: 0 auto; padding: 8px 28px 40px; }
 .tabla-mov tr.fila-edit td.c-concepto { max-width: none; }
 .tabla-mov tr.fila-edit input, .tabla-mov tr.fila-edit select { width: 100%; min-width: 0; min-height: 36px; padding: 3px 6px; font-size: 13px; border: 1px solid var(--borde-fuerte); border-radius: 6px; background: #fff; color: var(--texto); }
 .tabla-mov tr.fila-edit input:focus, .tabla-mov tr.fila-edit select:focus { outline: 2px solid var(--acento); outline-offset: 0; }
-.tabla-mov tr.fila-edit input[data-f="fecha"] { min-width: 128px; }
-.tabla-mov tr.fila-edit input[data-f="monto"] { min-width: 112px; text-align: right; }
-.tabla-mov tr.fila-edit input[data-f="concepto"] { min-width: 170px; }
-.tabla-mov tr.fila-edit input[data-f="cuotas"] { min-width: 64px; }
-.tabla-mov tr.fila-edit input[data-f="notas"] { min-width: 120px; }
-.tabla-mov tr.fila-edit select { min-width: 120px; }
+.tabla-mov tr.fila-edit td { max-width: none; }
+.tabla-mov tr.fila-edit select, .tabla-mov tr.fila-edit input { max-width: 100%; }
+.tabla-mov tr.fila-edit select[data-f="tipo"] { width: 100px; }
+.tabla-mov tr.fila-edit input[data-f="fecha"] { width: 126px; }
+.tabla-mov tr.fila-edit select[data-f="categoria"], .tabla-mov tr.fila-edit select[data-f="medio"], .tabla-mov tr.fila-edit select[data-f="sentido"] { width: 116px; }
+.tabla-mov tr.fila-edit input[data-f="concepto"] { width: 100%; min-width: 130px; }
+.tabla-mov tr.fila-edit input[data-f="monto"] { width: 96px; text-align: right; }
+.tabla-mov tr.fila-edit input[data-f="cuotas"] { width: 58px; }
+.tabla-mov tr.fila-edit input[data-f="notas"] { width: 88px; }
 .tabla-mov tr.fila-edit input:disabled, .tabla-mov tr.fila-edit select:disabled { background: #EEF0F3; color: var(--suave); }
 .tabla-mov tr.fila-edit .acciones { display: flex; gap: 6px; align-items: center; border-bottom: 0; }
+/* Los botones de la fila quedan siempre a la vista, aunque haya que desplazar la grilla hacia los costados. */
+.tabla-mov tr.fila-edit td.acciones { position: sticky; right: 0; z-index: 1; box-shadow: -8px 0 8px -8px rgba(16, 24, 40, .25); }
+.tabla-mov tr.fila-edit button.icono-fila { min-width: 36px; padding: 0; }
 .tabla-mov tr.fila-edit button.chico { min-height: 36px; padding: 0 12px; font-size: 13px; white-space: nowrap; }
 .tabla-mov tr.guardando td { opacity: .55; }
 .acciones { white-space: nowrap; text-align: right; }

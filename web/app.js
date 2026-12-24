@@ -2,7 +2,7 @@
 // App web sin compilación: habla con un Apps Script pegado a una planilla de Google Sheets.
 'use strict';
 
-const VERSION = '2.47.0';
+const VERSION = '2.47.1';
 // Versión mínima del script que esta app necesita (la manda `estado`).
 const VERSION_SCRIPT = 31;
 const LS_CONFIG = 'hog.config';
@@ -1750,7 +1750,7 @@ function celdasFila(v, esNueva) {
     <td><input data-f="cuotas" maxlength="7" value="${esc(v.cuotas)}" placeholder="${cuotasOk ? 'ej. 6' : ''}" aria-label="Cuotas"${cuotasOk ? '' : ' disabled'}></td>
     <td><input data-f="notas" maxlength="200" value="${esc(v.notas)}" aria-label="Notas"></td>
     <td>${esc(config.nombre || '')}</td>
-    <td class="acciones"><button type="button" class="primario chico" data-fila-ok>${ok}</button>${esNueva ? '' : '<button type="button" class="secundario chico" data-fila-cancel>Cancelar</button>'}<button type="button" class="secundario chico" data-fila-mas title="Pasar a formulario completo: moneda extranjera, intereses, vencimiento…">Más…</button></td>`;
+    <td class="acciones"><button type="button" class="primario chico" data-fila-ok>${ok}</button>${esNueva ? '' : '<button type="button" class="secundario chico icono-fila" data-fila-cancel aria-label="Cancelar (Esc)" title="Cancelar (Esc)">✕</button>'}<button type="button" class="secundario chico icono-fila" data-fila-mas aria-label="Más opciones: formulario completo" title="Más opciones: pasa a formulario completo (moneda extranjera, intereses, vencimiento…)">⋯</button></td>`;
 }
 
 function leerFila(tr) {
