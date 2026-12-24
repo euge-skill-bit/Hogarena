@@ -2,7 +2,7 @@
 // App web sin compilación: habla con un Apps Script pegado a una planilla de Google Sheets.
 'use strict';
 
-const VERSION = '2.47.4';
+const VERSION = '2.47.5';
 // Versión mínima del script que esta app necesita (la manda `estado`).
 const VERSION_SCRIPT = 31;
 const LS_CONFIG = 'hog.config';
@@ -1780,8 +1780,13 @@ function pintarFila(tr, v, esNueva) {
 function renderFilaNueva() {
   const tb = $('#fila-nueva');
   if (!tb) return;
-  if (!modoGrilla()) { tb.hidden = true; tb.innerHTML = ''; return; }
-  tb.hidden = app.sub !== 'planilla' || $('#form-mov').classList.contains('abierto') || !app.estado || enAnio();
+  const aviso = $('#fila-aviso');
+  if (!modoGrilla()) { tb.hidden = true; tb.innerHTML = ''; aviso.hidden = true; return; }
+  const visible = app.sub === 'planilla' && !!app.estado && !enAnio();
+  // Con el formulario abierto la fila no se usa (se pisarían): en su lugar va un aviso con el botón para cerrarlo.
+  const panel = $('#form-mov').classList.contains('abierto');
+  aviso.hidden = !(visible && panel);
+  tb.hidden = !visible || panel;
   if (tb.hidden) return;
   const firma = cuentas().map((c) => c.codigo + '|' + c.nombre + '|' + c.activa).join(';');
   let tr = tb.querySelector('tr');
@@ -1936,6 +1941,12 @@ function conectarGrilla() {
     }
   });
   tabla.addEventListener('click', (e) => {
+    if (e.target.closest('[data-fila-cerrar-form]')) {
+      if (app.editando) cancelarEdicion(); else cerrarFormCelular();
+      const c = $('#fila-nueva [data-f="concepto"]');
+      if (c) c.focus();
+      return;
+    }
     const tr = e.target.closest('tr.fila-edit');
     if (!tr) return;
     if (e.target.closest('[data-fila-ok]')) confirmarFila(tr);
