@@ -1007,8 +1007,12 @@ async function dialogoFactura(base = {}) {
   $('#venc-debito').disabled = pagada;
   $('#venc-medio').disabled = pagada;
   $('#venc-notas').value = base.notas || '';
-  // Varios vencimientos de una vez: solo al anotar una factura nueva.
-  $('#venc-extra').hidden = !!base.id;
+  // Varios vencimientos de una vez: al anotar una factura nueva y también al modificar una que está pendiente
+  // (la actual se modifica y cada fecha agregada crea otra factura igual). No en las pagadas ni en las de un mes cerrado.
+  $('#venc-extra').hidden = pagada || cerrado;
+  $('#venc-extra-nota').textContent = base.id
+    ? 'Para lo que se paga varias veces por mes o en fechas que cambian (por ejemplo, las sesiones de psicología). Esta factura se modifica y cada fecha que agregues crea otra factura nueva igual a esta; si el monto es distinto, escribilo.'
+    : 'Para lo que se paga varias veces por mes o en fechas que cambian (por ejemplo, las sesiones de psicología). Cada fecha que agregues crea otra factura igual a esta; si el monto es distinto, escribilo.';
   $('#venc-extra-lista').innerHTML = '';
   $('#venc-extra-agregar').onclick = () => {
     $('#venc-extra-lista').insertAdjacentHTML('beforeend', `<div class="fila-campos venc-extra-fila">

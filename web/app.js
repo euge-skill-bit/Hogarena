@@ -2,7 +2,7 @@
 // App web sin compilación: habla con un Apps Script pegado a una planilla de Google Sheets.
 'use strict';
 
-const VERSION = '2.49.1';
+const VERSION = '2.50.1';
 // Versión mínima del script que esta app necesita (la manda `estado`).
 const VERSION_SCRIPT = 31;
 const LS_CONFIG = 'hog.config';
@@ -1049,7 +1049,7 @@ function renderDiario(lista) {
     const accion = formal || enAnio() || a.lineas.some((l) => l.pendiente) ? ''
       : !cerrado ? '<button class="icono" data-borrar aria-label="Borrar asiento" title="Borrar asiento">🗑</button>'
       : anulable(a) && (app.estado.version || 0) >= 15 ? '<button class="icono" data-anular aria-label="Anular con contraasiento" title="Anular con contraasiento">⊘</button>' : '';
-    return filas + `<tr data-id="${esc(a.id)}"><td></td><td></td><td class="nota" colspan="2">${esc(a.concepto)}${a.notas ? ' · ' + esc(a.notas) : ''}${etiquetaAnulado(a)}</td><td class="acciones num">${accion}</td></tr>`;
+    return filas + `<tr data-id="${esc(a.id)}"><td></td><td></td><td class="nota" colspan="2">${esc(a.concepto)}${a.notas ? ' · ' + esc(a.notas) : ''}${etiquetaAnulado(a)}${chipsRelacionados(a)}</td><td class="acciones num">${accion}</td></tr>`;
   }).join('') || '<tr><td colspan="5" class="vacio">No hay asientos para mostrar.</td></tr>';
   $('#diario-debe').textContent = plata(C.pesos(debe)).slice(2);
   $('#diario-haber').textContent = plata(C.pesos(haber)).slice(2);

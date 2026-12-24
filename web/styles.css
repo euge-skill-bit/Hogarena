@@ -1203,3 +1203,17 @@ summary .ayuda-i { margin-left: 8px; }
   .ayuda-barra button { flex: 1 1 100%; }
 }
 #ayuda-todo { white-space: nowrap; }
+
+/* Asientos relacionados: chips en el Diario y circuito (2.50.0) */
+.rel-chip { display: inline-flex; align-items: center; min-height: 26px; padding: 0 10px; margin: 2px 0 2px 4px; border: 1px solid var(--acento); border-radius: 13px; background: var(--acento-suave); color: var(--acento-hover); font-size: 12.5px; font-weight: 600; cursor: pointer; }
+.rel-chip:hover { background: var(--acento); color: #fff; }
+.rel-chip:focus-visible { outline: 2px solid var(--acento); outline-offset: 2px; }
+.cir-paso { margin-bottom: 14px; }
+.cir-paso h3 { margin: 0 0 2px; font-size: 15px; display: flex; align-items: center; gap: 8px; }
+.cir-paso.actual .tabla-caja { border-color: var(--acento); box-shadow: 0 0 0 2px var(--acento-suave); }
+.cir-n { display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; border-radius: 50%; background: var(--acento); color: #fff; font-size: 12.5px; }
+.cir-resultado { margin-top: 6px; padding: 10px 14px; border-radius: 10px; background: var(--acento-suave); border: 1px solid var(--acento); }
+.cir-resultado p { margin: 2px 0; font-weight: 600; }
+#dlg-circuito .dlg-cuerpo { max-height: 85vh; overflow: auto; }
+.rel-chip.rel-abierto { border-color: var(--gasto); background: var(--aviso); color: var(--gasto); }
+.rel-chip.rel-abierto:hover { background: var(--gasto); color: #fff; }

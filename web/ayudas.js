@@ -38,7 +38,7 @@ const AYUDAS_CTX = {
   },
   'factura-varios': {
     t: 'Varios vencimientos',
-    x: 'Para lo que se paga más de una vez por mes o en fechas que cambian, por ejemplo las sesiones de psicología. Cada fecha que agregues crea otra factura igual; si el monto es distinto, escribilo. Solo aparece al anotar una factura nueva.',
+    x: 'Para lo que se paga más de una vez por mes o en fechas que cambian, por ejemplo las sesiones de psicología. Cada fecha que agregues crea otra factura igual; si el monto es distinto, escribilo. Aparece al anotar una factura nueva y también al modificar una pendiente (se modifica esa y las fechas agregadas crean facturas nuevas).',
   },
   flujo: {
     t: '¿Llegamos a fin de mes?',
