@@ -2,7 +2,7 @@
 // App web sin compilación: habla con un Apps Script pegado a una planilla de Google Sheets.
 'use strict';
 
-const VERSION = '2.51.1';
+const VERSION = '2.51.2';
 // Versión mínima del script que esta app necesita (la manda `estado`).
 const VERSION_SCRIPT = 31;
 const LS_CONFIG = 'hog.config';
@@ -3332,10 +3332,17 @@ function datosPrestamo(codigo) {
 
 function renderPrestamos() {
   const sec = $('#ind-prestamos-sec');
-  const lista = prestamos().filter((c) => C.centavos(movPrestamo(c.codigo).prestado));
-  sec.hidden = !lista.length;
-  if (!lista.length) return;
+  // Se ven todos los préstamos creados (2.51.2, pedido de la usuaria: no encontraba la sección porque todavía no tenía saldo).
+  const todos = prestamos();
+  const lista = todos.filter((c) => C.centavos(movPrestamo(c.codigo).prestado));
+  const sinSaldo = todos.filter((c) => !lista.includes(c));
+  sec.hidden = !todos.length;
+  if (!todos.length) return;
   const hayScript = !!app.estado.cronogramas;
+  const tarjetaVacia = (c) => `<div class="prest-tarjeta"><h3>${esc(c.nombre)}</h3>
+      <p class="nota">Todavía no tiene saldo. Si es un préstamo que ya venía de antes, cargá el capital que falta pagar como saldo inicial (y después el cronograma con las cuotas que faltan). Si lo pedís ahora, cargalo en Movimientos como "Pedimos un préstamo".</p>
+      <div class="botones">${puedeSaldoInicial(c) ? `<button type="button" class="primario" data-saldo-inicial="${c.codigo}">⊕ Saldo inicial</button>` : ''}
+        ${hayScript ? `<button type="button" class="secundario" data-cronograma="${c.codigo}">📅 Cronograma</button>` : ''}</div></div>`;
   $('#ind-prestamos').innerHTML = lista.map((c) => {
     const p = datosPrestamo(c.codigo);
     const debemos = C.tipoDe(c.codigo) === 'pasivo';
@@ -3352,7 +3359,7 @@ function renderPrestamos() {
         ${hayScript ? `<button type="button" class="secundario" data-cronograma="${c.codigo}">📅 Cronograma</button>` : ''}
         ${debemos && q ? `<button type="button" class="primario" data-pagar-cuota="${c.codigo}">Pagar cuota ${q.cuota}</button>` : ''}
       </div></div>`;
-  }).join('') + (hayScript ? '' : '<p class="nota">Para cargar el cronograma de cuotas hay que actualizar el script de la planilla (versión 10).</p>');
+  }).join('') + sinSaldo.map(tarjetaVacia).join('') + (hayScript ? '' : '<p class="nota">Para cargar el cronograma de cuotas hay que actualizar el script de la planilla (versión 10).</p>');
 }
 
 /**
