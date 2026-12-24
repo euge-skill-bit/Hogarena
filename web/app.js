@@ -2,7 +2,7 @@
 // App web sin compilación: habla con un Apps Script pegado a una planilla de Google Sheets.
 'use strict';
 
-const VERSION = '2.46.8';
+const VERSION = '2.47.0';
 // Versión mínima del script que esta app necesita (la manda `estado`).
 const VERSION_SCRIPT = 31;
 const LS_CONFIG = 'hog.config';
@@ -44,6 +44,8 @@ const app = {
   pin: sessionStorage.getItem(SS_PIN) || '',
   deshacer: null,
   pendientes: 0,
+  filaEdit: null,        // id del movimiento que se edita en la grilla (PC)
+  filaActiva: null,      // fila de la grilla que se está guardando (para mostrar los errores ahí)
 };
 
 let config = leerLS(LS_CONFIG, {});
@@ -833,6 +835,7 @@ function renderMovimientos() {
   renderFiltros();
   renderAtajos();
   renderForm();
+  renderFilaNueva();
   const lista = filtrados();
   $$('#v-movimientos .segmentado[role="tablist"] button').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.sub === app.sub)));
   $('#sub-planilla').hidden = app.sub !== 'planilla';
@@ -857,6 +860,9 @@ function renderMovimientos() {
   if (app.sub === 'planilla') renderPlanilla(lista);
   if (app.sub === 'diario') renderDiario(lista);
   if (app.sub === 'mayor') renderMayor();
+  const bm = $('#btn-modo');
+  bm.hidden = esCelular();
+  bm.textContent = modoGrilla() ? '▦ Cargar en la grilla' : '▭ Cargar con el formulario';
   $('#fab-voz').hidden = !Voz.disponible();
   $('#btn-dictar').hidden = !Voz.disponible();
   $('#btn-dictar-barra').hidden = !Voz.disponible();
@@ -968,8 +974,13 @@ function iconoTile(titulo) {
 function renderPlanilla(lista) {
   const anio = enAnio();
   const cerrado = mesCerrado(app.mes);
+  // Si hay una fila en edición en la grilla, se conserva lo que se había escrito aunque la lista se vuelva a dibujar.
+  const filaAbierta = app.filaEdit ? $$('#lista-mov tr.fila-edit').find((x) => x.dataset.id === app.filaEdit) : null;
+  const guardada = filaAbierta ? leerFila(filaAbierta) : null;
+  const foco = filaAbierta && filaAbierta.contains(document.activeElement) ? document.activeElement.dataset.f : null;
   $('#lista-mov').innerHTML = lista.map((d) => {
     const a = d.a;
+    if (app.filaEdit === a.id && modoGrilla() && !cerrado) return `<tr data-id="${esc(a.id)}" class="fila-edit editando">${celdasFila(guardada || valoresDeAsiento(a), false)}</tr>`;
     const pend = a.lineas.some((l) => l.pendiente);
     const editable = !cerrado && ['gasto', 'ingreso', 'pago_tarjeta', 'transferencia', 'prestamo'].includes(a.tipo);
     const detalle = [fechaCorta(a.fecha), d.categoria || d.rubro, d.medio, a.usuario].filter(Boolean).join(' · ');
@@ -988,6 +999,11 @@ function renderPlanilla(lista) {
       <td class="acciones">${anio ? '' : editable ? '<button class="icono" data-editar aria-label="Editar">✎</button>' : ''}${anio ? '' : !cerrado ? '<button class="icono" data-borrar aria-label="Borrar">🗑</button>' : anulable(a) && (app.estado.version || 0) >= 15 ? '<button class="icono" data-anular aria-label="Anular con contraasiento" title="Anular con contraasiento">⊘</button>' : ''}</td>
     </tr>`;
   }).join('');
+  if (app.filaEdit) {
+    const tr = $$('#lista-mov tr.fila-edit').find((x) => x.dataset.id === app.filaEdit);
+    if (!tr) app.filaEdit = null;
+    else if (foco && tr.querySelector(`[data-f="${foco}"]`)) tr.querySelector(`[data-f="${foco}"]`).focus();
+  }
   let gastos = 0;
   let ingresos = 0;
   // Las devoluciones restan: una devolución de gasto baja los gastos y una de ingreso baja los ingresos.
@@ -1161,7 +1177,7 @@ function renderForm() {
   if (t === 'gasto' || t === 'ingreso') {
     $('#m-categoria').innerHTML = opcionesAgrupadas(t === 'gasto' ? categoriasGasto() : categoriasIngreso(), cat, 'Elegí…');
   }
-  const listaMedio = t === 'gasto' ? medios().concat(tarjetas(), deudas(), creditos()) : t === 'transferencia' ? medios().concat(inversiones(), bienes(), creditos()) : t === 'ingreso' ? medios().concat(inversiones(), creditos()) : medios();
+  const listaMedio = listaMedioPara(t);
   $('#m-medio').innerHTML = opcionesAgrupadas(listaMedio, med, 'Elegí…', true);
   if (t === 'pago_tarjeta') $('#m-destino').innerHTML = opcionesAgrupadas(tarjetas(), des, 'Elegí…');
   if (t === 'transferencia') $('#m-destino').innerHTML = opcionesAgrupadas(medios().concat(inversiones(), bienes(), deudas(), creditos()), des, 'Elegí…');
@@ -1466,6 +1482,14 @@ async function guardarMovimiento(otro) {
 
 function errorForm(sel, msg) {
   toast(msg, true);
+  // Si se está guardando desde la grilla, el cursor va al campo de la fila y no al formulario (que está cerrado).
+  if (app.filaActiva) {
+    const f = { '#m-fecha': 'fecha', '#m-concepto': 'concepto', '#m-monto': 'monto', '#m-categoria': 'categoria', '#m-destino': 'categoria',
+      '#m-prestamo': 'categoria', '#m-medio': 'medio', '#m-fondeo': 'medio' }[sel];
+    const campo = f && app.filaActiva.querySelector(`[data-f="${f}"]`);
+    if (campo) campo.focus();
+    return false;
+  }
   const el = $(sel);
   if (el) el.focus();
   return false;
@@ -1502,7 +1526,7 @@ function asientoPorId(id) {
   return C.agrupar(app.estado.asientos).find((a) => a.id === id);
 }
 
-function editar(id) {
+function editar(id, enPanel) {
   if (enAnio()) { toast('Estás viendo todo el año: para modificar, elegí el mes del movimiento.', true); return; }
   const a = asientoPorId(id);
   if (!a) return;
@@ -1512,6 +1536,16 @@ function editar(id) {
   if (fac && !mesCerrado(a.fecha.slice(0, 7))) { toast('Es el pago de una factura: si está mal, borralo (la factura vuelve a quedar pendiente) y pagala de nuevo desde Facturas a pagar.', true); return; }
   if (mesCerrado(a.fecha.slice(0, 7))) { anular(id); return; }
   if (!ETIQUETAS[a.tipo]) { toast('Los asientos de apertura, ajuste y arqueo no se editan: borralo y volvé a cargarlo.', true); return; }
+  if (modoGrilla() && !enPanel) return editarEnFila(a);
+  app.filaEdit = null;
+  cargarEnForm(a);
+  abrirFormCelular();
+  $('#form-mov').scrollIntoView({ block: 'nearest' });
+  $('#m-monto').focus();
+}
+
+/** Completa el formulario con un movimiento existente y lo deja "en edición". */
+function cargarEnForm(a) {
   const m = C.leerLineas(a.tipo, a.lineas, esPrestamo);
   app.tipo = a.tipo;
   app.editando = { id: a.id, numero: a.numero, nro: a.nro, fecha: a.fecha, concepto: a.concepto, tipo: a.tipo, cuotas: a.cuotas, notas: a.notas,
@@ -1537,9 +1571,6 @@ function editar(id) {
   $('#m-montoorig').value = lm ? formato.format(Number(lm.montoOrig)) : '';
   $('#m-cotiz').value = lm ? formato.format(Number(lm.cotizacion)) : '';
   renderForm();
-  abrirFormCelular();
-  $('#form-mov').scrollIntoView({ block: 'nearest' });
-  $('#m-monto').focus();
 }
 
 function cancelarEdicion() {
@@ -1605,6 +1636,7 @@ function esCelular() {
 function abrirFormCelular() {
   $('#form-mov').classList.add('abierto');
   botonNuevo(true);
+  renderFilaNueva();
   if (esCelular()) document.body.style.overflow = 'hidden';
 }
 /** El botón de la barra abre y cierra el formulario (pedido de la usuaria: tocarlo de nuevo lo cierra). */
@@ -1625,6 +1657,7 @@ function cerrarFormCelular() {
   const estabaAbierto = $('#form-mov').classList.contains('abierto');
   $('#form-mov').classList.remove('abierto');
   botonNuevo(false);
+  renderFilaNueva();
   $('#barra-nuevo').hidden = app.sub !== 'planilla';
   document.body.style.overflow = '';
   if (estabaAbierto && !esCelular() && $('#form-mov').contains(document.activeElement)) $('#btn-abrir-form').focus();
@@ -1632,8 +1665,274 @@ function cerrarFormCelular() {
 function nuevoMovimiento() {
   if (app.vista !== 'movimientos') irA('movimientos');
   if (app.sub !== 'planilla') { app.sub = 'planilla'; renderMovimientos(); }
+  // En la grilla, "Nuevo movimiento" lleva el cursor a la fila de carga (el formulario queda para Ticket, Dictar y "Más…").
+  if (modoGrilla() && !$('#form-mov').classList.contains('abierto')) {
+    renderFilaNueva();
+    const c = $('#fila-nueva [data-f="concepto"]');
+    if (c) { c.scrollIntoView({ block: 'nearest' }); c.focus(); }
+    return;
+  }
   abrirFormCelular();
   $('#m-concepto').focus();
+}
+
+
+// ───────────────────────── Carga en la grilla (PC) ─────────────────────────
+//
+// En la PC la primera fila de la planilla es la de carga y cualquier movimiento se edita en su propia fila, como en una hoja
+// de cálculo. Por debajo se usa el mismo guardado del formulario (`guardarMovimiento`), así las reglas contables, la cola sin
+// conexión, el Historial y el Deshacer son los mismos. Lo que no entra en celdas (moneda extranjera, intereses, fondeo) se
+// completa con "Más…", que pasa lo escrito al formulario. En el celular no hay grilla: sigue el formulario de siempre.
+
+const LS_MODO = 'hog.modoCarga';
+const TIPOS_CARGA = ['gasto', 'ingreso', 'pago_tarjeta', 'transferencia', 'prestamo'];
+const SENTIDOS = { recibido: 'Pedimos un préstamo', devolucion: 'Pagamos una cuota', dado: 'Le prestamos plata', cobro: 'Nos devolvieron' };
+const ROTULO_CUENTA = { gasto: 'Categoría', ingreso: 'Categoría', pago_tarjeta: 'Tarjeta', transferencia: 'Entra en', prestamo: 'Préstamo' };
+const CAMPO_CUENTA = { gasto: '#m-categoria', ingreso: '#m-categoria', pago_tarjeta: '#m-destino', transferencia: '#m-destino', prestamo: '#m-prestamo' };
+
+const modoGrilla = () => !esCelular() && localStorage.getItem(LS_MODO) !== 'formulario';
+
+function listaMedioPara(t) {
+  return t === 'gasto' ? medios().concat(tarjetas(), deudas(), creditos()) : t === 'transferencia' ? medios().concat(inversiones(), bienes(), creditos()) : t === 'ingreso' ? medios().concat(inversiones(), creditos()) : medios();
+}
+
+/** Cuentas que se pueden elegir en la columna Categoría según el tipo (la misma lista que el formulario). */
+function listaCuentaPara(v) {
+  if (v.tipo === 'gasto') return categoriasGasto();
+  if (v.tipo === 'ingreso') return categoriasIngreso();
+  if (v.tipo === 'pago_tarjeta') return tarjetas();
+  if (v.tipo === 'transferencia') return medios().concat(inversiones(), bienes(), deudas(), creditos());
+  const raiz = v.sentido === 'dado' || v.sentido === 'cobro' ? '1' : '2';
+  return prestamos().filter((c) => c.codigo.startsWith(raiz + '.'));
+}
+
+/** Rubro (segundo nivel) de una categoría, para mostrarlo al lado. */
+function rubroDe(codigo) {
+  const r = String(codigo || '').split('.').slice(0, 2).join('.');
+  return codigo && r !== codigo && cuenta(r) ? cuenta(r).nombre : '';
+}
+
+function medioHabitual(tipo, lista) {
+  const m = (leerLS(LS_ULTIMOS, {})[tipo] || {}).medio;
+  return m && lista.some((c) => c.codigo === m) ? m : '';
+}
+
+function valoresNuevos(tipo) {
+  return { tipo, sentido: 'recibido', fecha: fechaPorDefecto(), concepto: '', monto: '', categoria: '', medio: medioHabitual(tipo, listaMedioPara(tipo)), cuotas: '', notas: '' };
+}
+
+function valoresDeAsiento(a) {
+  const m = C.leerLineas(a.tipo, a.lineas, esPrestamo);
+  const cuentaVar = a.tipo === 'gasto' || a.tipo === 'ingreso' ? m.categoria : a.tipo === 'prestamo' ? m.prestamo : m.destino;
+  // Si el medio se pagó con un instrumento (débito automático, tarjeta de débito…), la opción lleva "cuenta~instrumento".
+  const inst = a.lineas.find((l) => l.cuenta === m.medio && l.instrumento);
+  return { tipo: a.tipo, sentido: m.sentido || 'recibido', fecha: a.fecha, concepto: a.concepto, monto: formato.format(m.monto),
+    categoria: cuentaVar || '', medio: inst ? m.medio + '~' + inst.instrumento : (m.medio || ''), cuotas: a.cuotas || '', notas: a.notas || '' };
+}
+
+/** Celdas de una fila editable (la de carga o la de un movimiento que se edita). */
+function celdasFila(v, esNueva) {
+  const t = v.tipo;
+  const sel = (f, html, etiqueta, extra) => `<select data-f="${f}" aria-label="${esc(etiqueta)}"${extra || ''}>${html}</select>`;
+  const cuotasOk = t === 'gasto' || t === 'prestamo';
+  const rubro = t === 'prestamo'
+    ? sel('sentido', Object.keys(SENTIDOS).map((k) => `<option value="${k}"${k === v.sentido ? ' selected' : ''}>${SENTIDOS[k]}</option>`).join(''), '¿Qué pasó?')
+    : `<span data-rubro>${esc(t === 'gasto' || t === 'ingreso' ? rubroDe(v.categoria) : '')}</span>`;
+  const lblMedio = t === 'prestamo' ? 'Cuenta' : ETIQUETAS[t].medio;
+  const ok = esNueva ? 'Agregar' : 'Guardar';
+  return `<td>${sel('tipo', TIPOS_CARGA.map((x) => `<option value="${x}"${x === t ? ' selected' : ''}>${TIPOS_MOV[x]}</option>`).join(''), 'Tipo de movimiento', esNueva ? '' : ' disabled title="Para cambiar el tipo, borrá el movimiento y cargalo de nuevo"')}</td>
+    <td><input data-f="fecha" type="date" value="${esc(v.fecha)}" aria-label="Fecha"></td>
+    <td>${rubro}</td>
+    <td>${sel('categoria', opcionesAgrupadas(listaCuentaPara(v), v.categoria, 'Elegí…'), ROTULO_CUENTA[t])}</td>
+    <td class="c-concepto"><input data-f="concepto" list="lista-conceptos" maxlength="100" value="${esc(v.concepto)}" placeholder="Concepto" aria-label="Concepto" autocomplete="off"></td>
+    <td class="num c-monto"><input data-f="monto" inputmode="decimal" value="${esc(v.monto)}" placeholder="$ 0,00" aria-label="Monto" autocomplete="off"></td>
+    <td>${sel('medio', opcionesAgrupadas(listaMedioPara(t), v.medio, 'Elegí…', true), lblMedio)}</td>
+    <td><input data-f="cuotas" maxlength="7" value="${esc(v.cuotas)}" placeholder="${cuotasOk ? 'ej. 6' : ''}" aria-label="Cuotas"${cuotasOk ? '' : ' disabled'}></td>
+    <td><input data-f="notas" maxlength="200" value="${esc(v.notas)}" aria-label="Notas"></td>
+    <td>${esc(config.nombre || '')}</td>
+    <td class="acciones"><button type="button" class="primario chico" data-fila-ok>${ok}</button>${esNueva ? '' : '<button type="button" class="secundario chico" data-fila-cancel>Cancelar</button>'}<button type="button" class="secundario chico" data-fila-mas title="Pasar a formulario completo: moneda extranjera, intereses, vencimiento…">Más…</button></td>`;
+}
+
+function leerFila(tr) {
+  const g = (f) => { const el = tr.querySelector(`[data-f="${f}"]`); return el ? el.value : ''; };
+  return { tipo: g('tipo') || 'gasto', sentido: g('sentido') || 'recibido', fecha: g('fecha'), concepto: g('concepto'), monto: g('monto'),
+    categoria: g('categoria'), medio: g('medio'), cuotas: g('cuotas'), notas: g('notas') };
+}
+
+/** Vuelve a dibujar las celdas de una fila (por ejemplo al cambiar el tipo), sin perder el cursor. */
+function pintarFila(tr, v, esNueva) {
+  const f = tr.contains(document.activeElement) ? document.activeElement.dataset.f : null;
+  tr.innerHTML = celdasFila(v, esNueva);
+  if (f) { const el = tr.querySelector(`[data-f="${f}"]`); if (el) el.focus(); }
+}
+
+/** Muestra (o esconde) la fila de carga de arriba; si ya está, solo la actualiza sin pisar lo que se esté escribiendo. */
+function renderFilaNueva() {
+  const tb = $('#fila-nueva');
+  if (!tb) return;
+  if (!modoGrilla()) { tb.hidden = true; tb.innerHTML = ''; return; }
+  tb.hidden = app.sub !== 'planilla' || $('#form-mov').classList.contains('abierto') || !app.estado || enAnio();
+  if (tb.hidden) return;
+  const firma = cuentas().map((c) => c.codigo + '|' + c.nombre + '|' + c.activa).join(';');
+  let tr = tb.querySelector('tr');
+  if (!tr) {
+    tr = document.createElement('tr');
+    tr.className = 'fila-edit fila-nueva-tr';
+    tb.appendChild(tr);
+    pintarFila(tr, valoresNuevos('gasto'), true);
+  } else if (tr.dataset.firma !== firma) pintarFila(tr, leerFila(tr), true);
+  else if (tr.dataset.mes !== app.mes) tr.querySelector('[data-f="fecha"]').value = fechaPorDefecto();
+  tr.dataset.firma = firma;
+  tr.dataset.mes = app.mes;
+}
+
+function reiniciarFilaNueva(tr, v) {
+  pintarFila(tr, Object.assign(valoresNuevos(v.tipo), { fecha: v.fecha, medio: v.medio, sentido: v.sentido }), true);
+  const c = tr.querySelector('[data-f="concepto"]');
+  if (c) c.focus();
+}
+
+function editarEnFila(a) {
+  const m = C.leerLineas(a.tipo, a.lineas, esPrestamo);
+  const conMoneda = a.lineas.some((l) => l.moneda && Number(l.montoOrig));
+  if (conMoneda || m.impuestos) {
+    toast(`Este movimiento tiene ${conMoneda ? 'moneda extranjera' : 'intereses o impuestos'}: se edita en el formulario.`);
+    return editar(a.id, true);
+  }
+  app.filaEdit = a.id;
+  renderPlanilla(filtrados());
+  const tr = $$('#lista-mov tr.fila-edit').find((x) => x.dataset.id === a.id);
+  if (!tr) return;
+  tr.scrollIntoView({ block: 'nearest' });
+  tr.querySelector('[data-f="monto"]').focus();
+}
+
+function cancelarFila(tr) {
+  if (tr.dataset.id) { app.filaEdit = null; renderPlanilla(filtrados()); } else reiniciarFilaNueva(tr, leerFila(tr));
+}
+
+/** Pasa lo escrito en la fila a los campos del formulario (que sigue siendo el que arma y valida el asiento). */
+function volcarFila(v) {
+  app.tipo = v.tipo;
+  $('#m-sentido').value = v.sentido || 'recibido';
+  renderForm();
+  $('#m-fecha').value = v.fecha;
+  $('#m-concepto').value = v.concepto.trim();
+  $('#m-monto').value = v.monto;
+  $(CAMPO_CUENTA[v.tipo]).value = v.categoria;
+  $('#m-medio').value = v.medio;
+  $('#m-cuotas').value = v.cuotas;
+  $('#m-notas').value = v.notas;
+  renderForm();
+}
+
+/** Prepara el formulario con lo de la fila: el movimiento que se edita (si lo hay) y encima lo escrito en la fila. */
+function formularioDesdeFila(tr) {
+  const id = tr.dataset.id;
+  const a = id ? asientoPorId(id) : null;
+  if (a) cargarEnForm(a); else limpiarForm();
+  volcarFila(leerFila(tr));
+}
+
+/** "Más…": abre el formulario completo con lo escrito en la fila. */
+function masDesdeFila(tr, yaCargado) {
+  const v = leerFila(tr);
+  if (!yaCargado) formularioDesdeFila(tr);
+  if (tr.dataset.id) { app.filaEdit = null; renderPlanilla(filtrados()); } else reiniciarFilaNueva(tr, v);
+  abrirFormCelular();
+  $('#form-mov').scrollIntoView({ block: 'nearest' });
+  $('#m-concepto').focus();
+}
+
+async function confirmarFila(tr) {
+  if (tr.classList.contains('guardando')) return;
+  const v = leerFila(tr);
+  if (tr.dataset.id && !asientoPorId(tr.dataset.id)) { cancelarFila(tr); return; }
+  formularioDesdeFila(tr);
+  const mf = monedaDelForm();
+  if (mf) {
+    toast(`Esa cuenta es en ${SIMBOLO[mf.moneda]}: completá el monto en ${SIMBOLO[mf.moneda]} en el formulario.`);
+    return masDesdeFila(tr, true);
+  }
+  app.filaActiva = tr;
+  const p = guardarMovimiento(false);
+  // Si la validación falla, la respuesta es inmediata (false); si pasó, se está enviando y se puede seguir con la próxima fila.
+  const r = await Promise.race([p, new Promise((ok) => setTimeout(() => ok('enviado'), 0))]);
+  app.filaActiva = null;
+  if (r === false) { limpiarForm(true); return; }
+  if (tr.dataset.id) {
+    app.filaEdit = null;
+    tr.classList.add('guardando');
+    tr.querySelectorAll('input, select, button').forEach((el) => { el.disabled = true; });
+  } else reiniciarFilaNueva(tr, v);
+}
+
+/** Al elegir un concepto ya usado en la fila de carga, completa tipo, categoría y medio de la última vez. */
+function completarFila(tr) {
+  if (tr.dataset.id) return;
+  const v = leerFila(tr);
+  const t = sinAcentos(v.concepto.trim());
+  const c = t && ((app.estado && app.estado.conceptos) || []).find((x) => sinAcentos(x.concepto) === t);
+  if (!c || !TIPOS_CARGA.includes(c.tipo)) return;
+  const nv = Object.assign({}, v, { tipo: c.tipo });
+  const cat = c.tipo === 'gasto' ? c.debe[0] : c.tipo === 'ingreso' ? c.haber[0] : c.tipo === 'pago_tarjeta' ? c.debe.find((x) => C.tipoDe(x) === 'pasivo') : c.tipo === 'transferencia' ? c.debe[0] : '';
+  const med = c.tipo === 'ingreso' || c.tipo === 'gasto' ? (c.tipo === 'gasto' ? c.haber[0] : c.debe[0]) : c.haber[0];
+  const esta = (lista, cod) => cod && lista.some((x) => x.codigo === cod);
+  if (c.tipo !== 'prestamo') {
+    nv.categoria = esta(listaCuentaPara(nv), cat) ? cat : '';
+    if (esta(listaMedioPara(c.tipo), med)) nv.medio = med;
+  }
+  pintarFila(tr, nv, true);
+}
+
+function conectarGrilla() {
+  const tabla = $('.tabla-mov');
+  tabla.addEventListener('change', (e) => {
+    const tr = e.target.closest('tr.fila-edit');
+    const f = e.target.dataset && e.target.dataset.f;
+    if (!tr || !f) return;
+    if (f === 'tipo') {
+      const v = leerFila(tr);
+      v.categoria = '';
+      v.cuotas = '';
+      if (!listaMedioPara(v.tipo).some((c) => c.codigo === v.medio)) v.medio = medioHabitual(v.tipo, listaMedioPara(v.tipo));
+      pintarFila(tr, v, !tr.dataset.id);
+    } else if (f === 'sentido') {
+      const v = leerFila(tr);
+      v.categoria = '';
+      pintarFila(tr, v, !tr.dataset.id);
+    } else if (f === 'categoria') {
+      const r = tr.querySelector('[data-rubro]');
+      const t = leerFila(tr).tipo;
+      if (r) r.textContent = t === 'gasto' || t === 'ingreso' ? rubroDe(e.target.value) : '';
+    } else if (f === 'concepto') completarFila(tr);
+  });
+  tabla.addEventListener('keydown', (e) => {
+    const tr = e.target.closest('tr.fila-edit');
+    if (!tr) return;
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      if (tr.dataset.id) cancelarFila(tr); else e.target.blur();
+    } else if (e.key === 'Enter' && e.target.tagName === 'INPUT') {
+      e.preventDefault();
+      // En el concepto, Enter pasa al monto (así no se corta al elegir una sugerencia); en el resto guarda la fila.
+      if (e.target.dataset.f === 'concepto') { e.target.dispatchEvent(new Event('change', { bubbles: true })); const m = tr.querySelector('[data-f="monto"]'); if (m) m.focus(); } else confirmarFila(tr);
+    }
+  });
+  tabla.addEventListener('click', (e) => {
+    const tr = e.target.closest('tr.fila-edit');
+    if (!tr) return;
+    if (e.target.closest('[data-fila-ok]')) confirmarFila(tr);
+    else if (e.target.closest('[data-fila-cancel]')) cancelarFila(tr);
+    else if (e.target.closest('[data-fila-mas]')) masDesdeFila(tr);
+  });
+  $('#btn-modo').addEventListener('click', () => {
+    localStorage.setItem(LS_MODO, modoGrilla() ? 'formulario' : 'grilla');
+    app.filaEdit = null;
+    if (!modoGrilla() && $('#form-mov').classList.contains('abierto')) cerrarFormCelular();
+    renderMovimientos();
+    toast(modoGrilla() ? 'Ahora cargás en la grilla: la primera fila de la planilla.' : 'Ahora cargás con el formulario.');
+  });
 }
 
 // ───────────────────────── Atajos ─────────────────────────
@@ -4275,7 +4574,8 @@ function conectarEventos() {
     if (e.target.closest('[data-borrar]')) return borrar(tr.dataset.id);
     if (e.target.closest('[data-anular]')) return anular(tr.dataset.id);
   });
-  $('#lista-mov').addEventListener('dblclick',(e) => { const tr = e.target.closest('tr[data-id]'); if (tr) editar(tr.dataset.id); });
+  $('#lista-mov').addEventListener('dblclick', (e) => { const tr = e.target.closest('tr[data-id]'); if (tr && !tr.classList.contains('fila-edit')) editar(tr.dataset.id); });
+  conectarGrilla();
 
   $('#mayor-buscar').addEventListener('input', renderMayor);
   $('#mayor-lista').addEventListener('click', (e) => {

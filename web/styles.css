@@ -203,6 +203,24 @@ main { max-width: 1280px; margin: 0 auto; padding: 8px 28px 40px; }
 .tabla-mov tr { cursor: default; }
 .tabla-mov td.c-detalle { display: none; }
 .tabla-mov tr.pendiente td { opacity: .6; }
+.tabla-mov tbody[hidden] { display: none !important; }
+/* Carga y edición en la grilla (PC, 2.17.0) */
+.tabla-mov tr.fila-edit td { padding: 5px 4px; background: #F1F7F5; border-bottom: 1px solid var(--borde-fuerte); }
+.tabla-mov tr.fila-nueva-tr td { background: var(--acento-suave); border-bottom: 2px solid var(--acento); }
+.tabla-mov tr.fila-edit:hover { background: transparent; }
+.tabla-mov tr.fila-edit td.c-concepto { max-width: none; }
+.tabla-mov tr.fila-edit input, .tabla-mov tr.fila-edit select { width: 100%; min-width: 0; min-height: 36px; padding: 3px 6px; font-size: 13px; border: 1px solid var(--borde-fuerte); border-radius: 6px; background: #fff; color: var(--texto); }
+.tabla-mov tr.fila-edit input:focus, .tabla-mov tr.fila-edit select:focus { outline: 2px solid var(--acento); outline-offset: 0; }
+.tabla-mov tr.fila-edit input[data-f="fecha"] { min-width: 128px; }
+.tabla-mov tr.fila-edit input[data-f="monto"] { min-width: 112px; text-align: right; }
+.tabla-mov tr.fila-edit input[data-f="concepto"] { min-width: 170px; }
+.tabla-mov tr.fila-edit input[data-f="cuotas"] { min-width: 64px; }
+.tabla-mov tr.fila-edit input[data-f="notas"] { min-width: 120px; }
+.tabla-mov tr.fila-edit select { min-width: 120px; }
+.tabla-mov tr.fila-edit input:disabled, .tabla-mov tr.fila-edit select:disabled { background: #EEF0F3; color: var(--suave); }
+.tabla-mov tr.fila-edit .acciones { display: flex; gap: 6px; align-items: center; border-bottom: 0; }
+.tabla-mov tr.fila-edit button.chico { min-height: 36px; padding: 0 12px; font-size: 13px; white-space: nowrap; }
+.tabla-mov tr.guardando td { opacity: .55; }
 .acciones { white-space: nowrap; text-align: right; }
 .acciones .icono { width: 34px; height: 34px; font-size: 15px; }
 .etiqueta { display: inline-block; font-size: 11.5px; border-radius: 999px; padding: 1px 8px; background: var(--o-bg-eef0f3, #EEF0F3); color: var(--suave); margin-left: 4px; }
