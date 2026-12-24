@@ -93,7 +93,7 @@ label > input, label > select { color: var(--texto); font-weight: 400; font-size
 .sesion-salir { border-top: 1px solid var(--borde); padding-top: 8px; }
 .peligro-texto { color: var(--o-fg-b42318, #B42318); }
 .cabecera {
-  max-width: 1280px; margin: 0 auto; padding: 18px 28px 8px; display: flex; flex-wrap: wrap; align-items: center; gap: 12px 16px;
+  max-width: 1760px; margin: 0 auto; padding: 18px 28px 8px; display: flex; flex-wrap: wrap; align-items: center; gap: 12px 16px;
 }
 .marca { display: flex; align-items: center; gap: 10px; }
 .marca img { border-radius: 8px; }
@@ -138,13 +138,13 @@ body.sm-abierto .flotantes { display: none !important; }
 .pestanas button:hover, .boton-ayuda:hover { background: var(--o-bg-eef0f3, #EEF0F3); }
 .pestanas button.activa, .boton-ayuda.activa { background: var(--acento-fondo, var(--acento)); color: #fff; font-weight: 600; }
 
-main { max-width: 1280px; margin: 0 auto; padding: 8px 28px 40px; }
+main { max-width: 1760px; margin: 0 auto; padding: 8px 28px 40px; }
 .vista { display: none; flex-direction: column; gap: 14px; }
 .vista.activa { display: flex; }
 .aviso { border-radius: 10px; padding: 10px 14px; font-size: 14px; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .aviso-amarillo { background: var(--aviso); border: 1px solid var(--aviso-borde); }
 .aviso-azul { background: var(--chip); border: 1px solid var(--o-borde-bfd6f1, #BFD6F1); color: var(--chip-texto); }
-#estado-red, #aviso-script { max-width: 1224px; margin: 4px auto; }
+#estado-red, #aviso-script { max-width: 1704px; margin: 4px auto; }
 
 .tarjeta { background: var(--tarjeta); border: 1px solid var(--borde); border-radius: var(--radio); padding: 16px; box-shadow: var(--sombra); }
 .tarjeta-cabeza { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 8px; }
@@ -1166,3 +1166,9 @@ summary:hover::before, button:hover > .chev { border-color: var(--texto, #1f2933
 .modo-carga { display: inline-flex; align-items: center; gap: 8px; margin-left: 4px; }
 .modo-carga[hidden] { display: none !important; }
 .modo-carga .segmentado button { min-height: 36px; }
+
+/* Pantallas de portátil: márgenes laterales más chicos para que la grilla tenga más lugar (2.47.7) */
+@media (min-width: 761px) and (max-width: 1400px) {
+  main { padding-left: 14px; padding-right: 14px; }
+  .cabecera { padding-left: 14px; padding-right: 14px; }
+}
