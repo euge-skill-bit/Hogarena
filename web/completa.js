@@ -852,12 +852,12 @@ const COLS_FACTURAS = [
 
 /** Filtros con que arranca A pagar (2.46.5, pedido de la usuaria): el mes del calendario de arriba y las sin pagar. */
 function filtrosFacturasIniciales() {
-  return { mes: app.mes || '', estado: 'sin', cuenta: '', deuda: '', medio: '', texto: '', orden: 'vence', dir: 1 };
+  return { mes: app.mes || '', estado: 'sin', cuenta: '', deuda: '', medio: '', texto: '', criterios: [{ k: 'vence', dir: 1 }] };
 }
 
 /** Al entrar a A pagar los filtros vuelven a los de arranque (conserva el orden elegido). */
 function entrarAPagar() {
-  const orden = app.vencF ? { orden: app.vencF.orden, dir: app.vencF.dir } : {};
+  const orden = app.vencF ? { criterios: app.vencF.criterios } : {};
   app.vencF = Object.assign(filtrosFacturasIniciales(), orden);
 }
 
@@ -906,11 +906,15 @@ function renderFacturas() {
   $('#btn-venc-confirmar').hidden = !aConfirmar;
   $('#btn-venc-confirmar').textContent = `✓ Confirmar débitos (${aConfirmar})`;
   const f = app.vencF;
-  const col = COLS_FACTURAS.find((c) => c[0] === f.orden) || COLS_FACTURAS[1];
+  // Orden por una o varias columnas (Shift + clic en un título suma otra): se compara en el orden de los criterios.
+  const criterios = (f.criterios || []).map((c) => ({ col: COLS_FACTURAS.find((x) => x[0] === c.k), dir: c.dir })).filter((c) => c.col);
   lista.sort((a, b) => {
-    const x = col[2](a);
-    const y = col[2](b);
-    return (x < y ? -1 : x > y ? 1 : (a.vencimiento < b.vencimiento ? -1 : a.vencimiento > b.vencimiento ? 1 : 0)) * f.dir;
+    for (const c of criterios) {
+      const x = c.col[2](a);
+      const y = c.col[2](b);
+      if (x !== y) return (x < y ? -1 : 1) * c.dir;
+    }
+    return a.vencimiento < b.vencimiento ? -1 : a.vencimiento > b.vencimiento ? 1 : 0;
   });
   const filas = lista.map((v) => {
     const n = diasHasta(v.vencimiento);
@@ -932,9 +936,11 @@ function renderFacturas() {
   }).join('');
   const suma = lista.reduce((s, v) => s + C.centavos(v.monto), 0);
   const th = COLS_FACTURAS.map(([k, t]) => {
-    const activo = k === f.orden;
-    const flecha = activo ? (f.dir > 0 ? ' ▲' : ' ▼') : '';
-    return `<th class="${k === 'monto' || k === 'miparte' ? 'num ' : ''}${k === 'categoria' || k === 'deuda' || k === 'medio' ? 'v-angosta' : ''}" aria-sort="${activo ? (f.dir > 0 ? 'ascending' : 'descending') : 'none'}"><button type="button" class="th-orden" data-vorden="${k}" title="Ordenar por ${t.toLowerCase()}">${t}${flecha}</button></th>`;
+    const pos = (f.criterios || []).findIndex((c) => c.k === k);
+    const activo = pos >= 0;
+    const dir = activo ? f.criterios[pos].dir : 0;
+    const flecha = activo ? (dir > 0 ? ' ▲' : ' ▼') + (f.criterios.length > 1 ? pos + 1 : '') : '';
+    return `<th class="${k === 'monto' || k === 'miparte' ? 'num ' : ''}${k === 'categoria' || k === 'deuda' || k === 'medio' ? 'v-angosta' : ''}" aria-sort="${activo ? (dir > 0 ? 'ascending' : 'descending') : 'none'}"><button type="button" class="th-orden" data-vorden="${k}" title="Ordenar por ${t.toLowerCase()} (con Shift se suma como otro criterio)">${t}${flecha}</button></th>`;
   }).join('');
   $('#venc-lista').innerHTML = !todas.length ? '<p class="nota">No hay facturas anotadas. Anotalas cuando llegan y pagalas desde acá.</p>'
     : !filas ? '<p class="nota">Ninguna factura coincide con los filtros.</p>'
@@ -1669,8 +1675,19 @@ document.addEventListener('DOMContentLoaded', () => {
     const b = e.target.closest('[data-vorden]');
     if (!b) return;
     const k = b.dataset.vorden;
-    app.vencF.dir = app.vencF.orden === k ? -app.vencF.dir : 1;
-    app.vencF.orden = k;
+    const antes = app.vencF.criterios || [];
+    const i = antes.findIndex((c) => c.k === k);
+    if (e.shiftKey) {
+      // Shift: suma la columna como criterio siguiente; otra vez invierte su sentido y a la tercera la saca.
+      const st = antes.map((c) => ({ k: c.k, dir: c.dir }));
+      if (i < 0) st.push({ k, dir: 1 });
+      else if (st[i].dir > 0) st[i].dir = -1;
+      else st.splice(i, 1);
+      app.vencF.criterios = st.length ? st : [{ k: 'vence', dir: 1 }];
+    } else {
+      // Clic común: solo esa columna (si ya era la única, invierte el sentido).
+      app.vencF.criterios = [{ k, dir: antes.length === 1 && i === 0 ? -antes[0].dir : 1 }];
+    }
     renderFacturas();
   });
   $('#btn-ver-apagar').addEventListener('click', () => { app.sub = 'apagar'; entrarAPagar(); renderMovimientos(); });
