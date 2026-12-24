@@ -1180,3 +1180,25 @@ summary:hover::before, button:hover > .chev { border-color: var(--texto, #1f2933
 .venc-extra-fila .icono { align-self: end; margin-bottom: 4px; }
 /* Movimientos de un préstamo (2.48.0) */
 #dlg-prest-movs .pm-caja { max-height: 52vh; overflow: auto; }
+
+/* Ayuda contextual: el "?" y su cartelito (2.49.0) */
+.ayuda-i { position: relative; display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; min-height: 0; padding: 0; margin-left: 6px; vertical-align: middle;
+  border: 1.5px solid var(--acento); border-radius: 50%; background: var(--tarjeta); color: var(--acento); font: 700 13px/1 inherit; cursor: pointer; }
+.ayuda-i::after { content: ''; position: absolute; inset: -11px; } /* la zona de toque llega a 44 px */
+.ayuda-i:hover, .ayuda-i[aria-expanded="true"] { background: var(--acento); color: #fff; }
+.ayuda-i:focus-visible { outline: 2px solid var(--acento); outline-offset: 2px; }
+summary .ayuda-i { margin-left: 8px; }
+.pop-ayuda { position: fixed; z-index: 1000; max-width: 360px; padding: 14px 40px 14px 16px; background: var(--tarjeta); color: var(--texto); border: 1px solid var(--borde-fuerte);
+  border-radius: 12px; box-shadow: 0 10px 30px rgba(16, 24, 40, .22); font-size: 14px; line-height: 1.45; }
+.pop-ayuda[hidden] { display: none !important; }
+.pop-ayuda strong { display: block; margin-bottom: 4px; font-size: 14.5px; }
+.pop-ayuda p { margin: 0 0 8px; }
+.pop-ayuda .enlace { padding: 0; min-height: 0; }
+.pop-ayuda .pop-cerrar { position: absolute; top: 4px; right: 4px; }
+.pop-ayuda:focus { outline: none; }
+.ayuda-barra { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 10px; }
+.ayuda-barra input { flex: 1 1 260px; min-width: 0; }
+@media (max-width: 760px) {
+  .pop-ayuda { left: 8px; right: 8px; bottom: 8px; top: auto; width: auto; max-width: none; font-size: 15px; }
+  .ayuda-barra button { flex: 1 1 40%; }
+}
