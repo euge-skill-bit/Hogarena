@@ -2,7 +2,7 @@
 // App web sin compilación: habla con un Apps Script pegado a una planilla de Google Sheets.
 'use strict';
 
-const VERSION = '2.52.0';
+const VERSION = '2.52.1';
 // Versión mínima del script que esta app necesita (la manda `estado`).
 const VERSION_SCRIPT = 32;
 const LS_CONFIG = 'hog.config';
@@ -3373,24 +3373,39 @@ function renderPrestamos() {
 function detallePrestamo(codigo, p, debemos) {
   const meses = (app.estado.resumen || {})[codigo] || {};
   const esperado = {};
-  p.tabla.forEach((q) => { const m = (q.vencimiento || '').slice(0, 7); if (m) esperado[m] = (esperado[m] || 0) + C.centavos(q.capital); });
+  const esperadoInt = {};
+  const esperadoTot = {};
+  p.tabla.forEach((q) => {
+    const m = (q.vencimiento || '').slice(0, 7);
+    if (!m) return;
+    esperado[m] = (esperado[m] || 0) + C.centavos(q.capital);
+    esperadoInt[m] = (esperadoInt[m] || 0) + C.centavos(q.interes);
+    esperadoTot[m] = (esperadoTot[m] || 0) + C.centavos(q.monto);
+  });
   const lista = [...new Set([...Object.keys(meses), ...Object.keys(esperado)])].sort();
   if (!lista.length) return '';
   const mesHoy = hoyIso().slice(0, 7);
   let malos = 0;
+  const suma = { entro: 0, pago: 0, esp: 0, int: 0, tot: 0 }; // para la fila de totales
   const filas = lista.map((m) => {
     const x = meses[m] || [0, 0];
     const entro = C.centavos(debemos ? x[1] : x[0]);
     const pago = C.centavos(debemos ? x[0] : x[1]);
     const esp = esperado[m] || 0;
+    const interes = esperadoInt[m] || 0;
+    const total = esperadoTot[m] || 0;
+    suma.entro += entro; suma.pago += pago; suma.esp += esp; suma.int += interes; suma.tot += total;
     const mal = p.crono.length && (m <= mesHoy || pago) && Math.abs(pago - esp) > 100;
     if (mal) malos++;
     return `<tr${mal ? ' class="fila-mal"' : ''}><td>${nombreMes(m, true)}</td><td class="num">${entro ? plata(C.pesos(entro)) : ''}</td>
-      <td class="num">${pago ? plata(C.pesos(pago)) : ''}</td><td class="num">${esp ? plata(C.pesos(esp)) : ''}</td><td>${mal ? '⚠' : ''}</td></tr>`;
+      <td class="num">${pago ? plata(C.pesos(pago)) : ''}</td><td class="num">${esp ? plata(C.pesos(esp)) : ''}</td>
+      <td class="num">${interes ? plata(C.pesos(interes)) : ''}</td><td class="num">${total ? plata(C.pesos(total)) : ''}</td><td>${mal ? '⚠' : ''}</td></tr>`;
   }).join('');
+  const celdaTot = (v) => `<td class="num">${v ? plata(C.pesos(v)) : ''}</td>`;
+  const pie = `<tfoot><tr><td>Total</td>${celdaTot(suma.entro)}${celdaTot(suma.pago)}${celdaTot(suma.esp)}${celdaTot(suma.int)}${celdaTot(suma.tot)}<td></td></tr></tfoot>`;
   return `<details class="prest-detalle"${malos ? ' open' : ''}><summary>Mes por mes${malos ? ` · ${malos} ${malos === 1 ? 'mes no coincide' : 'meses no coinciden'} con el cronograma` : ''}</summary>
-    <p class="nota">"Devuelto" es lo que bajó la deuda según los movimientos (capital). Tiene que coincidir con el capital del cronograma de ese mes. Donde no coincide (⚠), revisá los movimientos de ese mes: puede haber una cuota de más, en otro mes o con los intereses adentro.</p>
-    <div class="tabla-caja"><table class="tabla"><thead><tr><th>Mes</th><th class="num">${debemos ? 'Recibido' : 'Prestado'}</th><th class="num">Devuelto</th><th class="num">Capital del cronograma</th><th></th></tr></thead><tbody>${filas}</tbody></table></div></details>`;
+    <p class="nota">"Devuelto" es lo que bajó la deuda según los movimientos (capital). Tiene que coincidir con el capital del cronograma de ese mes; a su derecha van los intereses y el total de la cuota, para compararlos con el banco. Donde no coincide (⚠), revisá los movimientos de ese mes: puede haber una cuota de más, en otro mes o con los intereses adentro.</p>
+    <div class="tabla-caja"><table class="tabla"><thead><tr><th>Mes</th><th class="num">${debemos ? 'Recibido' : 'Prestado'}</th><th class="num">Devuelto</th><th class="num">Capital del cronograma</th><th class="num">Intereses</th><th class="num">Total (cuota)</th><th></th></tr></thead><tbody>${filas}</tbody>${pie}</table></div></details>`;
 }
 
 /** Avisos de un préstamo cuando lo cargado no cierra: devoluciones con fecha futura o más devuelto que el capital. */
