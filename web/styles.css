@@ -1161,3 +1161,8 @@ summary:hover::before, button:hover > .chev { border-color: var(--texto, #1f2933
 #btn-mayor-todo .chev { margin: 0 10px 2px 2px; }
 #btn-mayor-todo[aria-expanded="true"] .chev { transform: rotate(-135deg) translate(-2px, -2px); margin-bottom: -4px; }
 #btn-mayor-todo[aria-expanded="false"] .chev { transform: rotate(45deg); }
+
+/* Selector Cargar en: Grilla | Formulario (2.47.6) */
+.modo-carga { display: inline-flex; align-items: center; gap: 8px; margin-left: 4px; }
+.modo-carga[hidden] { display: none !important; }
+.modo-carga .segmentado button { min-height: 36px; }

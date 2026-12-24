@@ -2,7 +2,7 @@
 // App web sin compilación: habla con un Apps Script pegado a una planilla de Google Sheets.
 'use strict';
 
-const VERSION = '2.47.5';
+const VERSION = '2.47.6';
 // Versión mínima del script que esta app necesita (la manda `estado`).
 const VERSION_SCRIPT = 31;
 const LS_CONFIG = 'hog.config';
@@ -860,9 +860,8 @@ function renderMovimientos() {
   if (app.sub === 'planilla') renderPlanilla(lista);
   if (app.sub === 'diario') renderDiario(lista);
   if (app.sub === 'mayor') renderMayor();
-  const bm = $('#btn-modo');
-  bm.hidden = esCelular();
-  bm.textContent = modoGrilla() ? '▦ Cargar en la grilla' : '▭ Cargar con el formulario';
+  $('#modo-carga').hidden = esCelular();
+  $$('#modo-carga [data-modo]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.modo === (modoGrilla() ? 'grilla' : 'formulario'))));
   $('#fab-voz').hidden = !Voz.disponible();
   $('#btn-dictar').hidden = !Voz.disponible();
   $('#btn-dictar-barra').hidden = !Voz.disponible();
@@ -1953,13 +1952,16 @@ function conectarGrilla() {
     else if (e.target.closest('[data-fila-cancel]')) cancelarFila(tr);
     else if (e.target.closest('[data-fila-mas]')) masDesdeFila(tr);
   });
-  $('#btn-modo').addEventListener('click', () => {
-    localStorage.setItem(LS_MODO, modoGrilla() ? 'formulario' : 'grilla');
+  $$('#modo-carga [data-modo]').forEach((b) => b.addEventListener('click', () => {
+    const grilla = b.dataset.modo === 'grilla';
+    if (grilla === modoGrilla()) return;
+    localStorage.setItem(LS_MODO, grilla ? 'grilla' : 'formulario');
     app.filaEdit = null;
-    if (!modoGrilla() && $('#form-mov').classList.contains('abierto')) cerrarFormCelular();
+    // Al pasar a la grilla, el formulario abierto se cierra (si no se estaba editando algo).
+    if (grilla && $('#form-mov').classList.contains('abierto') && !app.editando) cerrarFormCelular();
     renderMovimientos();
-    toast(modoGrilla() ? 'Ahora cargás en la grilla: la primera fila de la planilla.' : 'Ahora cargás con el formulario.');
-  });
+    toast(grilla ? 'Cargás en la grilla: la primera fila de la planilla.' : 'Cargás con el formulario: tocá ＋ Nuevo movimiento.');
+  }));
 }
 
 // ───────────────────────── Atajos ─────────────────────────
