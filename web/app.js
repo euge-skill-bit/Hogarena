@@ -2,7 +2,7 @@
 // App web sin compilación: habla con un Apps Script pegado a una planilla de Google Sheets.
 'use strict';
 
-const VERSION = '2.52.1';
+const VERSION = '2.52.2';
 // Versión mínima del script que esta app necesita (la manda `estado`).
 const VERSION_SCRIPT = 32;
 const LS_CONFIG = 'hog.config';
@@ -1759,7 +1759,7 @@ function celdasFila(v, esNueva) {
     <td><input data-f="cuotas" maxlength="7" value="${esc(v.cuotas)}" placeholder="${cuotasOk ? 'ej. 6' : ''}" aria-label="Cuotas"${cuotasOk ? '' : ' disabled'}></td>
     <td><input data-f="notas" maxlength="200" value="${esc(v.notas)}" aria-label="Notas"></td>
     <td>${esc(config.nombre || '')}</td>
-    <td class="acciones"><button type="button" class="primario chico" data-fila-ok>${ok}</button>${esNueva ? '' : '<button type="button" class="secundario chico icono-fila" data-fila-cancel aria-label="Cancelar (Esc)" title="Cancelar (Esc)">✕</button>'}<button type="button" class="secundario chico icono-fila" data-fila-mas aria-label="Más opciones: formulario completo" title="Más opciones: pasa a formulario completo (moneda extranjera, intereses, vencimiento…)">⋯</button></td>`;
+    <td class="acciones"><button type="button" class="primario chico" data-fila-ok>${ok}</button>${esNueva ? '<button type="button" class="secundario chico icono-fila" data-fila-limpiar aria-label="Limpiar todos los campos" title="Limpiar todos los campos de la fila">🧹</button>' : '<button type="button" class="secundario chico icono-fila" data-fila-cancel aria-label="Cancelar (Esc)" title="Cancelar (Esc)">✕</button>'}<button type="button" class="secundario chico icono-fila" data-fila-mas aria-label="Más opciones: formulario completo" title="Más opciones: pasa a formulario completo (moneda extranjera, intereses, vencimiento…)">⋯</button></td>`;
 }
 
 function leerFila(tr) {
@@ -1798,6 +1798,13 @@ function renderFilaNueva() {
   else if (tr.dataset.mes !== app.mes) tr.querySelector('[data-f="fecha"]').value = fechaPorDefecto();
   tr.dataset.firma = firma;
   tr.dataset.mes = app.mes;
+}
+
+/** 🧹: deja la fila de carga como nueva (tipo Gasto, fecha del mes, nada elegido) para cargar otra cosa. */
+function limpiarFilaNueva(tr) {
+  pintarFila(tr, Object.assign(valoresNuevos('gasto'), { medio: '' }), true);
+  const c = tr.querySelector('[data-f="concepto"]');
+  if (c) c.focus();
 }
 
 function reiniciarFilaNueva(tr, v) {
@@ -1950,6 +1957,7 @@ function conectarGrilla() {
     if (!tr) return;
     if (e.target.closest('[data-fila-ok]')) confirmarFila(tr);
     else if (e.target.closest('[data-fila-cancel]')) cancelarFila(tr);
+    else if (e.target.closest('[data-fila-limpiar]')) limpiarFilaNueva(tr);
     else if (e.target.closest('[data-fila-mas]')) masDesdeFila(tr);
   });
   $$('#modo-carga [data-modo]').forEach((b) => b.addEventListener('click', () => {

@@ -10,7 +10,7 @@
 const AYUDAS_CTX = {
   'planilla-modo': {
     t: 'Cargar y ordenar la planilla',
-    x: 'En la PC cargás escribiendo en la primera fila de la planilla y editás con doble clic en cualquier movimiento, como en una hoja de cálculo. Con «Formulario» se abre el formulario completo con ＋ Nuevo movimiento. En el celular siempre se usa el formulario. Para ordenar, tocá el título de una columna; con Shift + clic sumás otra columna.',
+    x: 'En la PC cargás escribiendo en la primera fila de la planilla (el botón 🧹 la deja en blanco) y editás con doble clic en cualquier movimiento, como en una hoja de cálculo. Con «Formulario» se abre el formulario completo con ＋ Nuevo movimiento. En el celular siempre se usa el formulario. Para ordenar, tocá el título de una columna; con Shift + clic sumás otra columna.',
     tema: 'Cargar un movimiento',
   },
   facturas: {
