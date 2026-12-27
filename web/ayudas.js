@@ -40,6 +40,11 @@ const AYUDAS_CTX = {
     t: 'Varios vencimientos',
     x: 'Para lo que se paga más de una vez por mes, por ejemplo las sesiones de psicología. Cada fecha que agregues crea otra factura igual; si el monto cambia, escribilo.',
   },
+  reintegro: {
+    t: 'Registrar el reintegro',
+    x: 'Completa una Transferencia por el saldo, entre la cuenta corriente y la cuenta donde entra o de donde sale la plata, que elegís vos. No se guarda hasta que tocás Agregar. No es ingreso ni gasto: solo deja la cuenta corriente en cero. Hacelo cuando la plata ya se haya movido.',
+    tema: 'compartidas',
+  },
   flujo: {
     t: '¿Llegamos a fin de mes?',
     x: 'Compara la plata disponible (efectivo, bancos y billeteras) con lo que falta cobrar y lo que falta pagar este mes: facturas, resúmenes de tarjeta, cuotas de préstamos y movimientos que se repiten. Cuenta plata que entra y sale, no el resultado del mes.',
@@ -96,6 +101,7 @@ const UBICACIONES_AYUDA = [
   { sel: '#venc-campo-comparte .check', clave: 'factura-compartida', donde: 'beforeend' },
   { sel: '#venc-campo-debito', clave: 'factura-debito', donde: 'beforeend' },
   { sel: '#venc-extra > summary', clave: 'factura-varios', donde: 'beforeend' },
+  { sel: '#btn-liq-reintegro', clave: 'reintegro', donde: 'afterend' },
   { sel: '#ind-flujo-sec h2', clave: 'flujo', donde: 'beforeend' },
   { sel: '#ind-tarjetas-sec h2', clave: 'tarjetas', donde: 'beforeend' },
   { sel: '#ind-prestamos-sec h2', clave: 'prestamos', donde: 'beforeend' },

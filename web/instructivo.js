@@ -307,8 +307,13 @@ Arriba está el saldo: **Te tiene que devolver** o **Le tenés que devolver**. A
 Al final ves el saldo anterior y el neto del mes. Se puede descargar a Excel.
 Si mirás un mes anterior que ya se saldó, te lo dice.
 ## Registrar el reintegro
-Tocá **Registrar el reintegro**: completa la transferencia por el saldo. Elegí la cuenta y tocá **Agregar**. La cuenta corriente queda en cero.
+Hacelo cuando la plata ya se haya movido, para que el banco coincida con el extracto.
+1. Tocá **Registrar el reintegro**. Se completa una Transferencia por el saldo; todavía no se guarda.
+2. Elegí en qué cuenta entra la plata, o de cuál sale, y revisá la fecha.
+3. Tocá **Agregar**. La cuenta corriente queda en cero.
+¿Te devolvió solo una parte? Cambiá el monto antes de agregar: el resto pasa al mes siguiente como saldo anterior.
 > Si lo cargás a mano, empezá el concepto con "Reintegro" para que se reconozca.
+= Si te devuelven: banco (Debe) / cuenta corriente (Haber). Si devolvés vos, al revés. No es ingreso ni gasto: cada parte ya se registró al cargar las facturas.
 ## Este mes el reparto fue distinto
 Cambiá el porcentaje de esa factura con ✎, o cargá la diferencia como Gasto o Transferencia contra la cuenta corriente.
 ## Marcar como compartida una ya pagada

@@ -1363,3 +1363,5 @@ span.fl-caja.fl-caja { position: relative; display: inline; color: inherit; font
 .comp #liq-cuerpo .tabla th:first-child { width: 110px; }
 .comp #liq-cuerpo .tabla th.num { width: 170px; }
 @media (max-width: 760px) { .comp #liq-cuerpo .tabla th:first-child, .comp #liq-cuerpo .tabla th.num { width: auto; } }
+#liq-botones { align-items: center; }
+#liq-botones .ayuda-i { margin: 0 4px 0 0; }
