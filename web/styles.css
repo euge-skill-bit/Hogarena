@@ -1249,3 +1249,4 @@ label.venc-sel-movil { display: none; }
   .venc-tabla td.v-sel { position: absolute; left: 6px; top: 6px; width: 32px; min-width: 32px; height: 32px; display: flex; align-items: center; justify-content: center; padding: 0; }
   .venc-tabla td.v-sel input { width: 22px; height: 22px; }
 }
+.venc-tabla .icono:disabled { opacity: .35; cursor: not-allowed; }

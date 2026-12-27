@@ -928,11 +928,12 @@ function renderFacturas() {
       : v.paga === 'otro' ? `<span class="etiqueta" title="Tu parte (${plata(C.pesos(C.centavos(v.monto) - C.centavos(parteAjena(v.monto, v.parte))))}) se la debés en ${esc(nombreCuenta(v.comparte))}">La paga la otra persona</span>` : debitoAConfirmar(v) ? '<span class="etiqueta negativo">Débito a confirmar</span>'
       : n < 0 ? '<span class="etiqueta negativo">Vencida</span>'
         : `<span class="nota">Pendiente</span>${deb}${n === 0 ? ' <span class="etiqueta">vence hoy</span>' : n <= 3 ? ` <span class="etiqueta">en ${n} ${n === 1 ? 'día' : 'días'}</span>` : ''}`;
+    const cerrada = !seleccionable(v); // gasto en un mes cerrado: sin clonar ni borrar (2.53.4)
     const acciones = (v.pagado ? (hayCompartirPagada() ? '<button type="button" class="icono" data-venc-editar aria-label="Modificar (notas y si es compartida)" title="Modificar (notas y si es compartida)">✎</button>' : '')
       : (v.paga === 'otro' ? '' : debitoAConfirmar(v) ? '<button type="button" class="secundario" data-venc-confirmar title="Registrar el pago por débito con la fecha del vencimiento">Confirmar débito</button>'
         : '<button type="button" class="secundario" data-venc-pagar>Pagar</button>')
-      + '<button type="button" class="icono" data-venc-editar aria-label="Modificar" title="Modificar">✎</button><button type="button" class="icono" data-venc-borrar aria-label="Borrar" title="Borrar">🗑</button>')
-      + '<button type="button" class="icono" data-venc-repetir aria-label="Repetir: anotar otra igual" title="Repetir: anotar otra igual">↻</button><button type="button" class="icono" data-venc-clonar aria-label="Clonar para el resto del año" title="Clonar para el resto del año">⧉</button>';
+      + '<button type="button" class="icono" data-venc-editar aria-label="Modificar" title="Modificar">✎</button><button type="button" class="icono" data-venc-borrar aria-label="Borrar"' + (cerrada ? ' disabled title="Mes cerrado: no se puede borrar. Reabrí el mes con el PIN si hay que corregirla"' : ' title="Borrar"') + '>🗑</button>')
+      + '<button type="button" class="icono" data-venc-repetir aria-label="Repetir: anotar otra igual" title="Repetir: anotar otra igual">↻</button><button type="button" class="icono" data-venc-clonar aria-label="Clonar para el resto del año"' + (cerrada ? ' disabled title="Mes cerrado: no se puede clonar"' : ' title="Clonar para el resto del año"') + '>⧉</button>';
     const clases = [v.pagado || v.paga === 'otro' ? 'hecho' : '', sel.has(v.id) ? 'sel' : ''].filter(Boolean).join(' ');
     return `<tr data-venc="${esc(v.id)}"${clases ? ` class="${clases}"` : ''}><td class="v-sel"><input type="checkbox" data-venc-sel aria-label="Seleccionar ${esc(v.concepto)}"${sel.has(v.id) ? ' checked' : ''}${seleccionable(v) ? '' : ' disabled title="Mes cerrado: no se clona ni se elimina en bloque"'}></td><td data-l="Mes" class="v-mes">${mesCorto(mesFactura(v))}</td><td data-l="Vence">${fechaDMA(v.vencimiento)}</td>
       <td class="v-concepto">${esc(v.concepto)}${v.comparte ? ` <span class="etiqueta" title="${esc(nombreCuenta(v.comparte))}: ${plata(parteAjena(v.monto, v.parte))}">compartida ${formato.format(Number(v.parte)).replace(/,00$/, '')} %</span>` : ''}${v.notas ? `<br><small class="nota">${esc(v.notas)}</small>` : ''}</td>
@@ -1129,20 +1130,16 @@ async function borrarFactura(id) {
   const v = app.estado.vencimientos.find((x) => x.id === id);
   if (!v) return;
   if (v.pagado) { toast('Esa factura ya está pagada: primero borrá o anulá el pago.', true); return; }
-  const mes = mesGastoFactura(v);
+  // Gasto en un mes cerrado (2.53.4, pedido de la usuaria): no se borra ni se anula desde acá; hay que reabrir el mes con el PIN.
+  if (!seleccionable(v)) { toast(`El gasto de esa factura es de ${nombreMes(mesGastoFactura(v))}, que está cerrado: no se puede borrar. Reabrí el mes con el PIN si hay que corregirla.`, true); return; }
   const hoy = hoyIso();
   let texto = `¿Borrar "${v.concepto}" de la lista? `;
-  if (!v.asiento) texto += 'No tiene asiento que borrar.';
-  else if (!mesCerrado(mes)) texto += `Se borra también su gasto del ${fechaDMA(v.fecha)} (y la deuda).`;
-  else {
-    if (mesCerrado(hoy.slice(0, 7))) { toast(`El gasto es de ${nombreMes(mes)}, que está cerrado, y para anularlo hace falta un mes abierto (${nombreMes(hoy.slice(0, 7))} también está cerrado).`, true); return; }
-    texto += `Su gasto es de ${nombreMes(mes)}, que está cerrado: no se borra, se anula con un contraasiento con fecha de hoy (${fechaDMA(hoy)}).`;
-  }
+  texto += v.asiento ? `Se borra también su gasto del ${fechaDMA(v.fecha)} (y la deuda).` : 'No tiene asiento que borrar.';
   if (!await pedir({ titulo: 'Borrar la factura', texto, boton: 'Borrar', destructivo: true })) return;
   try {
     const r = await api('vencimientoBorrar', { id, fecha: hoy });
     await cargar();
-    toast(r.gasto === 'anulado' ? 'Factura borrada: su gasto quedó anulado con un contraasiento' : r.gasto === 'borrado' ? 'Factura y gasto borrados' : 'Factura borrada');
+    toast(r.gasto === 'borrado' ? 'Factura y gasto borrados' : 'Factura borrada');
   } catch (e) { toast(e.message, true); }
 }
 
@@ -1610,6 +1607,7 @@ const datosParaRestaurar = (v) => ({
 async function clonarFacturaAnio(id) {
   const v = app.estado.vencimientos.find((x) => x.id === id);
   if (!v) return;
+  if (!seleccionable(v)) { toast(`El gasto de esa factura es de ${nombreMes(mesGastoFactura(v))}, que está cerrado: no se clona.`, true); return; }
   if (!v.cuenta || !Number(v.monto)) { toast('A esa factura le faltan la categoría o el monto: modificala (✎) antes de clonarla.', true); return; }
   const paso = pasoHabitual(v);
   const hechas = await dialogoClonar({
