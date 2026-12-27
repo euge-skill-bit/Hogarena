@@ -928,11 +928,11 @@ function renderFacturas() {
       : v.paga === 'otro' ? `<span class="etiqueta" title="Tu parte (${plata(C.pesos(C.centavos(v.monto) - C.centavos(parteAjena(v.monto, v.parte))))}) se la debés en ${esc(nombreCuenta(v.comparte))}">La paga la otra persona</span>` : debitoAConfirmar(v) ? '<span class="etiqueta negativo">Débito a confirmar</span>'
       : n < 0 ? '<span class="etiqueta negativo">Vencida</span>'
         : `<span class="nota">Pendiente</span>${deb}${n === 0 ? ' <span class="etiqueta">vence hoy</span>' : n <= 3 ? ` <span class="etiqueta">en ${n} ${n === 1 ? 'día' : 'días'}</span>` : ''}`;
-    const cerrada = !sinMesCerrado(v); // gasto en un mes cerrado: no se borra (2.53.4); clonar sí (2.53.5)
+    const cerrada = !sinMesCerrado(v); // gasto en un mes cerrado: el borrado es una anulación con contraasiento
     const acciones = (v.pagado ? (hayCompartirPagada() ? '<button type="button" class="icono" data-venc-editar aria-label="Modificar (notas y si es compartida)" title="Modificar (notas y si es compartida)">✎</button>' : '')
       : (v.paga === 'otro' ? '' : debitoAConfirmar(v) ? '<button type="button" class="secundario" data-venc-confirmar title="Registrar el pago por débito con la fecha del vencimiento">Confirmar débito</button>'
         : '<button type="button" class="secundario" data-venc-pagar>Pagar</button>')
-      + '<button type="button" class="icono" data-venc-editar aria-label="Modificar" title="Modificar">✎</button><button type="button" class="icono" data-venc-borrar aria-label="Borrar"' + (cerrada ? ' disabled title="Mes cerrado: no se puede borrar. Reabrí el mes con el PIN si hay que corregirla"' : ' title="Borrar"') + '>🗑</button>')
+      + '<button type="button" class="icono" data-venc-editar aria-label="Modificar" title="Modificar">✎</button><button type="button" class="icono" data-venc-borrar aria-label="Borrar"' + (cerrada ? ' title="Borrar: su gasto es de un mes cerrado, se anula con un contraasiento de hoy"' : ' title="Borrar"') + '>🗑</button>')
       + '<button type="button" class="icono" data-venc-repetir aria-label="Repetir: anotar otra igual" title="Repetir: anotar otra igual">↻</button><button type="button" class="icono" data-venc-clonar aria-label="Clonar para el resto del año" title="Clonar para el resto del año">⧉</button>';
     const clases = [v.pagado || v.paga === 'otro' ? 'hecho' : '', sel.has(v.id) ? 'sel' : ''].filter(Boolean).join(' ');
     return `<tr data-venc="${esc(v.id)}"${clases ? ` class="${clases}"` : ''}><td class="v-sel"><input type="checkbox" data-venc-sel aria-label="Seleccionar ${esc(v.concepto)}"${sel.has(v.id) ? ' checked' : ''}></td><td data-l="Mes" class="v-mes">${mesCorto(mesFactura(v))}</td><td data-l="Vence">${fechaDMA(v.vencimiento)}</td>
@@ -959,8 +959,9 @@ function renderFacturas() {
 const selFacturas = () => (app.vencSel = app.vencSel || new Set());
 
 /**
- * Una factura con su gasto en un mes cerrado no se puede borrar ni eliminar (2.53.3, pedido de la usuaria): habría que
- * reabrir el mes. Clonarla sí se puede (2.53.5): no toca ese mes, las copias van a meses abiertos.
+ * ¿La factura tiene su gasto en un mes abierto? Con el gasto en un mes cerrado no se borra: se ANULA con un contraasiento
+ * con fecha de hoy (criterio contable: un período cerrado no se modifica, se corrige en el abierto; 2.53.6). Clonarla
+ * sí se puede en cualquier caso (2.53.5): no toca ese mes, las copias van a meses abiertos.
  */
 const sinMesCerrado = (v) => !(v.asiento && mesCerrado(mesGastoFactura(v)));
 
@@ -1133,59 +1134,72 @@ async function borrarFactura(id) {
   const v = app.estado.vencimientos.find((x) => x.id === id);
   if (!v) return;
   if (v.pagado) { toast('Esa factura ya está pagada: primero borrá o anulá el pago.', true); return; }
-  // Gasto en un mes cerrado (2.53.4, pedido de la usuaria): no se borra ni se anula desde acá; hay que reabrir el mes con el PIN.
-  if (!sinMesCerrado(v)) { toast(`El gasto de esa factura es de ${nombreMes(mesGastoFactura(v))}, que está cerrado: no se puede borrar. Reabrí el mes con el PIN si hay que corregirla.`, true); return; }
+  const mes = mesGastoFactura(v);
   const hoy = hoyIso();
   let texto = `¿Borrar "${v.concepto}" de la lista? `;
-  texto += v.asiento ? `Se borra también su gasto del ${fechaDMA(v.fecha)} (y la deuda).` : 'No tiene asiento que borrar.';
+  if (!v.asiento) texto += 'No tiene asiento que borrar.';
+  else if (!mesCerrado(mes)) texto += `Se borra también su gasto del ${fechaDMA(v.fecha)} (y la deuda).`;
+  else {
+    if (mesCerrado(hoy.slice(0, 7))) { toast(`El gasto es de ${nombreMes(mes)}, que está cerrado, y para anularlo hace falta un mes abierto (${nombreMes(hoy.slice(0, 7))} también está cerrado).`, true); return; }
+    texto += `Su gasto es de ${nombreMes(mes)}, que está cerrado: no se borra, se anula con un contraasiento con fecha de hoy (${fechaDMA(hoy)}). Ese mes queda como está y la corrección se ve en ${nombreMes(hoy.slice(0, 7))}.`;
+  }
   if (!await pedir({ titulo: 'Borrar la factura', texto, boton: 'Borrar', destructivo: true })) return;
   try {
     const r = await api('vencimientoBorrar', { id, fecha: hoy });
     await cargar();
-    toast(r.gasto === 'borrado' ? 'Factura y gasto borrados' : 'Factura borrada');
+    toast(r.gasto === 'anulado' ? 'Factura borrada: su gasto quedó anulado con un contraasiento' : r.gasto === 'borrado' ? 'Factura y gasto borrados' : 'Factura borrada');
   } catch (e) { toast(e.message, true); }
 }
 
 /**
  * Eliminar seleccionadas (2.53.0, pedido de la usuaria): las facturas marcadas con la casilla, con su gasto y su deuda.
- * Las de un mes cerrado y las ya pagadas no se tocan (hay que reabrir el mes, o borrar o anular el pago). Todo lo borrado
- * se puede recuperar con Deshacer.
+ * Igual que borrar una por una: las de gasto en un mes abierto se borran; las de un mes cerrado no se modifican, se anulan
+ * con un contraasiento con fecha de hoy (si el mes de hoy también está cerrado, esas no se tocan); las ya pagadas no se
+ * tocan (primero hay que borrar o anular el pago). Lo borrado se puede recuperar con Deshacer; lo anulado no (no se puede
+ * volver a cargar un gasto en un mes cerrado).
  */
 async function eliminarSeleccionadas() {
   const sel = selFacturas();
   const marcadas = (app.vencLista || []).filter((v) => sel.has(v.id));
   if (!marcadas.length) return;
-  const cerradas = marcadas.filter((v) => !sinMesCerrado(v));
-  const pagadas = marcadas.filter((v) => v.pagado && sinMesCerrado(v));
+  const hoy = hoyIso();
+  const pagadas = marcadas.filter((v) => v.pagado);
+  const cerradas = marcadas.filter((v) => !v.pagado && !sinMesCerrado(v));
+  const sinAnular = mesCerrado(hoy.slice(0, 7)) ? cerradas : [];
+  const anulables = cerradas.filter((v) => !sinAnular.includes(v));
   const aBorrar = marcadas.filter((v) => !v.pagado && sinMesCerrado(v));
-  if (!aBorrar.length) {
-    toast(cerradas.length ? 'Las seleccionadas son de un mes cerrado: no se pueden eliminar. Reabrí el mes con el PIN si hay que corregirlas.' : 'Las seleccionadas ya están pagadas: primero hay que borrar o anular el pago.', true);
+  const aProcesar = aBorrar.concat(anulables);
+  if (!aProcesar.length) {
+    toast(pagadas.length ? 'Las seleccionadas ya están pagadas: primero hay que borrar o anular el pago.' : 'Las seleccionadas son de un mes cerrado y hoy también lo está: no hay dónde anularlas.', true);
     return;
   }
-  const lineas = [`Se eliminan ${aBorrar.length} ${aBorrar.length === 1 ? 'factura' : 'facturas'} de la lista, con su gasto y su deuda.`];
-  if (cerradas.length) lineas.push(`• ${cerradas.length} ${cerradas.length === 1 ? 'es' : 'son'} de un mes cerrado y no se ${cerradas.length === 1 ? 'toca' : 'tocan'}: hay que reabrir el mes con el PIN.`);
+  const lineas = [`Se eliminan ${aProcesar.length} ${aProcesar.length === 1 ? 'factura' : 'facturas'} de la lista, con su gasto y su deuda.`];
+  if (aBorrar.length) lineas.push(`• ${aBorrar.length} ${aBorrar.length === 1 ? 'se borra' : 'se borran'}.`);
+  if (anulables.length) lineas.push(`• ${anulables.length} ${anulables.length === 1 ? 'tiene' : 'tienen'} el gasto en un mes cerrado: ese mes no se modifica, se anula${anulables.length === 1 ? '' : 'n'} con un contraasiento con fecha de hoy (${fechaDMA(hoy)}) y la corrección se ve en ${nombreMes(hoy.slice(0, 7))}.`);
   if (pagadas.length) lineas.push(`• ${pagadas.length} ya ${pagadas.length === 1 ? 'está pagada' : 'están pagadas'} y no se ${pagadas.length === 1 ? 'toca' : 'tocan'}: primero hay que borrar o anular el pago.`);
-  lineas.push('', 'Después podés tocar Deshacer para recuperarlas. Queda en el Historial.');
-  if (!await pedir({ titulo: 'Eliminar facturas seleccionadas', texto: lineas.join('\n'), boton: `Eliminar ${aBorrar.length}`, destructivo: true, lineas: true })) return;
-  const hoy = hoyIso();
+  if (sinAnular.length) lineas.push(`• ${sinAnular.length} ${sinAnular.length === 1 ? 'es' : 'son'} de un mes cerrado y hoy también está cerrado: no se ${sinAnular.length === 1 ? 'toca' : 'tocan'}.`);
+  lineas.push('', anulables.length ? 'Después podés tocar Deshacer para recuperar las que se borran; las que se anulan por ser de un mes cerrado no vuelven. Queda en el Historial.' : 'Después podés tocar Deshacer para recuperarlas. Queda en el Historial.');
+  if (!await pedir({ titulo: 'Eliminar facturas seleccionadas', texto: lineas.join('\n'), boton: `Eliminar ${aProcesar.length}`, destructivo: true, lineas: true })) return;
+  let hechas = 0;
   const fallas = [];
-  const restaurables = [];
-  for (const v of aBorrar) {
-    toast(`Eliminando ${restaurables.length + fallas.length + 1} de ${aBorrar.length}…`);
+  const restaurables = []; // solo las que se borraron de verdad
+  for (const v of aProcesar) {
+    toast(`Eliminando ${hechas + fallas.length + 1} de ${aProcesar.length}…`);
     try {
       await api('vencimientoBorrar', { id: v.id, fecha: hoy });
+      hechas++;
       sel.delete(v.id);
-      restaurables.push(datosParaRestaurar(v));
+      if (!anulables.includes(v)) restaurables.push(datosParaRestaurar(v));
     } catch (e) { fallas.push(`${v.concepto}: ${e.message}`); }
   }
   await cargar().catch(() => {});
-  const msg = fallas.length ? `Se eliminaron ${restaurables.length} de ${aBorrar.length}. No se pudo con: ${fallas.join('; ')}` : `Listo ✓: ${restaurables.length} ${restaurables.length === 1 ? 'factura eliminada' : 'facturas eliminadas'}`;
+  const msg = fallas.length ? `Se eliminaron ${hechas} de ${aProcesar.length}. No se pudo con: ${fallas.join('; ')}` : `Listo ✓: ${hechas} ${hechas === 1 ? 'factura eliminada' : 'facturas eliminadas'}`;
   if (restaurables.length) {
     ofrecerDeshacer(msg, async () => {
       for (const d of restaurables) await api('vencimientoGuardar', d);
       await cargar();
     });
-  } else toast(msg, true);
+  } else toast(msg, !!fallas.length);
 }
 
 /** Cuenta sugerida para el recargo por mora: la de intereses o comisiones. */
