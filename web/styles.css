@@ -1237,3 +1237,15 @@ summary .ayuda-i { margin-left: 8px; }
 #dlg-clonar .tabla td:first-child { min-width: 130px; }
 #dlg-cronograma .cro-pagadas { max-width: 300px; }
 #dlg-cronograma .cro-pagadas .ayuda-campo { display: block; position: static; width: auto; max-width: none; margin-top: 2px; }
+
+/* Selección de facturas con casillas (2.53.0) */
+.venc-tabla th.v-sel, .venc-tabla td.v-sel { width: 40px; min-width: 40px; padding-left: 10px; padding-right: 4px; text-align: center; }
+.venc-tabla th.v-sel input, .venc-tabla td.v-sel input { width: 18px; height: 18px; min-height: 0; cursor: pointer; }
+.venc-tabla tr.sel td { background: var(--acento-suave); }
+label.venc-sel-movil { display: none; }
+@media (max-width: 760px) {
+  label.venc-sel-movil { display: flex; margin: 0 0 6px 2px; }
+  .venc-tabla tr[data-venc] { position: relative; padding-left: 42px; }
+  .venc-tabla td.v-sel { position: absolute; left: 6px; top: 6px; width: 32px; min-width: 32px; height: 32px; display: flex; align-items: center; justify-content: center; padding: 0; }
+  .venc-tabla td.v-sel input { width: 22px; height: 22px; }
+}
