@@ -1271,15 +1271,15 @@ label.venc-sel-movil { display: none; }
 @media (max-width: 760px) { .plan-todo { flex-wrap: wrap; } }
 
 /* Colores propios del menú (2.59.1): más vivos que los --ico-*, que en líneas finas casi no se distinguían. */
-:root { --menu-movimientos: #1A73E8; --menu-balance: #0B9E62; --menu-indicadores: #9333EA; --menu-ajustes: #EA580C; --menu-ayuda: #DB2777; }
-:root:where([data-tema="oscuro"]) { --menu-movimientos: #60A5FA; --menu-balance: #34D399; --menu-indicadores: #C084FC; --menu-ajustes: #FB923C; --menu-ayuda: #F472B6; }
+:root { --menu-movimientos: #1A73E8; --menu-balance: #B88A00; --menu-indicadores: #9333EA; --menu-ajustes: #EA580C; --menu-ayuda: #DB2777; }
+:root:where([data-tema="oscuro"]) { --menu-movimientos: #60A5FA; --menu-balance: #FACC15; --menu-indicadores: #C084FC; --menu-ajustes: #FB923C; --menu-ayuda: #F472B6; }
 [data-vista] > svg { width: 22px; height: 22px; stroke-width: 2.6; }
 /* Un color por sección en los íconos del menú, solo en las líneas del dibujo (2.59.0, pedido de la usuaria).
-   En la pestaña elegida de la PC, que tiene fondo verde, el ícono va blanco como el texto para que se lea. */
+   En el botón elegido, que tiene fondo verde, va la versión clara del mismo color para que se lea (2.59.2). */
 [data-vista="movimientos"] > svg { stroke: var(--menu-movimientos); }
 [data-vista="balance"] > svg { stroke: var(--menu-balance); }
 [data-vista="indicadores"] > svg { stroke: var(--menu-indicadores); }
 [data-vista="ajustes"] > svg { stroke: var(--menu-ajustes); }
 [data-vista="ayuda"] > svg { stroke: var(--menu-ayuda); }
-.boton-ayuda.activa > svg { stroke: currentColor; }
-@media (min-width: 761px) { .pestanas button.activa > svg { stroke: currentColor; } }
+.boton-ayuda.activa { --menu-ayuda: #FFB8DC; }
+@media (min-width: 761px) { .pestanas button.activa { --menu-movimientos: #A9D2FF; --menu-balance: #FFE066; --menu-indicadores: #E2C8FF; --menu-ajustes: #FFC08A; } }
