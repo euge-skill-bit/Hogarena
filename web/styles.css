@@ -1256,3 +1256,6 @@ label.venc-sel-movil { display: none; }
 .venc-periodo-rotulo { font-size: 13px; font-weight: 500; color: var(--suave); }
 #venc-periodo { max-width: 100%; }
 #venc-periodo button { flex: 1 1 auto; }
+
+/* Facturas con débito automático (2.55.0) */
+.venc-tabla .deb-aut { display: inline-block; margin-left: 0; white-space: nowrap; background: var(--chip); color: var(--chip-texto); }
