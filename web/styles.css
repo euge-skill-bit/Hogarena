@@ -205,11 +205,11 @@ main { max-width: 1760px; margin: 0 auto; padding: 8px 28px 40px; }
 .tabla-mov tr.pendiente td { opacity: .6; }
 .tabla-mov tbody[hidden] { display: none !important; }
 /* Carga y edición en la grilla (PC, 2.17.0) */
-.tabla-mov tr.fila-edit td { padding: 5px 4px; background: #F1F7F5; border-bottom: 1px solid var(--borde-fuerte); }
+.tabla-mov tr.fila-edit td { padding: 5px 4px; background: var(--o-bg-f2f8f6, #F1F7F5); border-bottom: 1px solid var(--borde-fuerte); }
 .tabla-mov tr.fila-nueva-tr td { background: var(--acento-suave); border-bottom: 2px solid var(--acento); }
 .tabla-mov tr.fila-edit:hover { background: transparent; }
 .tabla-mov tr.fila-edit td.c-concepto { max-width: none; }
-.tabla-mov tr.fila-edit input, .tabla-mov tr.fila-edit select { width: 100%; min-width: 0; min-height: 36px; padding: 3px 6px; font-size: 13px; border: 1px solid var(--borde-fuerte); border-radius: 6px; background: #fff; color: var(--texto); }
+.tabla-mov tr.fila-edit input, .tabla-mov tr.fila-edit select { width: 100%; min-width: 0; min-height: 36px; padding: 3px 6px; font-size: 13px; border: 1px solid var(--borde-fuerte); border-radius: 6px; background: var(--tarjeta); color: var(--texto); }
 .tabla-mov tr.fila-edit input:focus, .tabla-mov tr.fila-edit select:focus { outline: 2px solid var(--acento); outline-offset: 0; }
 .tabla-mov tr.fila-edit td { max-width: none; }
 .tabla-mov tr.fila-edit select, .tabla-mov tr.fila-edit input { max-width: 100%; }
@@ -220,7 +220,7 @@ main { max-width: 1760px; margin: 0 auto; padding: 8px 28px 40px; }
 .tabla-mov tr.fila-edit input[data-f="monto"] { width: 96px; text-align: right; }
 .tabla-mov tr.fila-edit input[data-f="cuotas"] { width: 58px; }
 .tabla-mov tr.fila-edit input[data-f="notas"] { width: 88px; }
-.tabla-mov tr.fila-edit input:disabled, .tabla-mov tr.fila-edit select:disabled { background: #EEF0F3; color: var(--suave); }
+.tabla-mov tr.fila-edit input:disabled, .tabla-mov tr.fila-edit select:disabled { background: var(--o-bg-eef0f3, #EEF0F3); color: var(--suave); }
 .tabla-mov tr.fila-edit .acciones { display: flex; gap: 6px; align-items: center; border-bottom: 0; }
 /* Los botones de la fila quedan siempre a la vista, aunque haya que desplazar la grilla hacia los costados. */
 .tabla-mov tr.fila-edit td.acciones { position: sticky; right: 0; z-index: 1; box-shadow: -8px 0 8px -8px rgba(16, 24, 40, .25); }
@@ -488,7 +488,7 @@ details.tarjeta[open] > summary { margin-bottom: 10px; }
 #ayuda-contenido details { background: var(--o-bg-fff, #fff); border: 1px solid var(--borde); border-radius: var(--radio); padding: 4px 16px; margin-bottom: 8px; }
 #ayuda-contenido summary { cursor: pointer; font-weight: 600; min-height: 44px; display: flex; align-items: center; }
 #ayuda-contenido li { margin-bottom: 6px; }
-#ayuda-contenido mark { background: #FCE8A6; border-radius: 3px; }
+#ayuda-contenido mark { background: #FCE8A6; color: #1A1F2B; border-radius: 3px; }
 
 /* ───── Diálogos ───── */
 .dialogo { border: 0; border-radius: 16px; padding: 0; width: min(460px, calc(100vw - 24px)); max-height: calc(100vh - 24px); box-shadow: 0 20px 50px rgba(0, 0, 0, .25); }
@@ -1050,89 +1050,87 @@ summary:hover::before, button:hover > .chev { border-color: var(--texto, #1f2933
 }
 
 /* ─── Modo oscuro (2.42.0, pedido de la usuaria) ───
-   Automático según el celular o la PC (prefers-color-scheme). Los colores claros fijos del resto
+   Lo prende `data-tema="oscuro"` en <html>, que pone tema.js (según el sistema, o elegido en Ajustes › Aspecto). Los colores claros fijos del resto
    del archivo llevan var(--o-…, #original): acá se definen sus equivalentes oscuros (generados con
    el mismo tono). Lo nuevo usa las variables de :root y no hace falta tocar esto. */
-@media (prefers-color-scheme: dark) {
-  :root {
-    color-scheme: dark;
-    --fondo: #0E1116; --tarjeta: #161B22; --texto: #E6E9EF; --suave: #9AA4B2;
-    --borde: #2A313B; --borde-fuerte: #3A4450; --borde-tarjeta: #252C35;
-    --acento: #4CC3A9; --acento-hover: #6FD3BD; --acento-suave: #12302A; --acento-fondo: #177A67;
-    --oscuro: #2B3441;
-    --gasto: #F2895A; --ingreso: #6AA8F0; --negativo: #F27A6E;
-    --aviso: #2E2614; --aviso-borde: #5A4A22; --chip: #1C2C40; --chip-texto: #A9CCF5;
-    --sombra: 0 1px 2px rgba(0, 0, 0, .3), 0 2px 10px rgba(0, 0, 0, .25);
-    --sombra-alta: 0 2px 4px rgba(0, 0, 0, .35), 0 8px 24px rgba(0, 0, 0, .35);
-    --ico-azul-f: #1A2B44; --ico-azul: #7DB3F2;
-    --ico-naranja-f: #3A2418; --ico-naranja: #F2A27A;
-    --ico-verde-f: #12302A; --ico-verde: #5FCFB2;
-    --ico-violeta-f: #2A2240; --ico-violeta: #B9A2F0;
-    --ico-ambar-f: #33280F; --ico-ambar: #EBC062;
-    --ico-rojo-f: #3A1C1A; --ico-rojo: #F28B80;
-    --ico-gris-f: #232A33; --ico-gris: #B3BCC8;
-    --o-bg-dcebfb: #1D334C;
-    --o-bg-ddf3e8: #1E4E36;
-    --o-bg-e3f1ec: #23463A;
-    --o-bg-e3f3ec: #1F4937;
-    --o-bg-e5e7eb: #293038;
-    --o-bg-e8ebef: #262D35;
-    --o-bg-e8f0fc: #1B2D47;
-    --o-bg-e9edf1: #28333F;
-    --o-bg-ede4fa: #2E1C49;
-    --o-bg-eef0f3: #22282F;
-    --o-bg-eef2f5: #25333E;
-    --o-bg-efe9fa: #2B1B48;
-    --o-bg-f0f2f5: #272F3B;
-    --o-bg-f1f3f5: #20262C;
-    --o-bg-f1faf6: #1A4532;
-    --o-bg-f2f6fc: #1A2B44;
-    --o-bg-f2f8f6: #213E35;
-    --o-bg-f3f5f7: #263039;
-    --o-bg-f3f6f8: #23323C;
-    --o-bg-f4f6f8: #252F3A;
-    --o-bg-f4f8f6: #253A2F;
-    --o-bg-f6f7f9: #1C2127;
-    --o-bg-f7f4fd: #271943;
-    --o-bg-f7f9fb: #1F2E3D;
-    --o-bg-f7fafe: #192A42;
-    --o-bg-fafbfc: #222D38;
-    --o-bg-fcf3f2: #441E1A;
-    --o-bg-fde3d3: #4E301E;
-    --o-bg-fdecea: #461F1B;
-    --o-bg-fef0dc: #4B381C;
-    --o-bg-fff: #161B22;
-    --o-bg-fff4c2: #53491F;
-    --o-bg-fff4d6: #4C401D;
-    --o-borde-9fd3bf: #3C705C;
-    --o-borde-bfd6f1: #31455C;
-    --o-borde-c9daf0: #304259;
-    --o-borde-cdbdf0: #3F325D;
-    --o-borde-d5dae1: #3D444D;
-    --o-borde-e5e7eb: #373E46;
-    --o-borde-eef0f3: #333A41;
-    --o-borde-f0cfcb: #58342F;
-    --o-borde-f1f3f5: #323840;
-    --o-fg-0b6b53: #8EEBD4;
-    --o-fg-0f5e48: #8EEBD1;
-    --o-fg-1a1f2b: #ACB6CD;
-    --o-fg-1f2933: #ADBDCD;
-    --o-fg-1f5fbf: #8EB3EB;
-    --o-fg-1f6fd1: #8EB8EB;
-    --o-fg-4a5563: #CAD0D8;
-    --o-fg-5b34a8: #B19AE0;
-    --o-fg-6b4e00: #EBD28E;
-    --o-fg-6b7480: #CDD1D5;
-    --o-fg-8a5a00: #EBCB8E;
-    --o-fg-8f4300: #EBBA8E;
-    --o-fg-b42318: #EB958E;
-  }
-  input, select, textarea { background: var(--tarjeta); color: var(--texto); }
-  :root { --cabeza-tabla: #1E252E; }
-  .hero { background: linear-gradient(135deg, #0F5A4D 0%, #157562 100%); }
-  .hero.perdida { background: linear-gradient(135deg, #5E2410 0%, #7A3014 100%); }
-  img.logo, .marca img { filter: none; }
+:root:where([data-tema="oscuro"]) {
+  color-scheme: dark;
+  --fondo: #0E1116; --tarjeta: #161B22; --texto: #E6E9EF; --suave: #9AA4B2;
+  --borde: #2A313B; --borde-fuerte: #3A4450; --borde-tarjeta: #252C35;
+  --acento: #4CC3A9; --acento-hover: #6FD3BD; --acento-suave: #12302A; --acento-fondo: #177A67;
+  --oscuro: #2B3441;
+  --gasto: #F2895A; --ingreso: #6AA8F0; --negativo: #F27A6E;
+  --aviso: #2E2614; --aviso-borde: #5A4A22; --chip: #1C2C40; --chip-texto: #A9CCF5;
+  --sombra: 0 1px 2px rgba(0, 0, 0, .3), 0 2px 10px rgba(0, 0, 0, .25);
+  --sombra-alta: 0 2px 4px rgba(0, 0, 0, .35), 0 8px 24px rgba(0, 0, 0, .35);
+  --ico-azul-f: #1A2B44; --ico-azul: #7DB3F2;
+  --ico-naranja-f: #3A2418; --ico-naranja: #F2A27A;
+  --ico-verde-f: #12302A; --ico-verde: #5FCFB2;
+  --ico-violeta-f: #2A2240; --ico-violeta: #B9A2F0;
+  --ico-ambar-f: #33280F; --ico-ambar: #EBC062;
+  --ico-rojo-f: #3A1C1A; --ico-rojo: #F28B80;
+  --ico-gris-f: #232A33; --ico-gris: #B3BCC8;
+  --o-bg-dcebfb: #1D334C;
+  --o-bg-ddf3e8: #1E4E36;
+  --o-bg-e3f1ec: #23463A;
+  --o-bg-e3f3ec: #1F4937;
+  --o-bg-e5e7eb: #293038;
+  --o-bg-e8ebef: #262D35;
+  --o-bg-e8f0fc: #1B2D47;
+  --o-bg-e9edf1: #28333F;
+  --o-bg-ede4fa: #2E1C49;
+  --o-bg-eef0f3: #22282F;
+  --o-bg-eef2f5: #25333E;
+  --o-bg-efe9fa: #2B1B48;
+  --o-bg-f0f2f5: #272F3B;
+  --o-bg-f1f3f5: #20262C;
+  --o-bg-f1faf6: #1A4532;
+  --o-bg-f2f6fc: #1A2B44;
+  --o-bg-f2f8f6: #213E35;
+  --o-bg-f3f5f7: #263039;
+  --o-bg-f3f6f8: #23323C;
+  --o-bg-f4f6f8: #252F3A;
+  --o-bg-f4f8f6: #253A2F;
+  --o-bg-f6f7f9: #1C2127;
+  --o-bg-f7f4fd: #271943;
+  --o-bg-f7f9fb: #1F2E3D;
+  --o-bg-f7fafe: #192A42;
+  --o-bg-fafbfc: #222D38;
+  --o-bg-fcf3f2: #441E1A;
+  --o-bg-fde3d3: #4E301E;
+  --o-bg-fdecea: #461F1B;
+  --o-bg-fef0dc: #4B381C;
+  --o-bg-fff: #161B22;
+  --o-bg-fff4c2: #53491F;
+  --o-bg-fff4d6: #4C401D;
+  --o-borde-9fd3bf: #3C705C;
+  --o-borde-bfd6f1: #31455C;
+  --o-borde-c9daf0: #304259;
+  --o-borde-cdbdf0: #3F325D;
+  --o-borde-d5dae1: #3D444D;
+  --o-borde-e5e7eb: #373E46;
+  --o-borde-eef0f3: #333A41;
+  --o-borde-f0cfcb: #58342F;
+  --o-borde-f1f3f5: #323840;
+  --o-fg-0b6b53: #8EEBD4;
+  --o-fg-0f5e48: #8EEBD1;
+  --o-fg-1a1f2b: #ACB6CD;
+  --o-fg-1f2933: #ADBDCD;
+  --o-fg-1f5fbf: #8EB3EB;
+  --o-fg-1f6fd1: #8EB8EB;
+  --o-fg-4a5563: #CAD0D8;
+  --o-fg-5b34a8: #B19AE0;
+  --o-fg-6b4e00: #EBD28E;
+  --o-fg-6b7480: #CDD1D5;
+  --o-fg-8a5a00: #EBCB8E;
+  --o-fg-8f4300: #EBBA8E;
+  --o-fg-b42318: #EB958E;
 }
+:where(:root[data-tema="oscuro"]) :is(input, select, textarea) { background: var(--tarjeta); color: var(--texto); }
+:root:where([data-tema="oscuro"]) { --cabeza-tabla: #1E252E; }
+:where(:root[data-tema="oscuro"]) .segmentado .contador { background: #B42318; }
+:where(:root[data-tema="oscuro"]) .hero { background: linear-gradient(135deg, #0F5A4D 0%, #157562 100%); }
+:where(:root[data-tema="oscuro"]) .hero.perdida { background: linear-gradient(135deg, #5E2410 0%, #7A3014 100%); }
 
 /* 2.42.1, pedido de la usuaria: en la PC los filtros de facturas (con el buscador) van en una sola fila. */
 @media (min-width: 761px) {
@@ -1193,7 +1191,7 @@ summary:hover::before, button:hover > .chev { border-color: var(--texto, #1f2933
 .ayuda-i { position: relative; display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; min-height: 0; padding: 0; margin-left: 6px; vertical-align: middle;
   border: 1.5px solid var(--acento); border-radius: 50%; background: var(--tarjeta); color: var(--acento); font: 700 13px/1 inherit; cursor: pointer; }
 .ayuda-i::after { content: ''; position: absolute; inset: -11px; } /* la zona de toque llega a 44 px */
-.ayuda-i:hover, .ayuda-i[aria-expanded="true"] { background: var(--acento); color: #fff; }
+.ayuda-i:hover, .ayuda-i[aria-expanded="true"] { background: var(--acento-fondo, var(--acento)); color: #fff; }
 .ayuda-i:focus-visible { outline: 2px solid var(--acento); outline-offset: 2px; }
 summary .ayuda-i { margin-left: 8px; }
 .pop-ayuda { position: fixed; z-index: 1000; max-width: 360px; padding: 14px 40px 14px 16px; background: var(--tarjeta); color: var(--texto); border: 1px solid var(--borde-fuerte);
@@ -1214,12 +1212,12 @@ summary .ayuda-i { margin-left: 8px; }
 
 /* Asientos relacionados: chips en el Diario y circuito (2.50.0) */
 .rel-chip { display: inline-flex; align-items: center; min-height: 26px; padding: 0 10px; margin: 2px 0 2px 4px; border: 1px solid var(--acento); border-radius: 13px; background: var(--acento-suave); color: var(--acento-hover); font-size: 12.5px; font-weight: 600; cursor: pointer; }
-.rel-chip:hover { background: var(--acento); color: #fff; }
+.rel-chip:hover { background: var(--acento-fondo, var(--acento)); color: #fff; }
 .rel-chip:focus-visible { outline: 2px solid var(--acento); outline-offset: 2px; }
 .cir-paso { margin-bottom: 14px; }
 .cir-paso h3 { margin: 0 0 2px; font-size: 15px; display: flex; align-items: center; gap: 8px; }
 .cir-paso.actual .tabla-caja { border-color: var(--acento); box-shadow: 0 0 0 2px var(--acento-suave); }
-.cir-n { display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; border-radius: 50%; background: var(--acento); color: #fff; font-size: 12.5px; }
+.cir-n { display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; border-radius: 50%; background: var(--acento-fondo, var(--acento)); color: #fff; font-size: 12.5px; }
 .cir-resultado { margin-top: 6px; padding: 10px 14px; border-radius: 10px; background: var(--acento-suave); border: 1px solid var(--acento); }
 .cir-resultado p { margin: 2px 0; font-weight: 600; }
 #dlg-circuito .dlg-cuerpo { max-height: 85vh; overflow: auto; }
