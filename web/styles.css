@@ -223,7 +223,10 @@ main { max-width: 1760px; margin: 0 auto; padding: 8px 28px 40px; }
 .tabla-mov tr.fila-edit input[data-f="cuotas"] { width: 58px; }
 .tabla-mov tr.fila-edit input[data-f="notas"] { width: 88px; }
 .tabla-mov tr.fila-edit input:disabled, .tabla-mov tr.fila-edit select:disabled { background: var(--o-bg-eef0f3, #EEF0F3); color: var(--suave); }
-.tabla-mov tr.fila-edit .acciones { display: flex; gap: 6px; align-items: center; border-bottom: 0; }
+/* Celda de tabla común (no flex): así llega al alto de la fila y la línea verde de abajo sigue hasta el final (2.59.3). */
+.tabla-mov tr.fila-edit td.acciones { display: table-cell; white-space: nowrap; vertical-align: middle; }
+.tabla-mov tr.fila-edit td.acciones button { vertical-align: middle; }
+.tabla-mov tr.fila-edit td.acciones button + button { margin-left: 6px; }
 /* Los botones de la fila quedan siempre a la vista, aunque haya que desplazar la grilla hacia los costados. */
 .tabla-mov tr.fila-edit td.acciones { position: sticky; right: 0; z-index: 1; box-shadow: -8px 0 8px -8px rgba(16, 24, 40, .25); }
 .tabla-mov tr.fila-edit button.icono-fila { min-width: 36px; padding: 0; }
@@ -930,7 +933,9 @@ button.secundario:is([data-venc-pagar], [data-venc-confirmar], [data-pagar-resum
 .tabla th.ordenable { cursor: pointer; user-select: none; }
 .tabla th.ordenable:hover { text-decoration: underline; }
 .tabla th.ordenable:focus-visible { outline: 2px solid var(--acento); outline-offset: -2px; }
-.tabla th.ordenable::after { content: ' ↕'; opacity: .35; font-size: .85em; }
+/* Sin ordenar no lleva marca (el ↕ chiquito parecía ":"); la flecha aparece tenue al pasar el mouse. */
+.tabla th.ordenable::after { content: ' ▲'; opacity: 0; font-size: .85em; }
+.tabla th.ordenable[aria-sort="none"]:hover::after, .tabla th.ordenable:not([aria-sort]):hover::after { opacity: .35; }
 .tabla th.ordenable[aria-sort="ascending"]::after { content: ' ▲'; opacity: 1; }
 .tabla th.ordenable[aria-sort="descending"]::after { content: ' ▼'; opacity: 1; }
 .tabla th.ordenable[data-prioridad][aria-sort="ascending"]::after { content: ' ▲' attr(data-prioridad); }
