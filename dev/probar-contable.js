@@ -287,6 +287,8 @@ prueba('gastos fijos contra variables (la marca del rubro alcanza a sus categor�
   assert.strictEqual(f.variables, 35000);
   assert.strictEqual(f.total, C.saldoDelMes(r3, '5', '2026-12'));
   assert.deepStrictEqual(f.detalle.map((d) => d.codigo), ['5.1.2', '5.2.1']);
+  assert.strictEqual(f.detalleVariables.reduce((s, d) => s + d.monto, 0), f.variables);
+  assert(f.detalleVariables.length > 0 && !f.detalleVariables.some((d) => f.detalle.some((x) => x.codigo === d.codigo)));
 });
 
 prueba('moneda extranjera: líneas en pesos con monto original y cotización', () => {

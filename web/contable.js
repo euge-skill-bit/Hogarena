@@ -698,14 +698,17 @@
     let fijos = 0;
     let variables = 0;
     const detalle = [];
+    const detalleVariables = [];
     hojas.forEach((c) => {
       const v = centavos(saldoDelMes(resumen, c.codigo, mes));
       if (!v) return;
-      if (esFija(c.codigo)) { fijos += v; detalle.push({ codigo: c.codigo, nombre: c.nombre, monto: pesos(v) }); } else variables += v;
+      const fila = { codigo: c.codigo, nombre: c.nombre, monto: pesos(v) };
+      if (esFija(c.codigo)) { fijos += v; detalle.push(fila); } else { variables += v; detalleVariables.push(fila); }
     });
     // Lo cargado directamente en un rubro sin categorías también cuenta (ya está en `hojas` si no tiene hijas).
     detalle.sort((a, b) => b.monto - a.monto);
-    return { fijos: pesos(fijos), variables: pesos(variables), total: pesos(fijos + variables), detalle };
+    detalleVariables.sort((a, b) => b.monto - a.monto);
+    return { fijos: pesos(fijos), variables: pesos(variables), total: pesos(fijos + variables), detalle, detalleVariables };
   }
 
   /** Montos de presupuesto de un mes: { cuenta: monto }, a partir de la lista que manda el script. */

@@ -2,7 +2,7 @@
 // App web sin compilación: habla con un Apps Script pegado a una planilla de Google Sheets.
 'use strict';
 
-const VERSION = '2.55.0';
+const VERSION = '2.56.0';
 // Versión mínima del script que esta app necesita (la manda `estado`).
 const VERSION_SCRIPT = 33;
 const LS_CONFIG = 'hog.config';
@@ -2862,9 +2862,18 @@ function renderFijos() {
   }
   if (!f.total) { $('#ind-fijos').innerHTML = '<p class="nota">Sin gastos este mes.</p>'; return; }
   const pf = Math.round((f.fijos / f.total) * 100);
+  // Un desplegable por grupo (2.56.0, pedido de la usuaria: solo se veían los fijos); al redibujar queda como estaba.
+  const grupo = (clave, titulo, lista, deEntrada) => {
+    if (!lista.length) return '';
+    const antes = $(`#ind-fijos details[data-grupo="${clave}"]`);
+    const rubro = (cod) => { const r = cod.split('.').slice(0, 2).join('.'); return r === cod ? '' : ` <small class="nota">${esc(nombreCuenta(r))}</small>`; };
+    return `<details class="fijos-grupo" data-grupo="${clave}"${(antes ? antes.open : deEntrada) ? ' open' : ''}><summary>${titulo} · ${lista.length} ${lista.length === 1 ? 'categoría' : 'categorías'}</summary>
+      <ol class="lista-simple">${lista.map((d) => `<li><span>${esc(d.nombre)}${rubro(d.codigo)}</span><span class="num">${plata(d.monto)}</span></li>`).join('')}</ol></details>`;
+  };
   $('#ind-fijos').innerHTML = `<div class="fijos-barra" role="img" aria-label="Fijos ${pf} %, variables ${100 - pf} %"><i class="fijos-f" style="width:${pf}%"></i><i class="fijos-v" style="width:${100 - pf}%"></i></div>
     <div class="fijos-leyenda"><span><i class="punto fijos-f"></i>Fijos <b>${plata(f.fijos)}</b> (${pf} %)</span><span><i class="punto fijos-v"></i>Variables <b>${plata(f.variables)}</b> (${100 - pf} %)</span></div>
-    ${f.detalle.length ? `<ol class="lista-simple">${f.detalle.map((d) => `<li><span>${esc(d.nombre)} <span class="etiqueta">fijo</span></span><span class="num">${plata(d.monto)}</span></li>`).join('')}</ol>` : '<p class="nota">Este mes no hubo gastos fijos.</p>'}`;
+    ${grupo('fijos', 'Fijos', f.detalle, true) || '<p class="nota">Este mes no hubo gastos fijos.</p>'}
+    ${grupo('variables', 'Variables', f.detalleVariables, false)}`;
 }
 
 // ───────────────────────── Inflación ─────────────────────────

@@ -1259,3 +1259,7 @@ label.venc-sel-movil { display: none; }
 
 /* Facturas con débito automático (2.55.0) */
 .venc-tabla .deb-aut { display: inline-block; margin-left: 0; white-space: nowrap; background: var(--chip); color: var(--chip-texto); }
+
+/* Gastos fijos y variables: detalle de cada grupo (2.56.0) */
+.fijos-grupo > summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; font-weight: 600; font-size: 14px; }
+.fijos-grupo .num { white-space: nowrap; }
