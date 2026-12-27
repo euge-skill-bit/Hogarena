@@ -1250,3 +1250,9 @@ label.venc-sel-movil { display: none; }
   .venc-tabla td.v-sel input { width: 22px; height: 22px; }
 }
 .venc-tabla .icono:disabled { opacity: .35; cursor: not-allowed; }
+
+/* Periodicidad de la factura (2.54.0) */
+.venc-periodo-campo { display: flex; flex-direction: column; gap: 4px; }
+.venc-periodo-rotulo { font-size: 13px; font-weight: 500; color: var(--suave); }
+#venc-periodo { max-width: 100%; }
+#venc-periodo button { flex: 1 1 auto; }

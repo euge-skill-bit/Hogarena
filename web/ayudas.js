@@ -15,7 +15,7 @@ const AYUDAS_CTX = {
   },
   facturas: {
     t: 'Facturas a pagar',
-    x: 'Anotás cada factura con su vencimiento: el gasto queda registrado en el mes del vencimiento y la deuda queda «a pagar» hasta que la pagás con el botón Pagar. Si una factura vence varias veces por mes, usá «Agregar otro vencimiento» al anotarla. Con ⧉ clonás una factura para el resto del año eligiendo si se repite todos los meses o cada 2, 3 o 6, y cuándo vence la primera; marcando varias con la casilla aparecen los botones para clonarlas o eliminarlas juntas (las de un mes cerrado se clonan hacia meses abiertos y, al eliminarlas, se anulan con un contraasiento de hoy). Lo que comparten con otra persona se arregla a fin de mes con «Liquidación del mes».',
+    x: 'Anotás cada factura con su vencimiento: el gasto queda registrado en el mes del vencimiento y la deuda queda «a pagar» hasta que la pagás con el botón Pagar. Si una factura vence varias veces por mes, usá «Agregar otro vencimiento» al anotarla. Con ⧉ clonás una factura para el resto del año: si en la factura indicaste "Se repite" (mensual, bimestral, trimestral o semestral), el cartel ya viene con esa periodicidad, y si no, la elegís ahí; también elegís cuándo vence la primera; marcando varias con la casilla aparecen los botones para clonarlas o eliminarlas juntas (las de un mes cerrado se clonan hacia meses abiertos y, al eliminarlas, se anulan con un contraasiento de hoy). Lo que comparten con otra persona se arregla a fin de mes con «Liquidación del mes».',
     tema: 'Facturas a pagar (telefonía, servicios, impuestos)',
   },
   'cuotas-mes': {

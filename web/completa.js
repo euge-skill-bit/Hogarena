@@ -936,7 +936,7 @@ function renderFacturas() {
       + '<button type="button" class="icono" data-venc-repetir aria-label="Repetir: anotar otra igual" title="Repetir: anotar otra igual">↻</button><button type="button" class="icono" data-venc-clonar aria-label="Clonar para el resto del año" title="Clonar para el resto del año">⧉</button>';
     const clases = [v.pagado || v.paga === 'otro' ? 'hecho' : '', sel.has(v.id) ? 'sel' : ''].filter(Boolean).join(' ');
     return `<tr data-venc="${esc(v.id)}"${clases ? ` class="${clases}"` : ''}><td class="v-sel"><input type="checkbox" data-venc-sel aria-label="Seleccionar ${esc(v.concepto)}"${sel.has(v.id) ? ' checked' : ''}></td><td data-l="Mes" class="v-mes">${mesCorto(mesFactura(v))}</td><td data-l="Vence">${fechaDMA(v.vencimiento)}</td>
-      <td class="v-concepto">${esc(v.concepto)}${v.comparte ? ` <span class="etiqueta" title="${esc(nombreCuenta(v.comparte))}: ${plata(parteAjena(v.monto, v.parte))}">compartida ${formato.format(Number(v.parte)).replace(/,00$/, '')} %</span>` : ''}${v.notas ? `<br><small class="nota">${esc(v.notas)}</small>` : ''}</td>
+      <td class="v-concepto">${esc(v.concepto)}${v.periodo ? ` <span class="etiqueta" title="Se repite: ${esc(v.periodo)}">${esc(v.periodo)}</span>` : ''}${v.comparte ? ` <span class="etiqueta" title="${esc(nombreCuenta(v.comparte))}: ${plata(parteAjena(v.monto, v.parte))}">compartida ${formato.format(Number(v.parte)).replace(/,00$/, '')} %</span>` : ''}${v.notas ? `<br><small class="nota">${esc(v.notas)}</small>` : ''}</td>
       <td data-l="Categoría" class="v-angosta">${esc(v.cuenta ? nombreCuenta(v.cuenta) : '')}</td><td data-l="Cuenta a pagar" class="v-angosta">${esc(v.deuda ? nombreCuenta(v.deuda) : '')}</td>
       <td data-l="Medio de pago" class="v-angosta"${v.pagado && v.medio && medioFactura(v) !== v.medio ? ` title="Previsto: ${esc(nombreCuenta(v.medio))}"` : ''}>${medioFactura(v) ? esc(nombreCuenta(medioFactura(v))) : '<span class="nota">—</span>'}</td><td class="num" data-l="Monto total">${Number(v.monto) ? plata(v.monto) : ''}</td><td class="num v-miparte${v.comparte ? '' : ' v-igual'}" data-l="Mi parte">${Number(v.monto) ? plata(miParte(v)) : ''}</td><td class="v-estado">${cuando}</td><td class="venc-acc">${acciones}</td></tr>`;
   }).join('');
@@ -1039,6 +1039,10 @@ async function dialogoFactura(base = {}) {
   $('#venc-debito').disabled = pagada;
   $('#venc-medio').disabled = pagada;
   $('#venc-notas').value = base.notas || '';
+  // Se repite (2.54.0): mensual, bimestral, trimestral o semestral; el clonado lo usa para repetir la factura.
+  const marcarPeriodo = (p) => $$('#venc-periodo button').forEach((b) => b.setAttribute('aria-checked', String(b.dataset.p === p)));
+  marcarPeriodo(base.periodo || '');
+  $('#venc-periodo').onclick = (e) => { const b = e.target.closest('button[data-p]'); if (b) marcarPeriodo(b.dataset.p); };
   // Varios vencimientos de una vez: al anotar una factura nueva y también al modificar una que está pendiente
   // (la actual se modifica y cada fecha agregada crea otra factura igual). No en las pagadas ni en las de un mes cerrado.
   $('#venc-extra').hidden = pagada || cerrado;
@@ -1067,6 +1071,7 @@ async function dialogoFactura(base = {}) {
     id: base.id || nuevoId(), concepto: $('#venc-concepto').value.trim(), cuenta: $('#venc-cuenta').value, deuda: cerrado ? '' : $('#venc-deuda').value,
     monto: leerMonto($('#venc-monto').value) || 0, vencimiento: $('#venc-fecha').value,
     medio: $('#venc-medio').value, notas: $('#venc-notas').value.trim(), debito: hayDebitos() && $('#venc-debito').checked ? 'si' : '',
+    periodo: (($('#venc-periodo [aria-checked="true"]') || {}).dataset || {}).p || '',
   };
   if (hayCompartidas() && $('#venc-compartida').checked) {
     datos.compartida = true;
@@ -1475,6 +1480,8 @@ function claveFactura(concepto, cuenta, mes) { return `${sinAcentos(String(conce
 function clavesFacturas() { return new Set(app.estado.vencimientos.map((x) => claveFactura(x.concepto, x.cuenta, mesFactura(x)))); }
 
 const PERIODOS = [[1, 'Todos los meses (mensual)'], [2, 'Cada 2 meses (bimestral)'], [3, 'Cada 3 meses (trimestral)'], [6, 'Cada 6 meses (semestral)']];
+/** Periodicidad guardada en cada factura (script v33): nombre → cada cuántos meses. */
+const PASO_PERIODO = { mensual: 1, bimestral: 2, trimestral: 3, semestral: 6 };
 const LS_PERIODO = 'hog.periodoFact'; // por concepto y categoría: cada cuántos meses se repite (por dispositivo)
 
 /**
@@ -1483,6 +1490,10 @@ const LS_PERIODO = 'hog.periodoFact'; // por concepto y categoría: cada cuánto
  */
 function pasoHabitual(v) {
   const g = claveFactura(v.concepto, v.cuenta, '');
+  // 1) lo que se indicó en la factura (o en la última de ese concepto que lo tenga): manda sobre lo demás.
+  const conPeriodo = v.periodo ? v : app.estado.vencimientos.filter((x) => x.periodo && claveFactura(x.concepto, x.cuenta, '') === g)
+    .sort((a, b) => (a.vencimiento < b.vencimiento ? 1 : -1))[0];
+  if (conPeriodo && PASO_PERIODO[conPeriodo.periodo]) return PASO_PERIODO[conPeriodo.periodo];
   const meses = [...new Set(app.estado.vencimientos.filter((x) => claveFactura(x.concepto, x.cuenta, '') === g && x.vencimiento).map((x) => mesFactura(x)))].sort();
   if (meses.length >= 2) {
     const [a, b] = meses.slice(-2);
@@ -1516,7 +1527,7 @@ function planClon(v, claves, anioPedido, opc = {}) {
     claves.add(clave);
     nuevas.push({ id: nuevoId(), concepto: v.concepto, cuenta: v.cuenta, deuda: v.deuda || '', monto: Number(v.monto), fecha,
       vencimiento, medio: v.medio || '', notas: v.notas || '', debito: v.debito || '',
-      compartida: !!v.comparte, comparte: v.comparte || '', parte: Number(v.parte) || 0, paga: v.paga || '' });
+      compartida: !!v.comparte, comparte: v.comparte || '', parte: Number(v.parte) || 0, paga: v.paga || '', periodo: v.periodo || '' });
   }
   return { anio, nuevas, salteadas };
 }
@@ -1623,7 +1634,7 @@ async function borrarCreadas(ids) {
 const datosParaRestaurar = (v) => ({
   id: v.id, concepto: v.concepto, cuenta: v.cuenta, deuda: v.deuda || '', monto: Number(v.monto), vencimiento: v.vencimiento,
   fecha: v.fecha || String(v.vencimiento).slice(0, 7) + '-01', medio: v.medio || '', notas: v.notas || '', debito: v.debito || '',
-  compartida: !!v.comparte, comparte: v.comparte || '', parte: Number(v.parte) || 0, paga: v.paga || '',
+  compartida: !!v.comparte, comparte: v.comparte || '', parte: Number(v.parte) || 0, paga: v.paga || '', periodo: v.periodo || '',
 });
 
 async function clonarFacturaAnio(id) {
@@ -1937,7 +1948,7 @@ document.addEventListener('DOMContentLoaded', () => {
     else if (e.target.closest('[data-venc-clonar]')) clonarFacturaAnio(id);
     else if (e.target.closest('[data-venc-repetir]')) {
       const v = app.estado.vencimientos.find((x) => x.id === id);
-      if (v) dialogoFactura({ concepto: v.concepto, cuenta: v.cuenta, deuda: v.deuda, medio: v.medio, monto: v.monto, notas: v.notas, debito: v.debito, comparte: v.comparte, parte: v.parte, paga: v.paga });
+      if (v) dialogoFactura({ concepto: v.concepto, cuenta: v.cuenta, deuda: v.deuda, medio: v.medio, monto: v.monto, notas: v.notas, debito: v.debito, comparte: v.comparte, parte: v.parte, paga: v.paga, periodo: v.periodo });
     }
   });
   $('#arr-mes').addEventListener('change', renderArranque);

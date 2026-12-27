@@ -79,8 +79,8 @@ const HOJAS = {
   // (lo percibido): al pagarlas se carga el gasto directo.
   vencimientos: {
     nombre: 'Vencimientos',
-    cols: ['id', 'concepto', 'cuenta', 'monto', 'vencimiento', 'medio', 'notas', 'pagado', 'usuario', 'actualizado', 'asiento', 'fecha', 'debito', 'comparte', 'parte', 'paga'],
-    texto: ['id', 'concepto', 'cuenta', 'vencimiento', 'medio', 'notas', 'pagado', 'asiento', 'fecha', 'debito', 'comparte', 'paga'],
+    cols: ['id', 'concepto', 'cuenta', 'monto', 'vencimiento', 'medio', 'notas', 'pagado', 'usuario', 'actualizado', 'asiento', 'fecha', 'debito', 'comparte', 'parte', 'paga', 'periodo'],
+    texto: ['id', 'concepto', 'cuenta', 'vencimiento', 'medio', 'notas', 'pagado', 'asiento', 'fecha', 'debito', 'comparte', 'paga', 'periodo'],
   },
   // Instrumentos de pago (script v26, criterio de la usuaria contadora): la tarjeta de débito, el débito automático o la
   // transferencia no son cuentas, mueven una cuenta bancaria o billetera (`cuenta`). Elegirlos al cargar deja el
@@ -760,6 +760,8 @@ const ACCIONES = {
    * mes abierto: reemplaza ese asiento (con Historial). Si el gasto es de un mes cerrado solo cambian el medio y las notas.
    */
   vencimientoGuardar: (d, usuario) => {
+    // v33: cada cuánto se repite la factura (para clonarla): '' = sin indicar, o mensual / bimestral / trimestral / semestral.
+    const periodo = ['mensual', 'bimestral', 'trimestral', 'semestral'].indexOf(String(d.periodo || '')) >= 0 ? String(d.periodo) : '';
     const v = {
       id: texto(d.id, 30) || nuevoId(), concepto: texto(d.concepto, 80), cuenta: texto(d.cuenta, 20),
       monto: redondear(num(d.monto)), fecha: texto(d.fecha, 10) || hoy(), vencimiento: texto(d.vencimiento, 10),
@@ -770,6 +772,7 @@ const ACCIONES = {
       comparte: '', parte: 0,
       // v22: 'otro' = la factura compartida la paga la otra persona y le devolvemos nuestra parte (no hay deuda propia).
       paga: d.paga === 'otro' ? 'otro' : '',
+      periodo,
     };
     const pide = d.compartida || d.comparte;
     if (pide) {
@@ -811,7 +814,7 @@ const ACCIONES = {
       if (cambia && cerrados.has(viejas[0].fecha.slice(0, 7))) {
         throw new Error('El gasto de esa factura es de un mes cerrado: no se puede marcar como compartida. Cargá el reintegro de la otra persona como Ingreso o reabrí el mes.');
       }
-      Object.assign(ya, { notas: v.notas, comparte: v.comparte, parte: v.comparte ? v.parte : 0, usuario, actualizado: v.actualizado });
+      Object.assign(ya, { notas: v.notas, comparte: v.comparte, parte: v.comparte ? v.parte : 0, periodo: v.periodo, usuario, actualizado: v.actualizado });
       if (cambia) {
         const deudaPaga = (viejas.find((f) => num(f.haber) && cuentas[f.cuenta] && cuentas[f.cuenta].tipo === 'pasivo') || {}).cuenta;
         if (!deudaPaga) throw new Error('No se encontró la cuenta a pagar del gasto de esa factura.');
@@ -832,7 +835,7 @@ const ACCIONES = {
         || (d.deuda && String(d.deuda) !== deudaAntes) || v.comparte !== (ya.comparte || '') || num(v.parte) !== num(ya.parte) || v.paga !== (ya.paga || '')) {
         throw new Error('El gasto de esa factura es de un mes cerrado: solo se pueden cambiar el medio y las notas. Para corregir el resto, borrala (se anula) y anotala de nuevo.');
       }
-      Object.assign(ya, { medio: v.medio, notas: v.notas, debito: v.debito, usuario, actualizado: v.actualizado });
+      Object.assign(ya, { medio: v.medio, notas: v.notas, debito: v.debito, periodo: v.periodo, usuario, actualizado: v.actualizado });
       escribir('vencimientos', ya);
       return { id: ya.id, asiento: ya.asiento };
     }
@@ -1265,7 +1268,7 @@ function estado(mes) {
     pendientesConciliar,
     anulados,
     ejercicios: ejerciciosCerrados(todas),
-    version: 32,
+    version: 33,
   };
 }
 
@@ -1340,7 +1343,7 @@ function facturasEstado(filas) {
     .map((v) => ({
       id: v.id, concepto: v.concepto, cuenta: v.cuenta, monto: num(v.monto), fecha: v.fecha || '', vencimiento: v.vencimiento,
       medio: v.medio, notas: v.notas, pagado: v.pagado, usuario: v.usuario, asiento: v.asiento || '', deuda: deudaDe[v.asiento] || '',
-      medioPago: v.pagado ? haberDe[v.pagado] || '' : '', debito: v.debito === 'si' ? 'si' : '', comparte: v.comparte || '', parte: num(v.parte) || 0, paga: v.paga === 'otro' ? 'otro' : '',
+      medioPago: v.pagado ? haberDe[v.pagado] || '' : '', debito: v.debito === 'si' ? 'si' : '', comparte: v.comparte || '', parte: num(v.parte) || 0, paga: v.paga === 'otro' ? 'otro' : '', periodo: v.periodo || '',
     }));
 }
 
