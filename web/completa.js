@@ -2075,7 +2075,10 @@ function aplicarOrdenGrilla(t, st) {
   const frag = document.createDocumentFragment();
   partesGrilla(tb, ncols).forEach((p) => {
     if (!Array.isArray(p)) { frag.appendChild(p); return; }
-    const bloques = p.map((b) => ({ b, ks: st ? st.map((x) => claveCelda(textoCelda(b[0].cells[x.col]))) : null, o: b[0]._ordOriginal }));
+    const bloques = p.map((b) => {
+      const fijos = b[0].dataset.orden ? JSON.parse(b[0].dataset.orden) : null; // fila en edición: por lo que decía antes de editar
+      return { b, ks: st ? st.map((x) => claveCelda(fijos ? fijos[x.col] || '' : textoCelda(b[0].cells[x.col]))) : null, o: b[0]._ordOriginal };
+    });
     bloques.sort((x, y) => {
       if (st) {
         // Varias columnas: se ordena por la primera y, si empatan, por la siguiente, y así.

@@ -2,7 +2,7 @@
 // App web sin compilación: habla con un Apps Script pegado a una planilla de Google Sheets.
 'use strict';
 
-const VERSION = '2.61.0';
+const VERSION = '2.61.1';
 // Versión mínima del script que esta app necesita (la manda `estado`).
 const VERSION_SCRIPT = 33;
 const LS_CONFIG = 'hog.config';
@@ -996,6 +996,12 @@ function iconoTile(titulo) {
   return x ? `<span class="t-ico ico-${x[1]}" aria-hidden="true"><svg viewBox="0 0 24 24">${x[2]}</svg></span>` : '';
 }
 
+/** Lo que mostraba cada columna antes de editar: la fila en edición se ordena por esto, así no se mueve de su lugar (2.61.1). */
+function textosOrden(d) {
+  const signo = d.signo === 'gasto' ? '− ' : d.signo === 'ingreso' ? '+ ' : '⇄ ';
+  return ['', fechaCorta(d.a.fecha), d.rubro, d.categoria, d.a.concepto, signo + plata(d.monto).slice(2), d.medio, textoCuotas(d.a.cuotas), d.a.notas, d.a.usuario || ''];
+}
+
 function renderPlanilla(lista) {
   const anio = enAnio();
   const cerrado = mesCerrado(app.mes);
@@ -1003,9 +1009,11 @@ function renderPlanilla(lista) {
   const filaAbierta = app.filaEdit ? $$('#lista-mov tr.fila-edit').find((x) => x.dataset.id === app.filaEdit) : null;
   const guardada = filaAbierta ? leerFila(filaAbierta) : null;
   const foco = filaAbierta && filaAbierta.contains(document.activeElement) ? document.activeElement.dataset.f : null;
+  const caja = $('#lista-mov').closest('.tabla-caja');
+  const dondeEstaba = caja.scrollTop;
   $('#lista-mov').innerHTML = lista.map((d) => {
     const a = d.a;
-    if (app.filaEdit === a.id && modoGrilla() && !cerrado) return `<tr data-id="${esc(a.id)}" class="fila-edit editando">${celdasFila(guardada || valoresDeAsiento(a), false)}</tr>`;
+    if (app.filaEdit === a.id && modoGrilla() && !cerrado) return `<tr data-id="${esc(a.id)}" class="fila-edit editando" data-orden="${esc(JSON.stringify(textosOrden(d)))}">${celdasFila(guardada || valoresDeAsiento(a), false)}</tr>`;
     const pend = a.lineas.some((l) => l.pendiente);
     const editable = !cerrado && ['gasto', 'ingreso', 'pago_tarjeta', 'transferencia', 'prestamo'].includes(a.tipo);
     const detalle = [fechaCorta(a.fecha), d.categoria || d.rubro, d.medio, a.usuario].filter(Boolean).join(' · ');
@@ -1024,6 +1032,9 @@ function renderPlanilla(lista) {
       <td class="acciones">${anio ? '' : editable ? '<button class="icono" data-editar aria-label="Editar">✎</button>' : ''}${anio ? '' : !cerrado ? '<button class="icono" data-borrar aria-label="Borrar">🗑</button>' : anulable(a) && (app.estado.version || 0) >= 15 ? '<button class="icono" data-anular aria-label="Anular con contraasiento" title="Anular con contraasiento">⊘</button>' : ''}</td>
     </tr>`;
   }).join('');
+  // Se ordena ya mismo (no en el próximo cuadro) y se vuelve a la misma altura: así la lista no salta al editar o guardar (2.61.1).
+  if (typeof revisarGrillas === 'function') revisarGrillas();
+  caja.scrollTop = dondeEstaba;
   if (app.filaEdit) {
     const tr = $$('#lista-mov tr.fila-edit').find((x) => x.dataset.id === app.filaEdit);
     if (!tr) app.filaEdit = null;
