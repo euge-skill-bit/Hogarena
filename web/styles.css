@@ -967,12 +967,13 @@ button.secundario:is([data-venc-pagar], [data-venc-confirmar], [data-pagar-resum
 .tabla th.ordenable:hover { text-decoration: underline; }
 .tabla th.ordenable:focus-visible { outline: 2px solid var(--acento); outline-offset: -2px; }
 /* Sin ordenar no lleva marca (el ↕ chiquito parecía ":"); la flecha aparece tenue al pasar el mouse. */
-.tabla th.ordenable::after { content: ' ▲'; opacity: 0; font-size: .85em; }
-.tabla th.ordenable[aria-sort="none"]:hover::after, .tabla th.ordenable:not([aria-sort]):hover::after { opacity: .35; }
-.tabla th.ordenable[aria-sort="ascending"]::after { content: ' ▲'; opacity: 1; }
-.tabla th.ordenable[aria-sort="descending"]::after { content: ' ▼'; opacity: 1; }
-.tabla th.ordenable[data-prioridad][aria-sort="ascending"]::after { content: ' ▲' attr(data-prioridad); }
-.tabla th.ordenable[data-prioridad][aria-sort="descending"]::after { content: ' ▼' attr(data-prioridad); }
+/* Flecha dibujada (2.60.1): la del tipo de letra quedaba muy chica. Al lado, el número de prioridad si se ordena por varias columnas. */
+:root { --orden-sube: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 14' fill='none' stroke='%230F6B5C' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M7 12V2M3 6l4-4 4 4'/%3E%3C/svg%3E"); --orden-baja: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 14' fill='none' stroke='%230F6B5C' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M7 2v10M3 8l4 4 4-4'/%3E%3C/svg%3E"); }
+:root:where([data-tema="oscuro"]) { --orden-sube: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 14' fill='none' stroke='%234CC3A9' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M7 12V2M3 6l4-4 4 4'/%3E%3C/svg%3E"); --orden-baja: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 14' fill='none' stroke='%234CC3A9' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M7 2v10M3 8l4 4 4-4'/%3E%3C/svg%3E"); }
+.tabla th.ordenable::after, .th-orden::after { content: attr(data-prioridad); display: inline-block; min-width: 14px; min-height: 14px; margin-left: 4px; padding-left: 15px; box-sizing: border-box; vertical-align: -1px; line-height: 14px; font-size: 11px; position: absolute; background: var(--orden-sube) no-repeat left center / 14px 14px; opacity: 0; }
+.tabla th.ordenable:hover::after, .th-orden:hover::after { opacity: .4; }
+.tabla th.ordenable[aria-sort="ascending"]::after, .tabla th[aria-sort="ascending"] .th-orden::after { opacity: 1; position: static; }
+.tabla th.ordenable[aria-sort="descending"]::after, .tabla th[aria-sort="descending"] .th-orden::after { opacity: 1; position: static; background-image: var(--orden-baja); }
 .tabla th.ordenable { user-select: none; }
 
 /* Control previo al cierre del ejercicio (2.39.0) */

@@ -950,8 +950,7 @@ function renderFacturas() {
     const pos = (f.criterios || []).findIndex((c) => c.k === k);
     const activo = pos >= 0;
     const dir = activo ? f.criterios[pos].dir : 0;
-    const flecha = activo ? (dir > 0 ? ' ▲' : ' ▼') + (f.criterios.length > 1 ? pos + 1 : '') : '';
-    return `<th class="${k === 'monto' || k === 'miparte' ? 'num ' : ''}${k === 'categoria' || k === 'deuda' || k === 'medio' ? 'v-angosta' : ''}" aria-sort="${activo ? (dir > 0 ? 'ascending' : 'descending') : 'none'}"><button type="button" class="th-orden" data-vorden="${k}" title="Ordenar por ${t.toLowerCase()} (con Shift se suma como otro criterio)">${t}${flecha}</button></th>`;
+    return `<th class="${k === 'monto' || k === 'miparte' ? 'num ' : ''}${k === 'categoria' || k === 'deuda' || k === 'medio' ? 'v-angosta' : ''}" aria-sort="${activo ? (dir > 0 ? 'ascending' : 'descending') : 'none'}"><button type="button" class="th-orden" data-vorden="${k}"${activo && f.criterios.length > 1 ? ` data-prioridad="${pos + 1}"` : ''} title="Ordenar por ${t.toLowerCase()} (con Shift se suma como otro criterio)">${t}</button></th>`;
   }).join('');
   $('#venc-lista').innerHTML = !todas.length ? '<p class="nota">No hay facturas anotadas. Anotalas cuando llegan y pagalas desde acá.</p>'
     : !filas ? '<p class="nota">Ninguna factura coincide con los filtros.</p>'
@@ -1990,7 +1989,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
 // ───────────────────────── Orden de todas las grillas ─────────────────────────
 // 2.37.0, pedido de la usuaria: toda grilla con encabezado se ordena tocando el título de la columna
-// (▲ ascendente, ▼ descendente y, la tercera vez, el orden original). Es genérico: vale para cualquier
+// (↑ ascendente, ↓ descendente y, la tercera vez, el orden original). Es genérico: vale para cualquier
 // table.tabla con thead, también las nuevas. Las filas de sección y de totales quedan fijas en su lugar y
 // se ordena lo que está entre ellas; los asientos del Diario (asiento-inicio + sus líneas) y los rubros
 // del Estado de resultados (er-rubro + er-cuenta) se mueven en bloque. El orden se recuerda en memoria
@@ -2137,7 +2136,7 @@ function alternarOrdenGrilla(th, sumar) {
     else if (st[i].dir > 0) st[i].dir = -1;
     else st.splice(i, 1);
   } else {
-    // Clic común: ordena solo por esa columna (▲, ▼ y orden original), como siempre.
+    // Clic común: ordena solo por esa columna (↑, ↓ y orden original), como siempre.
     const dir = antes.length === 1 && i === 0 ? (antes[0].dir > 0 ? -1 : 0) : 1;
     st = dir ? [{ col, dir }] : [];
   }

@@ -196,10 +196,10 @@ Cada filtro puesto aparece como una etiqueta: la × lo quita y **Limpiar filtros
 En el celular los filtros se abren con el botón **Filtros**, que dice cuántos tenés puestos.` },
     { id: 'ordenar', t: 'Ordenar las grillas', r: 'Por fecha, monto o cualquier columna.', x: `
 Tocá el título de una columna:
-- la primera vez ordena de menor a mayor (▲);
-- la segunda, de mayor a menor (▼);
+- la primera vez ordena de menor a mayor (↑);
+- la segunda, de mayor a menor (↓);
 - la tercera vuelve al orden original.
-Vale en toda la app, también en los informes. En **Facturas a pagar** el clic alterna solo ▲ y ▼.
+Vale en toda la app, también en los informes. En **Facturas a pagar** el clic alterna solo ↑ y ↓.
 ## Ordenar por más de una columna
 Mantené apretada **Shift** y tocá otro título. Un número al lado de la flecha dice la prioridad.
 Por ejemplo: clic en **Categoría** y Shift + clic en **Monto** muestra cada categoría con sus montos ordenados.
