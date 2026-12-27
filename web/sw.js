@@ -1,6 +1,6 @@
 // Service worker: guarda la app en el dispositivo para que abra rápido y sin conexión.
 // Al cambiar cualquier archivo de la app, subí este número para que se actualice.
-const CACHE = 'hogarena-v164';
+const CACHE = 'hogarena-v165';
 const ARCHIVOS = [
   './',
   'index.html',
