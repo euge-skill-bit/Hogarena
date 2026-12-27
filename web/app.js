@@ -2,7 +2,7 @@
 // App web sin compilación: habla con un Apps Script pegado a una planilla de Google Sheets.
 'use strict';
 
-const VERSION = '2.56.2';
+const VERSION = '2.56.3';
 // Versión mínima del script que esta app necesita (la manda `estado`).
 const VERSION_SCRIPT = 33;
 const LS_CONFIG = 'hog.config';
@@ -470,6 +470,8 @@ async function cargar(silencioso) {
   } catch (e) {
     if (e instanceof ErrorRed) marcarRed(false);
     if (!silencioso || !(e instanceof ErrorRed)) toast(e.message, true);
+    app.errorCarga = e.message.replace(/\.$/, '');
+    avisarVersionScript();
   } finally {
     ocupado(-1);
   }
@@ -486,6 +488,7 @@ function normalizarEstado(j) {
 
 function aplicarEstado(j) {
   delete j.ok;
+  app.errorCarga = '';
   app.estado = normalizarEstado(j);
   cola.forEach(aplicarLocal);
   const cache = leerLS(LS_CACHE, {});
@@ -538,6 +541,17 @@ function actualizarRed() {
 function avisarVersionScript() {
   const v = (app.estado && app.estado.version) || 0;
   const el = $('#aviso-script');
+  // Sin datos de la planilla no se sabe qué script hay: el problema es la conexión de este dispositivo, no el script
+  // (2.56.3: antes decía "versión anterior, pegá el Code.gs" y confundía).
+  if (!app.estado) {
+    const sinDatos = !config.url || !config.clave;
+    const link = 'pedile a quien ya usa la app el link de invitación (Ajustes › Conexión, con el PIN) y abrilo en este mismo navegador';
+    el.hidden = !sinDatos && !app.errorCarga;
+    el.textContent = sinDatos ? `Este dispositivo no está conectado a la planilla. Para conectarlo, ${link}, o completá la conexión en Ajustes.`
+      : `Este dispositivo no se pudo conectar a la planilla: ${app.errorCarga}. Revisá internet y recargá; si sigue igual, ${link}.`;
+    $('#version').textContent = `Hogareña ${VERSION} · ${el.hidden ? 'conectando…' : 'sin conexión con la planilla'}`;
+    return;
+  }
   el.hidden = v >= VERSION_SCRIPT;
   el.textContent = 'El script de la planilla es de una versión anterior. Pegá el Code.gs nuevo y actualizá la implementación (Implementar › Gestionar implementaciones › Editar › Nueva versión).';
   $('#version').textContent = `Hogareña ${VERSION} · script v${v || '?'}`;
