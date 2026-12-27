@@ -963,9 +963,10 @@ function actualizarSeleccionFacturas() {
   const lista = app.vencLista || [];
   const n = lista.filter((v) => sel.has(v.id)).length;
   $$('#venc-lista [data-venc-sel-todas]').forEach((c) => { c.checked = n > 0 && n === lista.length; c.indeterminate = n > 0 && n < lista.length; });
-  const clon = $('#btn-venc-clonar-todas');
-  clon.textContent = n ? `⧉ Clonar seleccionadas (${n})` : '⧉ Clonar todas';
-  clon.title = n ? 'Clona solo las facturas marcadas con la casilla, hasta diciembre, sin repetir las que ya están' : 'Clona las facturas que se ven en la grilla hasta diciembre, sin repetir las que ya están. Si marcás algunas con la casilla, clona solo esas';
+  // Como "Eliminar seleccionadas": los dos botones aparecen solo cuando hay filas marcadas.
+  const clon = $('#btn-venc-clonar');
+  clon.hidden = !n;
+  clon.textContent = `⧉ Clonar seleccionadas (${n})`;
   const del = $('#btn-venc-eliminar');
   del.hidden = !n;
   del.textContent = `🗑 Eliminar seleccionadas (${n})`;
@@ -1166,16 +1167,28 @@ async function eliminarSeleccionadas() {
   if (anulables.length) lineas.push(`• ${anulables.length} ${anulables.length === 1 ? 'tiene' : 'tienen'} el gasto en un mes cerrado: no se borra${anulables.length === 1 ? '' : 'n'}, se anula${anulables.length === 1 ? '' : 'n'} con un contraasiento con fecha de hoy (${fechaDMA(hoy)}).`);
   if (pagadas.length) lineas.push(`• ${pagadas.length} ya ${pagadas.length === 1 ? 'está pagada' : 'están pagadas'} y no se ${pagadas.length === 1 ? 'toca' : 'tocan'}: primero hay que borrar o anular el pago.`);
   if (sinAnular.length) lineas.push(`• ${sinAnular.length} ${sinAnular.length === 1 ? 'es' : 'son'} de un mes cerrado y hoy también está cerrado: no se ${sinAnular.length === 1 ? 'toca' : 'tocan'}.`);
-  lineas.push('', 'No se puede deshacer desde acá; queda en el Historial.');
+  lineas.push('', anulables.length ? 'Después podés tocar Deshacer para recuperar las que se borran; las que se anulan por ser de un mes cerrado no vuelven. Queda en el Historial.' : 'Después podés tocar Deshacer para recuperarlas. Queda en el Historial.');
   if (!await pedir({ titulo: 'Eliminar facturas seleccionadas', texto: lineas.join('\n'), boton: `Eliminar ${aProcesar.length}`, destructivo: true, lineas: true })) return;
   let hechas = 0;
   const fallas = [];
+  const restaurables = []; // las que se borraron de verdad (las anuladas no se pueden volver a anotar en un mes cerrado)
   for (const v of aProcesar) {
     toast(`Eliminando ${hechas + fallas.length + 1} de ${aProcesar.length}…`);
-    try { await api('vencimientoBorrar', { id: v.id, fecha: hoy }); hechas++; sel.delete(v.id); } catch (e) { fallas.push(`${v.concepto}: ${e.message}`); }
+    try {
+      await api('vencimientoBorrar', { id: v.id, fecha: hoy });
+      hechas++;
+      sel.delete(v.id);
+      if (!anulables.includes(v)) restaurables.push(datosParaRestaurar(v));
+    } catch (e) { fallas.push(`${v.concepto}: ${e.message}`); }
   }
   await cargar().catch(() => {});
-  toast(fallas.length ? `Se eliminaron ${hechas} de ${aProcesar.length}. No se pudo con: ${fallas.join('; ')}` : `Listo ✓: ${hechas} ${hechas === 1 ? 'factura eliminada' : 'facturas eliminadas'}`, !!fallas.length);
+  const msg = fallas.length ? `Se eliminaron ${hechas} de ${aProcesar.length}. No se pudo con: ${fallas.join('; ')}` : `Listo ✓: ${hechas} ${hechas === 1 ? 'factura eliminada' : 'facturas eliminadas'}`;
+  if (restaurables.length) {
+    ofrecerDeshacer(msg, async () => {
+      for (const d of restaurables) await api('vencimientoGuardar', d);
+      await cargar();
+    });
+  } else toast(msg, !!fallas.length);
 }
 
 /** Cuenta sugerida para el recargo por mora: la de intereses o comisiones. */
@@ -1568,20 +1581,39 @@ async function dialogoClonar({ titulo, nota, filas }) {
 
 /** Guarda una por una con progreso; si algo falla, dice cuántas quedaron y que volver a clonar completa lo que falta. */
 async function guardarClones(nuevas) {
-  let hechas = 0;
+  const creadas = [];
   try {
     for (const n of nuevas) {
-      toast(`Anotando ${hechas + 1} de ${nuevas.length}…`);
+      toast(`Anotando ${creadas.length + 1} de ${nuevas.length}…`);
       await api('vencimientoGuardar', n);
-      hechas++;
+      creadas.push(n.id);
     }
     await cargar();
-    toast(`Listo ✓: ${hechas} ${hechas === 1 ? 'factura anotada' : 'facturas anotadas'}`);
+    ofrecerDeshacer(`Listo ✓: ${creadas.length} ${creadas.length === 1 ? 'factura anotada' : 'facturas anotadas'}`, () => borrarCreadas(creadas));
   } catch (e) {
     await cargar().catch(() => {});
-    toast(`Se anotaron ${hechas} de ${nuevas.length}. Falló: ${e.message}. Si volvés a clonar, completa solo las que faltan.`, true);
+    if (creadas.length) app.deshacer = () => borrarCreadas(creadas);
+    toast(`Se anotaron ${creadas.length} de ${nuevas.length}. Falló: ${e.message}. Si volvés a clonar, completa solo las que faltan.`, true, creadas.length ? { texto: 'Deshacer', hacer: deshacer } : undefined);
   }
 }
+
+/** Deshacer de clonar: borra las facturas recién anotadas (si alguna ya se pagó, esa queda y se avisa). */
+async function borrarCreadas(ids) {
+  const hoy = hoyIso();
+  const fallas = [];
+  for (const id of ids) {
+    try { await api('vencimientoBorrar', { id, fecha: hoy }); } catch (e) { fallas.push(e.message); }
+  }
+  await cargar();
+  if (fallas.length) throw new Error(`Se deshicieron ${ids.length - fallas.length} de ${ids.length}. ${fallas[0]}`);
+}
+
+/** Datos para volver a anotar una factura borrada (mismo id, así vuelve con su gasto y su deuda). */
+const datosParaRestaurar = (v) => ({
+  id: v.id, concepto: v.concepto, cuenta: v.cuenta, deuda: v.deuda || '', monto: Number(v.monto), vencimiento: v.vencimiento,
+  fecha: v.fecha || String(v.vencimiento).slice(0, 7) + '-01', medio: v.medio || '', notas: v.notas || '', debito: v.debito || '',
+  compartida: !!v.comparte, comparte: v.comparte || '', parte: Number(v.parte) || 0, paga: v.paga || '',
+});
 
 async function clonarFacturaAnio(id) {
   const v = app.estado.vencimientos.find((x) => x.id === id);
@@ -1598,16 +1630,15 @@ async function clonarFacturaAnio(id) {
 }
 
 /**
- * Clonar todas (2.29.8, pedido de la usuaria): toma las facturas que se ven en la grilla (con los filtros puestos),
+ * Clonar seleccionadas (era "Clonar todas", 2.29.8; desde 2.53.2, pedido de la usuaria, solo las marcadas con la casilla): toma esas facturas,
  * agrupa por concepto y categoría, y clona cada una desde su último mes (el más adelantado que exista) hasta diciembre,
  * o el año siguiente entero si la última es de diciembre. No repite: saltea los meses que ya tienen una factura con el
  * mismo concepto y categoría (ni duplica dentro de la misma tanda) y los meses cerrados.
  */
-async function clonarTodas() {
+async function clonarSeleccionadas() {
   const sel = selFacturas();
-  // Con casillas marcadas se clona solo eso; sin ninguna, todo lo que se ve en la grilla (como antes).
-  const vistas = (app.vencLista || []).filter((v) => !sel.size || sel.has(v.id));
-  if (!vistas.length) { toast('No hay facturas en la grilla para clonar. Revisá los filtros.', true); return; }
+  const vistas = (app.vencLista || []).filter((v) => sel.has(v.id));
+  if (!vistas.length) { toast('Marcá con la casilla las facturas que querés clonar.', true); return; }
   // La base de cada grupo es la última factura de ese concepto y categoría entre TODAS (no solo las filtradas),
   // así no se clona de nuevo lo que ya está cargado más adelante.
   const grupos = new Map();
@@ -1633,7 +1664,7 @@ async function clonarTodas() {
   }
   if (!filas.length) { toast('No hay facturas para clonar en la grilla.', true); return; }
   const hechas = await dialogoClonar({
-    titulo: sel.size ? 'Clonar seleccionadas para el resto del año' : 'Clonar todas para el resto del año',
+    titulo: 'Clonar seleccionadas para el resto del año',
     nota: 'Cada factura se anota con el mismo monto, día de vencimiento, notas y cuentas que la última que ya tenés. Elegí de cada una cada cuánto se repite (mensual, bimestral…) y cuándo vence la primera nueva; ya viene según lo que muestran las que cargaste. No se repiten los meses que ya tienen esa factura ni los meses cerrados. Cuando llegue la factura real, si el monto cambió, corregilo con ✎.',
     filas,
   });
@@ -1824,7 +1855,7 @@ document.addEventListener('DOMContentLoaded', () => {
   $('#btn-asiento-libre').addEventListener('click', abrirAsientoLibre);
   $('#btn-arranque').addEventListener('click', abrirArranque);
   $('#btn-venc-nueva').addEventListener('click', () => dialogoFactura());
-  $('#btn-venc-clonar-todas').addEventListener('click', () => clonarTodas());
+  $('#btn-venc-clonar').addEventListener('click', () => clonarSeleccionadas());
   $('#btn-venc-eliminar').addEventListener('click', eliminarSeleccionadas);
   // Casillas de la grilla: se actualizan en el lugar (sin volver a dibujar), así no se pierde el desplazamiento.
   $('#venc-lista').addEventListener('change', (e) => {
