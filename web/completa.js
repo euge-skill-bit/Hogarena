@@ -76,6 +76,8 @@ async function abrirSaldoInicial(codigo) {
 
 const PREFIJO_AMORT = 'Amortización de bienes de uso';
 const bienesAmortizables = () => bienes().filter((b) => Number(b.vida) > 0);
+/** Amortizar es opcional (2.59.0): un bien sin vida útil solo llama la atención si los demás sí se amortizan. */
+const bienesSinVida = () => (bienesAmortizables().length ? bienes().filter((b) => !(Number(b.vida) > 0)) : []);
 const regularizadoraDe = (b) => cuentas().find((c) => c.regulariza === b.codigo);
 const regularizadoras = () => cuentas().filter((c) => c.regulariza && activaSola(c));
 
@@ -1844,8 +1846,8 @@ function controlesSalud() {
   const limite = new Date(Date.parse(hoy + 'T00:00') - 60 * 86400000).toISOString().slice(0, 10);
   const viejas = (app.estado.pendientesConciliar || []).filter((l) => String(l.fecha) < limite);
   if (app.estado.pendientesConciliar) add(!viejas.length, viejas.length ? `${viejas.length} movimientos de bancos y tarjetas de hace más de 60 días sin conciliar: revisalos contra el extracto (Mayor › Conciliar con el extracto).` : 'No hay movimientos sin conciliar de hace más de 60 días.');
-  const sinVida = bienes().filter((b) => !Number(b.vida));
-  if (sinVida.length) add(false, `Bienes de uso sin vida útil (no se amortizan; está bien solo si es un terreno): ${sinVida.map((b) => b.nombre).join(', ')}.`);
+  const sinVida = bienesSinVida();
+  if (sinVida.length) add(false, `Algunos bienes se amortizan y estos no, porque no tienen vida útil (está bien si es un terreno o si ya no lo tienen): ${sinVida.map((b) => b.nombre).join(', ')}.`);
   if (calculoAmortizacion(mes).length) add(amortizadoEn(mes), amortizadoEn(mes) ? `${nombreMes(mes)} tiene la amortización cargada.` : `Falta la amortización de ${nombreMes(mes)} (Balance › Amortizar bienes de uso).`);
   if (cuentasEnMoneda().length) add(revaluadoEn(mes), revaluadoEn(mes) ? `Las cuentas en moneda extranjera están revaluadas en ${nombreMes(mes)}.` : `Falta revaluar las cuentas en dólares y euros en ${nombreMes(mes)}.`);
   const aCobrar = creditos().filter((c) => C.centavos(C.saldoHasta(r, c.codigo, mes)) < 0);
@@ -2236,8 +2238,8 @@ function controlesEjercicio(anio) {
   // Ajustes de cierre: solo se pueden ver mirando diciembre (los asientos del mes están en memoria).
   const enDic = app.mes === dic;
   if (enDic && calculoAmortizacion(dic).length) add(amortizadoEn(dic), amortizadoEn(dic) ? 'La amortización de diciembre está cargada.' : 'Falta la amortización de diciembre de los bienes de uso (reabrí diciembre, Balance › Amortizar bienes de uso).');
-  const sinVida = bienes().filter((b) => !Number(b.vida));
-  if (sinVida.length) add(false, `Bienes de uso sin vida útil, que no se amortizan (correcto solo para un terreno): ${sinVida.map((b) => b.nombre).join(', ')}.`);
+  const sinVida = bienesSinVida();
+  if (sinVida.length) add(false, `Algunos bienes se amortizan y estos no, porque no tienen vida útil (está bien si es un terreno o si ya no lo tienen): ${sinVida.map((b) => b.nombre).join(', ')}.`);
   if (enDic && cuentasEnMoneda().length) add(revaluadoEn(dic), revaluadoEn(dic) ? 'Las cuentas en moneda extranjera están revaluadas al tipo de cambio de cierre.' : 'Falta revaluar las cuentas en dólares y euros al tipo de cambio de cierre.');
   const invs = inversiones().filter((c) => C.centavos(C.saldoHasta(r, c.codigo, dic)));
   if (invs.length) add(null, `Revisá que las inversiones estén a su valor al 31/12 (Indicadores › Inversiones): ${invs.map((c) => c.nombre).join(', ')}.`);

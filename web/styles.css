@@ -1269,3 +1269,13 @@ label.venc-sel-movil { display: none; }
 
 /* En el celular los dos botones del plan de cuentas pasan de renglón si no entran (2.58.0) */
 @media (max-width: 760px) { .plan-todo { flex-wrap: wrap; } }
+
+/* Un color por sección en los íconos del menú, solo en las líneas del dibujo (2.59.0, pedido de la usuaria).
+   En la pestaña elegida de la PC, que tiene fondo verde, el ícono va blanco como el texto para que se lea. */
+[data-vista="movimientos"] > svg { stroke: var(--ico-azul); }
+[data-vista="balance"] > svg { stroke: var(--ico-verde); }
+[data-vista="indicadores"] > svg { stroke: var(--ico-violeta); }
+[data-vista="ajustes"] > svg { stroke: var(--ico-naranja); }
+[data-vista="ayuda"] > svg { stroke: var(--ico-ambar); }
+.boton-ayuda.activa > svg { stroke: currentColor; }
+@media (min-width: 761px) { .pestanas button.activa > svg { stroke: currentColor; } }
