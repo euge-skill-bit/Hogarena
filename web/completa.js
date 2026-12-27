@@ -899,7 +899,7 @@ function renderFacturas() {
   app.vencLista = lista;
   // Selección con casillas (2.53.0): solo cuenta lo que se ve; al cambiar los filtros se sueltan las que salieron de la grilla.
   const sel = selFacturas();
-  const visibles = new Set(lista.map((v) => v.id));
+  const visibles = new Set(lista.filter(seleccionable).map((v) => v.id));
   [...sel].forEach((id) => { if (!visibles.has(id)) sel.delete(id); });
   // El título sigue a los filtros (2.46.7, pedido de la usuaria): sin pagar de lo que se ve en la grilla.
   const pend = lista.filter((v) => !v.pagado && v.paga !== 'otro');
@@ -934,7 +934,7 @@ function renderFacturas() {
       + '<button type="button" class="icono" data-venc-editar aria-label="Modificar" title="Modificar">✎</button><button type="button" class="icono" data-venc-borrar aria-label="Borrar" title="Borrar">🗑</button>')
       + '<button type="button" class="icono" data-venc-repetir aria-label="Repetir: anotar otra igual" title="Repetir: anotar otra igual">↻</button><button type="button" class="icono" data-venc-clonar aria-label="Clonar para el resto del año" title="Clonar para el resto del año">⧉</button>';
     const clases = [v.pagado || v.paga === 'otro' ? 'hecho' : '', sel.has(v.id) ? 'sel' : ''].filter(Boolean).join(' ');
-    return `<tr data-venc="${esc(v.id)}"${clases ? ` class="${clases}"` : ''}><td class="v-sel"><input type="checkbox" data-venc-sel aria-label="Seleccionar ${esc(v.concepto)}"${sel.has(v.id) ? ' checked' : ''}></td><td data-l="Mes" class="v-mes">${mesCorto(mesFactura(v))}</td><td data-l="Vence">${fechaDMA(v.vencimiento)}</td>
+    return `<tr data-venc="${esc(v.id)}"${clases ? ` class="${clases}"` : ''}><td class="v-sel"><input type="checkbox" data-venc-sel aria-label="Seleccionar ${esc(v.concepto)}"${sel.has(v.id) ? ' checked' : ''}${seleccionable(v) ? '' : ' disabled title="Mes cerrado: no se clona ni se elimina en bloque"'}></td><td data-l="Mes" class="v-mes">${mesCorto(mesFactura(v))}</td><td data-l="Vence">${fechaDMA(v.vencimiento)}</td>
       <td class="v-concepto">${esc(v.concepto)}${v.comparte ? ` <span class="etiqueta" title="${esc(nombreCuenta(v.comparte))}: ${plata(parteAjena(v.monto, v.parte))}">compartida ${formato.format(Number(v.parte)).replace(/,00$/, '')} %</span>` : ''}${v.notas ? `<br><small class="nota">${esc(v.notas)}</small>` : ''}</td>
       <td data-l="Categoría" class="v-angosta">${esc(v.cuenta ? nombreCuenta(v.cuenta) : '')}</td><td data-l="Cuenta a pagar" class="v-angosta">${esc(v.deuda ? nombreCuenta(v.deuda) : '')}</td>
       <td data-l="Medio de pago" class="v-angosta"${v.pagado && v.medio && medioFactura(v) !== v.medio ? ` title="Previsto: ${esc(nombreCuenta(v.medio))}"` : ''}>${medioFactura(v) ? esc(nombreCuenta(medioFactura(v))) : '<span class="nota">—</span>'}</td><td class="num" data-l="Monto total">${Number(v.monto) ? plata(v.monto) : ''}</td><td class="num v-miparte${v.comparte ? '' : ' v-igual'}" data-l="Mi parte">${Number(v.monto) ? plata(miParte(v)) : ''}</td><td class="v-estado">${cuando}</td><td class="venc-acc">${acciones}</td></tr>`;
@@ -957,10 +957,13 @@ function renderFacturas() {
 /** Facturas marcadas con la casilla (ids). */
 const selFacturas = () => (app.vencSel = app.vencSel || new Set());
 
+/** Se pueden marcar (y clonar o eliminar en bloque) las que no tienen su gasto en un mes cerrado (2.53.3, pedido de la usuaria). */
+const seleccionable = (v) => !(v.asiento && mesCerrado(mesGastoFactura(v)));
+
 /** Casillas de "todas", texto de los botones de clonar y eliminar según lo marcado. */
 function actualizarSeleccionFacturas() {
   const sel = selFacturas();
-  const lista = app.vencLista || [];
+  const lista = (app.vencLista || []).filter(seleccionable);
   const n = lista.filter((v) => sel.has(v.id)).length;
   $$('#venc-lista [data-venc-sel-todas]').forEach((c) => { c.checked = n > 0 && n === lista.length; c.indeterminate = n > 0 && n < lista.length; });
   // Como "Eliminar seleccionadas": los dos botones aparecen solo cuando hay filas marcadas.
@@ -1144,51 +1147,40 @@ async function borrarFactura(id) {
 }
 
 /**
- * Eliminar seleccionadas (2.53.0, pedido de la usuaria): las facturas marcadas con la casilla. Igual que borrar una por una:
- * las sin pagar se borran con su gasto; si el gasto es de un mes cerrado se anula con un contraasiento de hoy (si hoy
- * también está cerrado, esa no se toca); las ya pagadas no se tocan (primero hay que borrar o anular el pago).
+ * Eliminar seleccionadas (2.53.0, pedido de la usuaria): las facturas marcadas con la casilla, con su gasto y su deuda.
+ * Las de un mes cerrado no se pueden marcar (2.53.3) y las ya pagadas no se tocan (primero hay que borrar o anular el
+ * pago). Todo lo borrado se puede recuperar con Deshacer.
  */
 async function eliminarSeleccionadas() {
   const sel = selFacturas();
-  const marcadas = (app.vencLista || []).filter((v) => sel.has(v.id));
+  const marcadas = (app.vencLista || []).filter((v) => sel.has(v.id) && seleccionable(v));
   if (!marcadas.length) return;
-  const hoy = hoyIso();
   const pagadas = marcadas.filter((v) => v.pagado);
-  const cerradas = marcadas.filter((v) => !v.pagado && v.asiento && mesCerrado(mesGastoFactura(v)));
-  const sinAnular = mesCerrado(hoy.slice(0, 7)) ? cerradas : [];
-  const anulables = cerradas.filter((v) => !sinAnular.includes(v));
-  const aBorrar = marcadas.filter((v) => !v.pagado && !cerradas.includes(v));
-  const aProcesar = aBorrar.concat(anulables);
-  if (!aProcesar.length) {
-    toast(pagadas.length ? 'Las seleccionadas ya están pagadas: primero hay que borrar o anular el pago.' : 'Las seleccionadas son de un mes cerrado y hoy también lo está: no hay dónde anularlas.', true);
-    return;
-  }
-  const lineas = [`Se eliminan ${aProcesar.length} ${aProcesar.length === 1 ? 'factura' : 'facturas'} de la lista, con su gasto y su deuda (${aBorrar.length} ${aBorrar.length === 1 ? 'se borra' : 'se borran'}).`];
-  if (anulables.length) lineas.push(`• ${anulables.length} ${anulables.length === 1 ? 'tiene' : 'tienen'} el gasto en un mes cerrado: no se borra${anulables.length === 1 ? '' : 'n'}, se anula${anulables.length === 1 ? '' : 'n'} con un contraasiento con fecha de hoy (${fechaDMA(hoy)}).`);
+  const aBorrar = marcadas.filter((v) => !v.pagado);
+  if (!aBorrar.length) { toast('Las seleccionadas ya están pagadas: primero hay que borrar o anular el pago.', true); return; }
+  const lineas = [`Se eliminan ${aBorrar.length} ${aBorrar.length === 1 ? 'factura' : 'facturas'} de la lista, con su gasto y su deuda.`];
   if (pagadas.length) lineas.push(`• ${pagadas.length} ya ${pagadas.length === 1 ? 'está pagada' : 'están pagadas'} y no se ${pagadas.length === 1 ? 'toca' : 'tocan'}: primero hay que borrar o anular el pago.`);
-  if (sinAnular.length) lineas.push(`• ${sinAnular.length} ${sinAnular.length === 1 ? 'es' : 'son'} de un mes cerrado y hoy también está cerrado: no se ${sinAnular.length === 1 ? 'toca' : 'tocan'}.`);
-  lineas.push('', anulables.length ? 'Después podés tocar Deshacer para recuperar las que se borran; las que se anulan por ser de un mes cerrado no vuelven. Queda en el Historial.' : 'Después podés tocar Deshacer para recuperarlas. Queda en el Historial.');
-  if (!await pedir({ titulo: 'Eliminar facturas seleccionadas', texto: lineas.join('\n'), boton: `Eliminar ${aProcesar.length}`, destructivo: true, lineas: true })) return;
-  let hechas = 0;
+  lineas.push('', 'Después podés tocar Deshacer para recuperarlas. Queda en el Historial.');
+  if (!await pedir({ titulo: 'Eliminar facturas seleccionadas', texto: lineas.join('\n'), boton: `Eliminar ${aBorrar.length}`, destructivo: true, lineas: true })) return;
+  const hoy = hoyIso();
   const fallas = [];
-  const restaurables = []; // las que se borraron de verdad (las anuladas no se pueden volver a anotar en un mes cerrado)
-  for (const v of aProcesar) {
-    toast(`Eliminando ${hechas + fallas.length + 1} de ${aProcesar.length}…`);
+  const restaurables = [];
+  for (const v of aBorrar) {
+    toast(`Eliminando ${restaurables.length + fallas.length + 1} de ${aBorrar.length}…`);
     try {
       await api('vencimientoBorrar', { id: v.id, fecha: hoy });
-      hechas++;
       sel.delete(v.id);
-      if (!anulables.includes(v)) restaurables.push(datosParaRestaurar(v));
+      restaurables.push(datosParaRestaurar(v));
     } catch (e) { fallas.push(`${v.concepto}: ${e.message}`); }
   }
   await cargar().catch(() => {});
-  const msg = fallas.length ? `Se eliminaron ${hechas} de ${aProcesar.length}. No se pudo con: ${fallas.join('; ')}` : `Listo ✓: ${hechas} ${hechas === 1 ? 'factura eliminada' : 'facturas eliminadas'}`;
+  const msg = fallas.length ? `Se eliminaron ${restaurables.length} de ${aBorrar.length}. No se pudo con: ${fallas.join('; ')}` : `Listo ✓: ${restaurables.length} ${restaurables.length === 1 ? 'factura eliminada' : 'facturas eliminadas'}`;
   if (restaurables.length) {
     ofrecerDeshacer(msg, async () => {
       for (const d of restaurables) await api('vencimientoGuardar', d);
       await cargar();
     });
-  } else toast(msg, !!fallas.length);
+  } else toast(msg, true);
 }
 
 /** Cuenta sugerida para el recargo por mora: la de intereses o comisiones. */
@@ -1866,8 +1858,8 @@ document.addEventListener('DOMContentLoaded', () => {
       tr.classList.toggle('sel', e.target.checked);
     } else if (e.target.matches('[data-venc-sel-todas]')) {
       const marcar = e.target.checked;
-      (app.vencLista || []).forEach((v) => { if (marcar) sel.add(v.id); else sel.delete(v.id); });
-      $$('#venc-lista tr[data-venc]').forEach((tr) => { tr.classList.toggle('sel', marcar); tr.querySelector('[data-venc-sel]').checked = marcar; });
+      (app.vencLista || []).filter(seleccionable).forEach((v) => { if (marcar) sel.add(v.id); else sel.delete(v.id); });
+      $$('#venc-lista tr[data-venc]').forEach((tr) => { const i = tr.querySelector('[data-venc-sel]'); if (i.disabled) return; tr.classList.toggle('sel', marcar); i.checked = marcar; });
     } else return;
     actualizarSeleccionFacturas();
   });
