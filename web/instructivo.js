@@ -152,6 +152,7 @@ La primera fila de la Planilla es la de carga.
 1. Escribí el concepto y tocá **Enter**: pasa al monto.
 2. Escribí el monto y tocá **Enter**: agrega el movimiento y vuelve al concepto.
 Para el siguiente quedan puestos el tipo, la fecha y el medio. **Tab** pasa de columna.
+Al bajar por la lista, los títulos y la fila de carga quedan siempre a la vista.
 > El botón 🧹 deja la fila en blanco si vas a cargar algo distinto.
 ## Editar uno que ya está
 Hacé doble clic en su fila o tocá ✎. **Enter** guarda y **Esc** lo deja como estaba.
@@ -492,7 +493,7 @@ Con el mes abierto y en este orden:
   { id: 'numeros-g', nombre: 'Entender los números', temas: [
     { id: 'balance', t: 'Balance: ganancia o pérdida', r: 'Cuánto entró, cuánto salió y cuánto tienen.', x: `
 **Ingresos menos gastos** es el resultado del mes: ganancia si da positivo, pérdida si da negativo.
-Arriba ves el mes comparado con el anterior. Abajo, cada rubro mes a mes. Tocá un rubro o un monto para ver sus movimientos.
+Arriba ves el mes comparado con el anterior: ↑ subió, ↓ bajó. Si el mes anterior no tiene datos, no aparece. Abajo, cada rubro mes a mes. Tocá un rubro o un monto para ver sus movimientos.
 ## Estado patrimonial: cuánto tienen
 Es lo que tienen (Activo) menos lo que deben (Pasivo). El resultado es el **patrimonio neto**.
 = Patrimonio neto = saldos iniciales + resultados de meses anteriores + resultado del mes. Tiene que cuadrar siempre con el Balance.
@@ -512,7 +513,7 @@ Están abajo en **Balance**. Llegan hasta el mes que mirás y se descargan a Exc
 1. En **Balance › Presupuesto** tocá **Cargar presupuesto**.
 2. Poné cuánto piensan gastar en cada rubro o categoría y, si quieren, cuánto piensan cobrar.
 **Copiar del mes anterior** repite los montos.
-La tabla muestra cuánto queda o cuánto se pasaron. Los rubros pasados se marcan con ▲ y aparecen en **Avisos**. En **Indicadores** ves el total usado.` },
+La tabla muestra cuánto queda o cuánto se pasaron. Los rubros pasados se marcan con una flecha ↑ y aparecen en **Avisos**. En **Indicadores** ves el total usado.` },
     { id: 'comparar', t: 'Comparar con el año anterior; fijos y variables', r: 'Qué subió y qué parte del gasto es fija.', x: `
 **Indicadores › Contra el año anterior** compara, rubro por rubro, este mes con el mismo del año pasado. Si el año pasado no hubo nada, dice "nuevo".
 **Indicadores › Gastos fijos y variables** muestra cuánto del gasto del mes es fijo. Tocá cada grupo para ver el detalle.

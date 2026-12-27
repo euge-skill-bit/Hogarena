@@ -2,7 +2,7 @@
 // App web sin compilación: habla con un Apps Script pegado a una planilla de Google Sheets.
 'use strict';
 
-const VERSION = '2.60.1';
+const VERSION = '2.61.0';
 // Versión mínima del script que esta app necesita (la manda `estado`).
 const VERSION_SCRIPT = 33;
 const LS_CONFIG = 'hog.config';
@@ -1824,6 +1824,21 @@ function renderFilaNueva() {
   else if (tr.dataset.mes !== app.mes) tr.querySelector('[data-f="fecha"]').value = fechaPorDefecto();
   tr.dataset.firma = firma;
   tr.dataset.mes = app.mes;
+  fijarFilaNueva(tb);
+}
+
+/** Mide los títulos para que la fila de carga quede fija justo debajo. (Sin scroll-padding: con eso, escribir en la fila fija hacía saltar la lista.) */
+let midiendoFila = null;
+function fijarFilaNueva(tb) {
+  if (midiendoFila) return;
+  const tabla = tb.closest('table');
+  const medir = () => {
+    const titulos = tabla.tHead.offsetHeight;
+    if (titulos) tabla.style.setProperty('--alto-titulos', titulos + 'px');
+  };
+  midiendoFila = new ResizeObserver(medir);
+  midiendoFila.observe(tabla.tHead);
+  medir();
 }
 
 /** 🧹: deja la fila de carga como nueva (tipo Gasto, fecha del mes, nada elegido) para cargar otra cosa. */
@@ -2309,6 +2324,11 @@ function repartirCuotasBalance(b, meses) {
 }
 
 /** Arriba del Balance: ingresos, gastos y resultado del mes que se mira, con la variación contra el mes anterior. */
+/** Flecha dibujada de "subió" o "bajó" (2.61.0, pedido de la usuaria), del color del texto. El triángulo oculto lo leen los lectores de pantalla y el orden de las grillas. */
+function flechaVar(sube) {
+  return `<span class="fl-caja"><svg class="fl-var" viewBox="0 0 14 14" aria-hidden="true"><path d="${sube ? 'M7 12V2M3 6l4-4 4 4' : 'M7 2v10M3 8l4 4 4-4'}"/></svg><span class="oculto">${sube ? '▲' : '▼'}</span></span>`;
+}
+
 function renderResumenBalance(b, meses, real) {
   const i = meses.indexOf(app.mes);
   if (i < 0) { $('#bal-resumen').innerHTML = ''; return; }
@@ -2320,7 +2340,7 @@ function renderResumenBalance(b, meses, real) {
     const pct = Math.round(((h - a) / Math.abs(a)) * 100);
     if (!pct) return '<small class="nota">igual que el mes anterior</small>';
     const bueno = buenoSiSube ? pct > 0 : pct < 0;
-    return `<small class="${bueno ? 'positivo' : 'negativo'}">${pct > 0 ? '▲' : '▼'} ${Math.abs(pct)} % contra ${nombreMes(meses[i - 1], true)}</small>`;
+    return `<small class="${bueno ? 'positivo' : 'negativo'}">${flechaVar(pct > 0)} ${Math.abs(pct)} % contra ${nombreMes(meses[i - 1], true)}</small>`;
   };
   const res = b.saldoMensual[i];
   const tile = (titulo, v, extra, clase = '') => `<div class="bal-tile${clase}"><span class="t-cab">${iconoTile(titulo)}<span>${titulo}</span></span><strong>${plata(v)}</strong>${extra}</div>`;
@@ -2477,7 +2497,7 @@ function usoPresupuesto(f, ingreso) {
   const clase = pasado ? ' pasado' : !ingreso && pct >= 85 ? ' alto' : '';
   const texto = ingreso
     ? (f.diferencia > 0 ? `falta cobrar ${plata(f.diferencia)}` : `✓ cobrado (${pct} %)`)
-    : pasado ? `▲ se pasó ${plata(-f.diferencia)}` : `${pct} % usado · quedan ${plata(f.diferencia)}`;
+    : pasado ? `${flechaVar(true)} se pasó ${plata(-f.diferencia)}` : `${pct} % usado · quedan ${plata(f.diferencia)}`;
   // En el celular las columnas de montos se ocultan: el real y el presupuesto van acá.
   return `<div class="pres-uso${clase}"><div class="riel"><i style="width:${Math.min(100, Math.max(2, pct))}%"></i></div><small>${texto}</small>`
     + `<small class="pres-montos">${plata(f.real)} de ${plata(f.presupuesto)}</small></div>`;
@@ -2521,7 +2541,7 @@ function tilePresupuesto(tile) {
   const p = C.presupuestoVsReal(cuentas(), e.resumen, C.presupuestoDelMes(e.presupuesto, app.mes), app.mes, '5').total;
   if (!p.presupuesto) return tile('Presupuesto de gastos', '—', 'cargalo en Balance › Presupuesto');
   const pct = Math.round(p.uso * 100);
-  return tile('Presupuesto de gastos', `${pct} % usado`, p.diferencia < 0 ? `▲ se pasaron ${plata(-p.diferencia)}` : `quedan ${plata(p.diferencia)} de ${plata(p.presupuesto)}`);
+  return tile('Presupuesto de gastos', `${pct} % usado`, p.diferencia < 0 ? `${flechaVar(true)} se pasaron ${plata(-p.diferencia)}` : `quedan ${plata(p.diferencia)} de ${plata(p.presupuesto)}`);
 }
 
 function abrirPresupuesto() {
@@ -2765,7 +2785,7 @@ function renderIndicadores() {
   const deuda = C.pesos(tarjetas().reduce((s, c) => s + C.centavos(C.saldoHasta(r, c.codigo, mes)), 0));
   const tile = (etq, val, det) => `<div class="tile"><div class="t-cab">${iconoTile(etq)}<div class="t-etq">${etq}</div></div><div class="t-val">${val}</div><div class="t-det">${det || ''}</div></div>`;
   $('#ind-tiles').innerHTML = tile('Ingresos del mes', plata(ing))
-    + tile('Gastos del mes', plata(gas), varGasto === null ? '' : `${varGasto > 0 ? '▲' : '▼'} ${Math.abs(varGasto)}% vs. mes anterior`)
+    + tile('Gastos del mes', plata(gas), varGasto === null ? '' : !varGasto ? 'igual que el mes anterior' : `${flechaVar(varGasto > 0)} ${Math.abs(varGasto)} % contra el mes anterior`)
     + tile('Disponible', plata(disponible), 'efectivo, bancos y billeteras')
     + tile('Deuda en tarjetas', plata(deuda), proximoVencimientoTexto() || 'a pagar en los próximos resúmenes')
     + tileFlujo(tile)
@@ -2846,7 +2866,7 @@ function textoVariacion(v, actual, esGasto) {
   const pct = Math.round(v * 100);
   if (!pct) return '<span class="var-igual">= igual</span>';
   const malo = esGasto ? pct > 0 : pct < 0;
-  return `<span class="${malo ? 'var-malo' : 'var-bueno'}">${pct > 0 ? '▲' : '▼'} ${Math.abs(pct)} %</span>`;
+  return `<span class="${malo ? 'var-malo' : 'var-bueno'}">${flechaVar(pct > 0)} ${Math.abs(pct)} %</span>`;
 }
 
 /** Indicadores › Contra el año anterior: el mes que se mira contra el mismo mes del año pasado. */
@@ -3716,7 +3736,7 @@ function renderAvisos() {
   if (app.estado.presupuesto) {
     C.presupuestoVsReal(cuentas(), r, C.presupuestoDelMes(app.estado.presupuesto, mes), mes, '5').filas
       .filter((f) => f.presupuesto && f.diferencia < 0)
-      .forEach((f) => avisos.push(['▲', `${f.nombre} se pasó del presupuesto de ${nombreMes(mes)} en ${plata(-f.diferencia)}.`]));
+      .forEach((f) => avisos.push([flechaVar(true), `${f.nombre} se pasó del presupuesto de ${nombreMes(mes)} en ${plata(-f.diferencia)}.`]));
   }
   if (!mesCerrado(mes) && !amortizadoEn(mes) && calculoAmortizacion(mes).length) avisos.push(['🚗', `Antes de cerrar ${nombreMes(mes)}, cargá la amortización de los bienes de uso (Balance › Amortizar bienes de uso).`]);
   deudas().forEach((c) => { const v = C.saldoHasta(r, c.codigo, '9999-12'); if (C.centavos(v) > 0) avisos.push(['🧾', `${c.nombre}: quedan ${plata(v)} a pagar.`]); });
