@@ -2,7 +2,7 @@
 // App web sin compilación: habla con un Apps Script pegado a una planilla de Google Sheets.
 'use strict';
 
-const VERSION = '2.57.0';
+const VERSION = '2.58.0';
 // Versión mínima del script que esta app necesita (la manda `estado`).
 const VERSION_SCRIPT = 33;
 const LS_CONFIG = 'hog.config';
@@ -814,6 +814,20 @@ async function verAnio(anio) {
   if (app.sub === 'apagar') app.sub = 'planilla';
   render();
   toast(`Todo ${anio}: ${C.agrupar(asientos).length} asientos. Para cargar o modificar, elegí un mes.`);
+}
+
+/** Logo o nombre (2.58.0, pedido de la usuaria): vuelve a la pantalla con la que abre la app (Planilla del mes de hoy, sin filtros). */
+function irAlInicio() {
+  if (!config.url || !config.clave) { irA('ajustes'); return; }
+  if (app.editando) cancelarEdicion(); else cerrarFormCelular();
+  app.filaEdit = null;
+  app.anio = null;
+  app.desdeBalance = null;
+  app.filtros = { buscar: '', tipo: '', rubro: '', categoria: '', medio: '', quien: '' };
+  app.sub = 'planilla';
+  const hoy = hoyIso().slice(0, 7);
+  if (app.mes !== hoy) cambiarMes(hoy); else cargar(true);
+  irA('movimientos');
 }
 
 function salirDeAnio() {
@@ -4704,6 +4718,8 @@ async function terminarBienvenida() {
 
 function conectarEventos() {
   $$('[data-vista]').forEach((b) => b.addEventListener('click', () => irA(b.dataset.vista)));
+  // Es un enlace de verdad: con Ctrl, Shift o el botón del medio se abre en otra pestaña, como cualquiera.
+  $('#ir-inicio').addEventListener('click', (e) => { if (e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return; e.preventDefault(); irAlInicio(); });
   $('#mes-ant').addEventListener('click', () => (enAnio() ? verAnio(Number(app.anio.anio) - 1) : cambiarMes(C.mesAnterior(app.mes))));
   $('#mes-boton').addEventListener('click', () => ($('#selector-meses').hidden ? abrirSelectorMes() : cerrarSelectorMes()));
   $('#sm-anio-ant').addEventListener('click', () => { app.smAnio--; renderSelectorMes(); });

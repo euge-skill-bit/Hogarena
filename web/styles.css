@@ -95,9 +95,11 @@ label > input, label > select { color: var(--texto); font-weight: 400; font-size
 .cabecera {
   max-width: 1760px; margin: 0 auto; padding: 18px 28px 8px; display: flex; flex-wrap: wrap; align-items: center; gap: 12px 16px;
 }
-.marca { display: flex; align-items: center; gap: 10px; }
+.marca-titulo { margin: 0; font-size: inherit; }
+.marca { display: flex; align-items: center; gap: 10px; min-height: 44px; color: inherit; text-decoration: none; border-radius: 8px; }
+.marca:focus-visible { outline: 2px solid var(--acento); outline-offset: 3px; }
 .marca img { border-radius: 8px; }
-.marca h1 { margin: 0; font-size: 22px; font-weight: 700; letter-spacing: -.3px; }
+.marca-nombre { font-size: 22px; font-weight: 700; letter-spacing: -.3px; }
 .selector-mes { display: flex; align-items: center; background: var(--o-bg-fff, #fff); border: 1px solid var(--borde); border-radius: 10px; }
 .selector-mes { position: relative; }
 .selector-mes .mes-flecha { width: 44px; height: 44px; font-size: 26px; line-height: 1; color: var(--texto, var(--o-fg-1a1f2b, #1A1F2B)); }
@@ -544,7 +546,8 @@ mark.r-fecha { background: var(--o-bg-ede4fa, #EDE4FA); }
   .solo-celular { display: revert !important; }
   .flotantes.solo-celular { display: flex !important; }
   .cabecera { padding: 12px 14px 6px; gap: 8px; position: sticky; top: 0; z-index: 10; background: var(--fondo); }
-  .marca h1 { display: none; }
+  .marca-nombre { display: none; }
+  .marca { min-width: 44px; margin: 0 -8px; justify-content: center; } /* toque de 44 px sin ocupar más lugar que el logo */
   .cabecera { flex-wrap: nowrap; }
   .chip-sesion { padding: 4px; max-width: none; }
   .chip-sesion #sesion-nombre, .chip-sesion .etiqueta { display: none; }
@@ -1263,3 +1266,6 @@ label.venc-sel-movil { display: none; }
 .fijos-grupo .num { white-space: nowrap; }
 /* La barra con sus referencias queda fija y se desplaza solo el detalle (2.56.2) */
 .fijos-detalle { max-height: calc(var(--alto-caja) - 90px); overflow: auto; overscroll-behavior: contain; padding-right: 6px; border-top: 1px solid var(--borde); }
+
+/* En el celular los dos botones del plan de cuentas pasan de renglón si no entran (2.58.0) */
+@media (max-width: 760px) { .plan-todo { flex-wrap: wrap; } }
