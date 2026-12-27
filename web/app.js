@@ -2,7 +2,7 @@
 // App web sin compilación: habla con un Apps Script pegado a una planilla de Google Sheets.
 'use strict';
 
-const VERSION = '2.56.1';
+const VERSION = '2.56.2';
 // Versión mínima del script que esta app necesita (la manda `estado`).
 const VERSION_SCRIPT = 33;
 const LS_CONFIG = 'hog.config';
@@ -2883,6 +2883,8 @@ function dibujarFijos() {
   }
   if (!f.total) { $('#ind-fijos').innerHTML = '<p class="nota">Sin gastos este mes.</p>'; return; }
   const pf = Math.round((f.fijos / f.total) * 100);
+  // La barra y sus referencias quedan fijas; se desplaza solo el detalle (2.56.2, pedido de la usuaria).
+  const desplazado = ($('#ind-fijos .fijos-detalle') || {}).scrollTop || 0;
   // Un desplegable por grupo (2.56.0, pedido de la usuaria: solo se veían los fijos); arrancan contraídos y al redibujar quedan como estaban.
   const grupo = (clave, titulo, lista) => {
     if (!lista.length) return '';
@@ -2893,8 +2895,9 @@ function dibujarFijos() {
   };
   $('#ind-fijos').innerHTML = `<div class="fijos-barra" role="img" aria-label="Fijos ${pf} %, variables ${100 - pf} %"><i class="fijos-f" style="width:${pf}%"></i><i class="fijos-v" style="width:${100 - pf}%"></i></div>
     <div class="fijos-leyenda"><span><i class="punto fijos-f"></i>Fijos <b>${plata(f.fijos)}</b> (${pf} %)</span><span><i class="punto fijos-v"></i>Variables <b>${plata(f.variables)}</b> (${100 - pf} %)</span></div>
-    ${grupo('fijos', 'Fijos', f.detalle) || '<p class="nota">Este mes no hubo gastos fijos.</p>'}
-    ${grupo('variables', 'Variables', f.detalleVariables)}`;
+    <div class="fijos-detalle">${grupo('fijos', 'Fijos', f.detalle) || '<p class="nota">Este mes no hubo gastos fijos.</p>'}
+    ${grupo('variables', 'Variables', f.detalleVariables)}</div>`;
+  $('#ind-fijos .fijos-detalle').scrollTop = desplazado;
 }
 
 // ───────────────────────── Inflación ─────────────────────────

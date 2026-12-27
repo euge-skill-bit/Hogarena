@@ -842,7 +842,7 @@ label.check input { width: 18px; height: 18px; min-height: 0; }
 .tabla-caja { max-height: var(--alto-caja); }
 .tabla thead th { background: var(--cabeza-tabla); color: var(--o-fg-4a5563, #4A5563); }
 .tabla tfoot td, .tabla tfoot th { background: var(--cabeza-tabla); }
-#saldos-cuentas, #patrimonio, #ind-tarjetas, #ind-prestamos, #ind-inflacion, #ind-fijos, #ind-categorias,
+#saldos-cuentas, #patrimonio, #ind-tarjetas, #ind-prestamos, #ind-inflacion, #ind-categorias,
 #ind-top, #ind-avisos, #cuotas-mes-lista, #recurrentes-lista, #mayor-lista, #clasificadores {
   max-height: var(--alto-caja); overflow: auto; overscroll-behavior: contain;
 }
@@ -1263,3 +1263,5 @@ label.venc-sel-movil { display: none; }
 /* Gastos fijos y variables: detalle de cada grupo (2.56.0) */
 .fijos-grupo > summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; font-weight: 600; font-size: 14px; }
 .fijos-grupo .num { white-space: nowrap; }
+/* La barra con sus referencias queda fija y se desplaza solo el detalle (2.56.2) */
+.fijos-detalle { max-height: calc(var(--alto-caja) - 90px); overflow: auto; overscroll-behavior: contain; padding-right: 6px; border-top: 1px solid var(--borde); }
