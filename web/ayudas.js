@@ -6,27 +6,27 @@
 // (y, si hace falta, "Ver más en la Ayuda" lleva al tema del instructivo). Para agregar uno: sumar su texto en AYUDAS_CTX y
 // su lugar en UBICACIONES_AYUDA (un selector y dónde insertarlo). Nada más.
 
-/** Textos: título, explicación corta y el tema del instructivo (el título de su <summary>) al que lleva "Ver más". */
+/** Textos: título, explicación corta y el tema del instructivo (su id en instructivo.js) al que lleva "Ver más". */
 const AYUDAS_CTX = {
   'planilla-modo': {
     t: 'Cargar y ordenar la planilla',
-    x: 'En la PC cargás escribiendo en la primera fila de la planilla (el botón 🧹 la deja en blanco) y editás con doble clic en cualquier movimiento, como en una hoja de cálculo. Con «Formulario» se abre el formulario completo con ＋ Nuevo movimiento. En el celular siempre se usa el formulario. Para ordenar, tocá el título de una columna; con Shift + clic sumás otra columna.',
-    tema: 'Cargar un movimiento',
+    x: 'En la PC cargás en la primera fila de la lista y editás con doble clic, como en una hoja de cálculo. Si preferís el formulario completo, elegí «Formulario». En el celular siempre se usa el formulario.',
+    tema: 'grilla',
   },
   facturas: {
     t: 'Facturas a pagar',
-    x: 'Anotás cada factura con su vencimiento: el gasto queda registrado en el mes del vencimiento y la deuda queda «a pagar» hasta que la pagás con el botón Pagar. Si una factura vence varias veces por mes, usá «Agregar otro vencimiento» al anotarla. Con ⧉ clonás una factura para el resto del año: si en la factura indicaste "Se repite" (mensual, bimestral, trimestral o semestral), el cartel ya viene con esa periodicidad, y si no, la elegís ahí; también elegís cuándo vence la primera; marcando varias con la casilla aparecen los botones para clonarlas o eliminarlas juntas (las de un mes cerrado se clonan hacia meses abiertos y, al eliminarlas, se anulan con un contraasiento de hoy). Lo que comparten con otra persona se arregla a fin de mes con «Liquidación del mes».',
-    tema: 'Facturas a pagar (telefonía, servicios, impuestos)',
+    x: 'Anotá cada factura con su vencimiento: el gasto queda en ese mes y la deuda sigue pendiente hasta que tocás Pagar. Si se repite, ⧉ la anota para el resto del año.',
+    tema: 'facturas',
   },
   'cuotas-mes': {
     t: 'Cuotas de este mes',
     x: 'Son las cuotas de tarjeta de los resúmenes que cierran este mes. Es solo informativo: la compra ya se cargó completa en la fecha en que se hizo.',
-    tema: 'Tarjetas de crédito',
+    tema: 'tarjetas',
   },
   recurrentes: {
     t: 'Para confirmar este mes',
     x: 'Son los movimientos que se repiten todos los meses (los atajos con día). «Cargar» completa el formulario para que lo revises: nunca se guarda solo.',
-    tema: 'Movimientos que se repiten y fin de mes',
+    tema: 'repiten',
   },
   'factura-compartida': {
     t: 'Factura compartida',
@@ -38,52 +38,52 @@ const AYUDAS_CTX = {
   },
   'factura-varios': {
     t: 'Varios vencimientos',
-    x: 'Para lo que se paga más de una vez por mes o en fechas que cambian, por ejemplo las sesiones de psicología. Cada fecha que agregues crea otra factura igual; si el monto es distinto, escribilo. Aparece al anotar una factura nueva y también al modificar una pendiente (se modifica esa y las fechas agregadas crean facturas nuevas).',
+    x: 'Para lo que se paga más de una vez por mes, por ejemplo las sesiones de psicología. Cada fecha que agregues crea otra factura igual; si el monto cambia, escribilo.',
   },
   flujo: {
     t: '¿Llegamos a fin de mes?',
     x: 'Compara la plata disponible (efectivo, bancos y billeteras) con lo que falta cobrar y lo que falta pagar este mes: facturas, resúmenes de tarjeta, cuotas de préstamos y movimientos que se repiten. Cuenta plata que entra y sale, no el resultado del mes.',
-    tema: 'Movimientos que se repiten y fin de mes',
+    tema: 'fondos',
   },
   tarjetas: {
     t: 'Tarjetas a pagar',
     x: 'Cada compra entra en el resumen según el día de cierre y se paga en el vencimiento; las compras en cuotas se reparten en los resúmenes siguientes. Con «Registrar pago» se completa el pago del resumen para que lo revises. Cargá las fechas reales de cada resumen para que los vencimientos sean exactos.',
-    tema: 'Tarjetas de crédito',
+    tema: 'tarjetas',
   },
   prestamos: {
     t: 'Préstamos',
     x: 'Muestra el capital que falta pagar y la próxima cuota. Cargá el cronograma una vez (vencimiento y monto de cada cuota) y la app separa capital e intereses. Si algo quedó mal cargado, «🗂 Movimientos» deja ver, editar o borrar todo y cargarlo de nuevo.',
-    tema: 'Préstamos y cronograma',
+    tema: 'prestamos',
   },
   balance: {
     t: 'Balance mensual',
     x: 'Ingresos y gastos por rubro y por mes; el resultado es ingresos menos gastos. Tocá un monto para ver sus movimientos. «Por cuota» reparte las compras en cuotas en los meses en que se pagan (no cambia la contabilidad) y «Pesos de cada mes» ajusta por inflación.',
-    tema: 'Balance, ganancia y pérdida',
+    tema: 'balance',
   },
   presupuesto: {
     t: 'Presupuesto',
     x: 'Fijás cuánto pensás gastar por rubro cada mes y la app lo compara con lo real. «Copiar del mes anterior» ahorra tiempo. Un rubro sin monto propio suma el de sus categorías.',
-    tema: 'Presupuesto',
+    tema: 'presupuesto',
   },
   patrimonio: {
     t: 'Estado patrimonial',
     x: 'Activo menos Pasivo es el patrimonio neto: saldos iniciales más los resultados de meses anteriores más el resultado del mes. Tiene que cuadrar con el Balance; si no cuadra, hay algo mal cargado.',
-    tema: 'Balance, ganancia y pérdida',
+    tema: 'balance',
   },
   cierre: {
     t: 'Arqueo y cierre',
     x: 'El arqueo compara el saldo real de cada cuenta con el que calcula la app y ajusta la diferencia con un asiento nuevo, sin tocar los viejos. Cerrar el mes lo bloquea (se reabre con PIN): las correcciones se hacen en un mes abierto, como ajuste o anulación.',
-    tema: 'Cierre de mes',
+    tema: 'cierre',
   },
   mayor: {
     t: 'Libro mayor y conciliación',
     x: 'Son los movimientos de una sola cuenta, con el saldo que va quedando. Tildá cada línea que ya viste en el resumen del banco o de la tarjeta: lo que queda sin tildar es lo que falta cargar o está de más. «Importar extracto» lo hace automático.',
-    tema: 'Conciliación',
+    tema: 'conciliacion',
   },
   'plan-cuentas': {
     t: 'Rubros, categorías y cuentas',
     x: 'Es el plan de cuentas, con su código contable. Activo y Pasivo (medios de pago, tarjetas, préstamos, inversiones, bienes), Ingresos y Gastos los armás vos; Patrimonio lo arma la app. Dar de baja una cuenta no borra lo cargado: solo deja de ofrecerse.',
-    tema: 'Primeros pasos',
+    tema: 'plan',
   },
 };
 
@@ -181,30 +181,25 @@ function abrirAyudaCtx(btn) {
   p.focus({ preventScroll: true });
 }
 
-/** "Ver más": abre el instructivo en el tema que corresponde (el <summary> que empieza con ese título). */
+/** "Ver más": abre el instructivo en el tema que corresponde (el id del tema en instructivo.js). */
 function verMasEnAyuda(tema) {
   cerrarAyudaCtx(false);
   irA('ayuda');
-  const buscar = $('#ayuda-buscar');
-  if (buscar.value) { buscar.value = ''; buscar.dispatchEvent(new Event('input')); }
-  const d = $$('#ayuda-contenido details').find((x) => x.querySelector('summary').textContent.trim().startsWith(tema));
-  if (!d) return;
-  d.hidden = false;
-  d.open = true;
-  d.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  irATema(tema);
 }
 
 // ───────── Expandir y contraer todo en el instructivo (un solo botón, como en el Mayor) ─────────
 function actualizarBotonAyuda() {
   const b = $('#ayuda-todo');
-  const algo = $$('#ayuda-contenido details').some((d) => !d.hidden && d.open);
+  const algo = $$('.ay-tema').some((d) => !d.hidden && d.open);
   b.setAttribute('aria-expanded', String(algo));
   b.querySelector('.txt').textContent = algo ? 'Contraer todo' : 'Expandir todo';
 }
 
 function alternarAyudaTodo() {
-  const abrir = !$$('#ayuda-contenido details').some((d) => !d.hidden && d.open);
-  $$('#ayuda-contenido details').forEach((d) => { if (!d.hidden) d.open = abrir; });
+  const abrir = !$$('.ay-tema').some((d) => !d.hidden && d.open);
+  $$('.ay-tema').forEach((d) => { if (!d.hidden) d.open = abrir; });
+  $$('.ay-preg').forEach((d) => { d.open = abrir; });
   actualizarBotonAyuda();
 }
 

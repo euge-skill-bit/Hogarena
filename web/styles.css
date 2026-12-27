@@ -485,14 +485,47 @@ details.tarjeta[open] > summary { margin-bottom: 10px; }
 .resumen-tarj .lista-simple { padding: 0 0 8px 12px; }
 
 /* ───── Instructivo ───── */
-.ayuda { display: grid; grid-template-columns: 240px 1fr; gap: 14px; align-items: start; }
-.ayuda-indice { display: flex; flex-direction: column; gap: 2px; position: sticky; top: 8px; padding: 10px; }
-.ayuda-indice button { text-align: left; border: 0; background: none; min-height: 36px; padding: 0 10px; border-radius: 8px; }
+.ayuda { display: grid; grid-template-columns: 230px minmax(0, 780px); gap: 32px; align-items: start; justify-content: center; }
+.ayuda-indice { display: flex; flex-direction: column; gap: 2px; position: sticky; top: 16px; padding-top: 6px; }
+.ay-indice-t { padding: 0 12px 6px; color: var(--suave); font-size: 13px; }
+.ayuda-indice button { display: flex; justify-content: space-between; gap: 8px; align-items: center; text-align: left; border: 0; background: none; color: var(--texto); min-height: 40px; padding: 0 12px; border-radius: 8px; }
+.ayuda-indice button span { color: var(--suave); font-size: 12.5px; }
 .ayuda-indice button:hover { background: var(--o-bg-eef0f3, #EEF0F3); }
-.ayuda-temas { display: flex; flex-direction: column; gap: 10px; }
-#ayuda-contenido details { background: var(--o-bg-fff, #fff); border: 1px solid var(--borde); border-radius: var(--radio); padding: 4px 16px; margin-bottom: 8px; }
-#ayuda-contenido summary { cursor: pointer; font-weight: 600; min-height: 44px; display: flex; align-items: center; }
-#ayuda-contenido li { margin-bottom: 6px; }
+.ay-saludo { margin: 4px 0 12px; font-size: 22px; }
+.ay-frecuentes { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 8px; }
+.ay-frecuentes button { min-height: 36px; padding: 0 14px; border: 1px solid var(--borde); border-radius: 18px; background: var(--tarjeta); color: var(--acento); font-size: 13.5px; }
+.ay-frecuentes button:hover { background: var(--acento-suave); border-color: var(--acento); }
+.ay-resultado { margin: 8px 0 0; color: var(--suave); }
+.ay-grupo { margin-top: 24px; scroll-margin-top: 12px; }
+.ay-grupo > h2 { margin: 0 0 8px; font-size: 16px; }
+.ay-tema { background: var(--tarjeta); border: 1px solid var(--borde); border-bottom-width: 0; scroll-margin-top: 12px; }
+.ay-tema:first-of-type { border-radius: 14px 14px 0 0; }
+.ay-tema:last-of-type { border-bottom-width: 1px; border-radius: 0 0 14px 14px; }
+.ay-tema:first-of-type:last-of-type { border-radius: 14px; }
+.ay-tema > summary { display: flex; align-items: center; gap: 4px; min-height: 60px; padding: 8px 18px; cursor: pointer; border-radius: inherit; }
+.ay-tema > summary:hover { background: var(--acento-suave); }
+.ay-titulo b { display: block; font-size: 15px; font-weight: 600; }
+.ay-titulo small { display: block; margin-top: 1px; color: var(--suave); font-size: 13.5px; font-weight: 400; }
+.ay-tema > .ay-cuerpo { padding: 4px 20px 20px 43px; }
+/* Texto para leer: renglones cortos, aire entre ideas y letra un punto más grande que en las grillas. */
+.ay-cuerpo { font-size: 15px; line-height: 1.6; }
+.ay-cuerpo p { margin: 0 0 10px; }
+.ay-cuerpo ol, .ay-cuerpo ul { margin: 0 0 12px; padding-left: 22px; }
+.ay-cuerpo li { margin-bottom: 6px; padding-left: 4px; }
+.ay-cuerpo ol > li::marker { color: var(--acento); font-weight: 700; }
+.ay-tabla { width: 100%; margin: 4px 0 14px; border-collapse: collapse; font-size: 14.5px; }
+.ay-tabla th, .ay-tabla td { padding: 7px 12px 7px 0; border-bottom: 1px solid var(--borde); text-align: left; vertical-align: top; }
+.ay-tabla th { width: 34%; font-weight: 600; }
+.ay-caja { margin: 12px 0 !important; padding: 10px 14px; border-radius: 10px; font-size: 14.5px; }
+.ay-rotulo { display: block; font-size: 13px; }
+.ay-consejo { background: var(--ico-azul-f); } .ay-consejo .ay-rotulo { color: var(--ico-azul); }
+.ay-cuidado { background: var(--ico-ambar-f); } .ay-cuidado .ay-rotulo { color: var(--ico-ambar); }
+.ay-criterio { background: var(--acento-suave); } .ay-criterio .ay-rotulo { color: var(--acento); }
+.ay-ir { display: inline; min-height: 0; padding: 0; font: inherit; font-weight: 600; text-align: left; }
+.ay-preg { border-top: 1px solid var(--borde); }
+.ay-preg > summary { display: flex; align-items: center; min-height: 44px; font-weight: 600; cursor: pointer; }
+.ay-preg > summary:hover { color: var(--acento); }
+.ay-preg > .ay-cuerpo { padding: 2px 0 8px 20px; }
 #ayuda-contenido mark { background: #FCE8A6; color: #1A1F2B; border-radius: 3px; }
 
 /* ───── Diálogos ───── */
@@ -1288,3 +1321,14 @@ label.venc-sel-movil { display: none; }
 [data-vista="ayuda"] > svg { stroke: var(--menu-ayuda); }
 .boton-ayuda.activa { --menu-ayuda: #FFB8DC; }
 @media (min-width: 761px) { .pestanas button.activa { --menu-movimientos: #A9D2FF; --menu-balance: #FFE066; --menu-indicadores: #E2C8FF; --menu-ajustes: #FFC08A; } }
+
+/* Ayuda en el celular (2.60.0): sin índice al costado, toques de 44 px */
+@media (max-width: 760px) {
+  .ay-tema, .ay-grupo { scroll-margin-top: 80px; } /* el encabezado queda fijo arriba */
+  .ay-tema > summary { padding: 10px 14px; }
+  .ay-tema > .ay-cuerpo { padding: 4px 14px 16px; }
+  .ay-preg > .ay-cuerpo { padding-left: 4px; }
+  .ay-frecuentes button { min-height: 44px; border-radius: 22px; }
+  .ay-ir { padding: 6px 0; }
+  .ay-tabla th { width: 38%; }
+}

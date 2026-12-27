@@ -2,7 +2,7 @@
 // App web sin compilación: habla con un Apps Script pegado a una planilla de Google Sheets.
 'use strict';
 
-const VERSION = '2.59.3';
+const VERSION = '2.60.0';
 // Versión mínima del script que esta app necesita (la manda `estado`).
 const VERSION_SCRIPT = 33;
 const LS_CONFIG = 'hog.config';
@@ -655,7 +655,6 @@ function render() {
   else if (app.vista === 'balance') renderBalance();
   else if (app.vista === 'indicadores') renderIndicadores();
   else if (app.vista === 'ajustes') renderAjustes();
-  else if (app.vista === 'ayuda') renderAyuda();
 }
 
 function renderSinDatos() {
@@ -665,7 +664,6 @@ function renderSinDatos() {
     ? 'Conectando con la planilla…'
     : 'Para empezar, completá la conexión en <button class="enlace" data-ir="ajustes">Ajustes</button>.';
   if (app.vista === 'ajustes') renderAjustes();
-  if (app.vista === 'ayuda') renderAyuda();
 }
 
 const SVG_CANDADO_ABIERTO = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 7.5-2"/></svg>';
@@ -4502,26 +4500,6 @@ async function copiarInvitacion() {
   try { await navigator.clipboard.writeText(link); toast('Link copiado ✓'); } catch (e) { toast('No se pudo copiar el link', true); }
 }
 
-// ───────────────────────── Instructivo ─────────────────────────
-
-function renderAyuda() {
-  const temas = $$('#ayuda-contenido details');
-  if (!$('#ayuda-indice').children.length) {
-    $('#ayuda-indice').innerHTML = temas.map((d, i) => `<button type="button" data-tema="${i}">${esc(d.querySelector('summary').textContent)}</button>`).join('');
-  }
-}
-
-function buscarAyuda() {
-  const t = sinAcentos($('#ayuda-buscar').value.trim());
-  $$('#ayuda-contenido details').forEach((d) => {
-    d.querySelectorAll('mark').forEach((m) => m.replaceWith(m.textContent));
-    d.normalize();
-    const hay = !t || sinAcentos(d.textContent).includes(t);
-    d.hidden = !hay;
-    if (t && hay) d.open = true;
-  });
-}
-
 // ───────────────────────── Bienvenida ─────────────────────────
 
 const IMP_SERV = ['Electricidad', 'Gas', 'Agua', 'Internet y TV', 'Inmobiliario provincial', 'Inmobiliario municipal', 'Seguro del hogar', 'Streaming'];
@@ -5035,17 +5013,6 @@ function conectarEventos() {
   });
   $('#btn-csv-todo').addEventListener('click', abrirDescargar);
   $('#btn-bienvenida').addEventListener('click', () => { if (app.estado) abrirBienvenida(); else toast('Primero completá la conexión', true); });
-
-  // Instructivo
-  $('#ayuda-buscar').addEventListener('input', buscarAyuda);
-  $('#ayuda-indice').addEventListener('click', (e) => {
-    const b = e.target.closest('[data-tema]');
-    if (!b) return;
-    const d = $$('#ayuda-contenido details')[Number(b.dataset.tema)];
-    d.hidden = false;
-    d.open = true;
-    d.scrollIntoView({ behavior: 'smooth', block: 'start' });
-  });
 
   // Bienvenida
   $('#paso-sig').addEventListener('click', pasoSiguiente);
