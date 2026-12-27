@@ -1188,9 +1188,6 @@ summary:hover::before, button:hover > .chev { border-color: var(--texto, #1f2933
   .venc-filtros select { flex: 1 1 0; min-width: 0; max-width: none; width: auto; }
   .venc-filtros input { flex: 1.4 1 0; min-width: 0; max-width: none; width: auto; }
 }
-/* 2.42.2, pedido de la usuaria: "Liquidación del mes" con un tono azul claro (distinto del violeta de Clonar). */
-#btn-liquidacion { color: var(--ico-azul); background: var(--ico-azul-f); border-color: color-mix(in srgb, var(--ico-azul) 30%, transparent); }
-#btn-liquidacion:hover:not(:disabled) { background: color-mix(in srgb, var(--ico-azul-f) 70%, var(--ico-azul) 12%); }
 
 /* 2.44.1: Cierres de mes con candado (cerrado ámbar: tocar reabre; abierto verde: tocar cierra). */
 .candado-mes { width: 44px; height: 44px; border-radius: 10px; }
@@ -1345,3 +1342,24 @@ label.venc-sel-movil { display: none; }
 /* Flecha de subió / bajó en Balance, Indicadores y Presupuesto (2.61.0) */
 .fl-var { width: 1em; height: 1em; min-width: 11px; vertical-align: -.12em; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
 span.fl-caja.fl-caja { position: relative; display: inline; color: inherit; font-size: inherit; }
+
+/* Compensaciones (2.62.0): el saldo arriba, bien grande, y abajo de dónde sale */
+.comp-cabeza { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; justify-content: space-between; }
+.comp-cabeza h2 { margin: 0; }
+.comp-cuenta { display: flex; align-items: center; gap: 8px; }
+.comp-cuenta[hidden] { display: none; }
+.comp-saldo { margin: 14px 0; }
+.comp-saldo:empty { display: none; }
+.comp-saldo span, .comp-saldo small { display: block; color: var(--suave); }
+.comp-saldo strong { display: block; margin: 2px 0; font-size: 28px; line-height: 1.2; }
+#liq-botones { margin-bottom: 8px; }
+@media (max-width: 760px) {
+  /* Cinco pestañas en el celular: en una sola fila que se corre con el dedo */
+  #v-movimientos .barra > .segmentado { flex-wrap: nowrap; overflow-x: auto; max-width: 100%; scrollbar-width: none; }
+  #v-movimientos .barra > .segmentado button { flex: none; padding: 0 9px; }
+  .comp-cuenta { width: 100%; }
+}
+/* Las tres tablas con las mismas columnas, para leerlas de corrido */
+.comp #liq-cuerpo .tabla th:first-child { width: 110px; }
+.comp #liq-cuerpo .tabla th.num { width: 170px; }
+@media (max-width: 760px) { .comp #liq-cuerpo .tabla th:first-child, .comp #liq-cuerpo .tabla th.num { width: auto; } }

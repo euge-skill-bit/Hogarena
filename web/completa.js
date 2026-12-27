@@ -578,7 +578,7 @@ function flujoFondos() {
   });
   // Facturas compartidas (2.36.3, pedido de la usuaria): la factura sale entera (la pagan ustedes) y la parte de la otra
   // persona vuelve con el reintegro de fin de mes. Ese reintegro es el saldo de la cuenta corriente (lo mismo que arma la
-  // Liquidación del mes): a cobrar si es positivo, a devolver si es negativo (facturas que pagó la otra persona).
+  // pestaña Compensaciones): a cobrar si es positivo, a devolver si es negativo (facturas que pagó la otra persona).
   const ctas = new Set((app.estado.vencimientos || []).map((v) => v.comparte).filter(Boolean));
   ctas.forEach((cod) => {
     if (!cuenta(cod)) return;
@@ -620,7 +620,7 @@ function renderFlujo() {
     <div class="flujo-lista"><h3>Falta cobrar</h3>${lista(f.entradas)}
     <h3>Falta pagar</h3>${lista(f.salidas)}</div>
     <div class="conc-fila fuerte ${C.centavos(f.final) < 0 ? 'negativo' : ''}"><span>Quedaría a fin de ${MESES[Number(f.mes.slice(5)) - 1]}</span><span class="num">${plata(f.final)}</span></div></div>
-    <p class="nota">${C.centavos(f.final) < 0 ? '⚠ No alcanza: van a necesitar plata de una inversión, un ahorro o un préstamo, o postergar algún pago. ' : ''}Cuenta los movimientos que se repiten (con monto) que todavía no cargaste, los resúmenes de tarjeta y las cuotas de préstamos que vencen este mes. Las facturas compartidas salen por el total (las pagan ustedes) y en Falta cobrar va siempre el saldo de la cuenta corriente con la otra persona (lo que les tiene que devolver, o en negativo lo que le devuelven ustedes), como en la Liquidación del mes. Los gastos que no se repiten no están: sumá un margen.</p>`;
+    <p class="nota">${C.centavos(f.final) < 0 ? '⚠ No alcanza: van a necesitar plata de una inversión, un ahorro o un préstamo, o postergar algún pago. ' : ''}Cuenta los movimientos que se repiten (con monto) que todavía no cargaste, los resúmenes de tarjeta y las cuotas de préstamos que vencen este mes. Las facturas compartidas salen por el total (las pagan ustedes) y en Falta cobrar va siempre el saldo de la cuenta corriente con la otra persona (lo que les tiene que devolver, o en negativo lo que le devuelven ustedes), como en Compensaciones. Los gastos que no se repiten no están: sumá un margen.</p>`;
 }
 
 // ───────────────────────── Empezar a registrar desde un mes ─────────────────────────
@@ -909,7 +909,6 @@ function renderFacturas() {
   const pend = lista.filter((v) => !v.pagado && v.paga !== 'otro');
   const total = pend.reduce((s, v) => s + C.centavos(v.monto), 0);
   $('#venc-total').textContent = pend.length ? `${pend.length} sin pagar · ${plata(C.pesos(total))}` : (lista.length ? 'nada pendiente ✓' : 'ninguna con estos filtros');
-  $('#btn-liquidacion').hidden = !creditos().length;
   const aConfirmar = todas.filter(debitoAConfirmar).length;
   $('#btn-venc-confirmar').hidden = !aConfirmar;
   $('#btn-venc-confirmar').textContent = `✓ Confirmar débitos (${aConfirmar})`;
@@ -1334,8 +1333,9 @@ async function confirmarDebitos(ids) {
   }
 }
 
-// ───────────────────────── Liquidación con la cuenta corriente ─────────────────────────
+// ───────────────────────── Compensaciones (liquidación con la cuenta corriente) ─────────────────────────
 //
+// 2.62.0, pedido de la usuaria: dejó de ser un botón de A pagar y es la pestaña Movimientos › Compensaciones (`renderCompensaciones`).
 // 2.33.0, decisión de la usuaria ("la app la arma"): en vez de llevar aparte la planilla de cobro con quien comparte
 // gastos, la app la arma con lo cargado en el mes en esa cuenta corriente (un crédito a cobrar):
 //   1. Impuestos / servicios: facturas compartidas que pagaron ustedes (su parte, al Debe de la cuenta corriente).
@@ -1377,7 +1377,8 @@ function datosLiquidacion(cta) {
 
 function renderLiquidacion() {
   const cta = $('#liq-cuenta').value;
-  if (!cta) { $('#liq-cuerpo').innerHTML = '<p class="nota">Elegí la cuenta corriente.</p>'; return; }
+  if (!cta) { app.liq = null; $('#liq-saldo').innerHTML = ''; $('#liq-nota').textContent = ''; $('#liq-botones').hidden = true; $('#liq-cuerpo').innerHTML = '<p class="nota">Elegí la cuenta corriente.</p>'; return; }
+  $('#liq-botones').hidden = false;
   const d = datosLiquidacion(cta);
   app.liq = d;
   const filas = (xs, conValor) => xs.map((x) => `<tr><td>${x.vencimiento ? fechaDMA(x.vencimiento) : fechaDMA(x.fecha)}</td><td>${esc(x.concepto)}</td>${conValor ? `<td class="num">${x.valor ? plata(x.valor) : ''}</td>` : ''}<td class="num">${plata(x.monto)}</td></tr>`).join('')
@@ -1386,7 +1387,11 @@ function renderLiquidacion() {
     <tbody>${filas(xs, conValor)}</tbody><tfoot><tr><td colspan="${conValor ? 3 : 2}">Subtotal</td><td class="num">${plata(total)}</td></tr></tfoot></table></div>`;
   const nombre = nombreCuenta(cta);
   const queda = C.centavos(d.final);
-  $('#liq-titulo').textContent = `Liquidación de ${nombreMes(d.mes)}`;
+  // Si se mira un mes anterior, el saldo pudo saldarse después: no ofrecer cobrar o devolver dos veces lo mismo.
+  const aHoy = C.saldoHasta(app.estado.resumen, cta, '9999-12');
+  const saldadoDespues = queda !== 0 && C.centavos(aHoy) === 0;
+  $('#liq-saldo').innerHTML = `<span>${queda > 0 ? 'Te tiene que devolver' : queda < 0 ? 'Le tenés que devolver' : 'Están a mano'}</span><strong class="${queda > 0 ? 'positivo' : queda < 0 ? 'negativo' : ''}">${plata(Math.abs(d.final))}</strong>
+    <small>${esc(nombre)}, a fin de ${nombreMes(d.mes)}${saldadoDespues ? '. Ya se saldó después ✓' : queda !== C.centavos(aHoy) ? `. Con lo cargado después, el saldo es ${plata(Math.abs(aHoy))} ${aHoy > 0 ? 'a tu favor' : 'a favor de la otra persona'}` : ''}</small>`;
   $('#liq-cuerpo').innerHTML = seccion('Impuestos / servicios (su parte)', d.imp, d.tImp, true, 'Su parte')
     + seccion('Te devuelve (pagado por cuenta suya)', d.suyas, d.tSuyas, false, 'Monto')
     + seccion('Le devolvés (pagó por ustedes)', d.nuestras, d.tNuestras, true, 'Tu parte')
@@ -1398,17 +1403,34 @@ function renderLiquidacion() {
   const cuadra = C.centavos(d.anterior) + C.centavos(d.neto) + C.centavos(d.tReint) === queda;
   $('#liq-nota').textContent = (cuadra ? '' : '⚠ Hay movimientos de la cuenta corriente que no entran en las secciones (revisalos en el Mayor). ')
     + `Sale de la cuenta "${nombre}". Las facturas que pagan ustedes van en 1; lo que le compraste a esa persona, como Transferencia de tu medio a la cuenta corriente, en 2; lo que pagó por ustedes en 3. El reintegro (concepto "Reintegro…") la deja en cero.`;
-  $('#btn-liq-reintegro').disabled = !queda;
+  $('#btn-liq-reintegro').disabled = !queda || saldadoDespues;
 }
 
-function abrirLiquidacion() {
+/** Cuenta corriente propuesta: la usada en las facturas compartidas; si no hay, la que lo diga en el nombre. */
+function cuentaACompensar(ctas) {
+  if (ctas.some((c) => c.codigo === app.liqCuenta)) return app.liqCuenta;
+  const usos = {};
+  (app.estado.vencimientos || []).forEach((v) => { if (v.comparte) usos[v.comparte] = (usos[v.comparte] || 0) + 1; });
+  const usadas = ctas.filter((c) => usos[c.codigo]).sort((x, y) => usos[y.codigo] - usos[x.codigo]);
+  const porNombre = ctas.find((c) => /compartid|corriente|cta\.? ?cte/.test(sinAcentos(c.nombre)));
+  return (usadas[0] || porNombre || (ctas.length === 1 ? ctas[0] : { codigo: '' })).codigo;
+}
+
+function renderCompensaciones() {
   const ctas = creditos();
-  if (!ctas.length) { toast('Todavía no hay cuentas corrientes: se crea sola al anotar una factura compartida.', true); return; }
-  const sug = (ctas.find((c) => /compartid|corriente/.test(sinAcentos(c.nombre))) || ctas[0]).codigo;
-  $('#liq-cuenta').innerHTML = opcionesAgrupadas(ctas, app.liqCuenta || sug, '');
-  $('#liq-cuenta').onchange = () => { app.liqCuenta = $('#liq-cuenta').value; renderLiquidacion(); };
+  const hay = ctas.length > 0;
+  $('.comp-cuenta').hidden = ctas.length < 2;
+  $('#liq-botones').hidden = !hay;
+  $('#liq-titulo').textContent = `Compensaciones de ${nombreMes(app.mes)}`;
+  if (!hay) {
+    app.liq = null;
+    $('#liq-saldo').innerHTML = '';
+    $('#liq-nota').textContent = '';
+    $('#liq-cuerpo').innerHTML = '<p class="nota">Acá se ve cuánto se deben con la otra persona, compensando lo que pagó cada uno. Todavía no hay una cuenta corriente: se crea sola al anotar una factura <b>Compartida</b> en A pagar.</p>';
+    return;
+  }
+  $('#liq-cuenta').innerHTML = opcionesAgrupadas(ctas, cuentaACompensar(ctas), 'Elegí…');
   renderLiquidacion();
-  $('#dlg-liquidacion').showModal();
 }
 
 function descargarLiquidacion() {
@@ -1422,7 +1444,7 @@ function descargarLiquidacion() {
       [['', 'Saldo que venía de antes', '', d.anterior], ['', 'Neto del mes', '', d.neto]],
       d.reintegros.length ? [['', 'Reintegros ya registrados', '', C.pesos(-C.centavos(d.tReint))]] : [],
       [['', C.centavos(d.final) >= 0 ? 'Te tiene que devolver' : 'Le tenés que devolver', '', Math.abs(d.final)]]);
-  descargar(`liquidacion-${d.mes}.xlsx`, Xlsx.crear('Liquidación', datos, { anchos: [12, 44, 16, 16], moneda: [2, 3] }));
+  descargar(`compensaciones-${d.mes}.xlsx`, Xlsx.crear('Compensaciones', datos, { anchos: [12, 44, 16, 16], moneda: [2, 3] }));
 }
 
 async function registrarReintegro() {
@@ -1436,17 +1458,17 @@ async function registrarReintegro() {
     boton: 'Sí, completar',
   });
   if (!si) return;
-  $('#dlg-liquidacion').close();
   if (app.editando) cancelarEdicion();
   app.tipo = 'transferencia';
   renderForm();
   const hoy = hoyIso();
-  $('#m-fecha').value = hoy.slice(0, 7) === d.mes ? hoy : ultimoDia(d.mes);
+  $('#m-fecha').value = hoy.slice(0, 7) === d.mes || mesCerrado(d.mes) ? hoy : ultimoDia(d.mes); // un mes cerrado no se toca: va con fecha de hoy
   $('#m-concepto').value = `Reintegro ${nombre} ${nombreMes(d.mes)}`.slice(0, 100);
   $('#m-monto').value = formato.format(Math.abs(d.final));
   if (cobra) { $('#m-medio').value = d.cta; $('#m-destino').value = ''; } else { $('#m-destino').value = d.cta; $('#m-medio').value = ''; }
   renderForm();
   actualizarPrevia();
+  app.sub = 'planilla';
   irA('movimientos');
   abrirFormCelular();
   avisoPrecarga(`Reintegro de ${nombreMes(d.mes)}: todavía no se guardó. Elegí ${cobra ? 'en qué cuenta entra la plata' : 'de qué cuenta sale'}, revisá la fecha y tocá Agregar.`);
@@ -1897,7 +1919,7 @@ document.addEventListener('DOMContentLoaded', () => {
     } else return;
     actualizarSeleccionFacturas();
   });
-  $('#btn-liquidacion').addEventListener('click', abrirLiquidacion);
+  $('#liq-cuenta').addEventListener('change', () => { app.liqCuenta = $('#liq-cuenta').value; renderLiquidacion(); });
   $('#apagar-indice').addEventListener('click', (e) => {
     const b = e.target.closest('[data-ir-sec]');
     if (!b) return;

@@ -2,7 +2,7 @@
 // App web sin compilación: habla con un Apps Script pegado a una planilla de Google Sheets.
 'use strict';
 
-const VERSION = '2.61.1';
+const VERSION = '2.62.0';
 // Versión mínima del script que esta app necesita (la manda `estado`).
 const VERSION_SCRIPT = 33;
 const LS_CONFIG = 'hog.config';
@@ -786,8 +786,11 @@ function asientosDelMes() {
 // Planilla, Diario y Mayor de enero a diciembre (o hasta el mes de hoy en el año en curso). Es solo para consultar:
 // para cargar, modificar, borrar o conciliar se elige un mes (cada mes se cierra por separado).
 
+/** Pestañas que siempre van por mes y sin los filtros de la Planilla. */
+const SUB_DEL_MES = ['apagar', 'compensaciones'];
+
 /** ¿Movimientos está mostrando todo el año? (A pagar, Balance e Indicadores siguen por mes). */
-const enAnio = () => !!app.anio && app.vista === 'movimientos' && app.sub !== 'apagar';
+const enAnio = () => !!app.anio && app.vista === 'movimientos' && !SUB_DEL_MES.includes(app.sub);
 
 async function verAnio(anio) {
   anio = String(anio);
@@ -809,7 +812,7 @@ async function verAnio(anio) {
   } catch (e) { toast('No se pudieron traer todos los meses: ' + e.message, true); return; }
   app.anio = { anio, hasta, asientos, formales: formales.filter((l) => String(l.fecha).slice(0, 4) === anio) };
   if (app.vista !== 'movimientos') irA('movimientos');
-  if (app.sub === 'apagar') app.sub = 'planilla';
+  if (SUB_DEL_MES.includes(app.sub)) app.sub = 'planilla';
   render();
   toast(`Todo ${anio}: ${C.agrupar(asientos).length} asientos. Para cargar o modificar, elegí un mes.`);
 }
@@ -868,7 +871,8 @@ function renderMovimientos() {
   $('#sub-diario').hidden = app.sub !== 'diario';
   $('#sub-mayor').hidden = app.sub !== 'mayor';
   $('#sub-apagar').hidden = app.sub !== 'apagar';
-  $('#filtros').hidden = app.sub === 'mayor' || app.sub === 'apagar';
+  $('#sub-compensaciones').hidden = app.sub !== 'compensaciones';
+  $('#filtros').hidden = app.sub === 'mayor' || SUB_DEL_MES.includes(app.sub);
   if (app.sub !== 'planilla' && !app.editando) cerrarFormCelular();
   $('#barra-nuevo').hidden = enAnio() || (app.sub !== 'planilla' && !$('#form-mov').classList.contains('abierto'));
   $('#aviso-anio').hidden = !enAnio();
@@ -877,7 +881,7 @@ function renderMovimientos() {
     $('#aviso-anio-txt').textContent = `Viendo todo ${app.anio.anio} (enero a ${h}). Es para consultar: para cargar, modificar, borrar o conciliar, elegí un mes.`;
     $('#btn-salir-anio').textContent = `Volver a ${nombreMes(app.mes)}`;
   }
-  $('#chips-filtros').hidden = app.sub === 'mayor' || app.sub === 'apagar';
+  $('#chips-filtros').hidden = app.sub === 'mayor' || SUB_DEL_MES.includes(app.sub);
   const vb = $('#volver-balance');
   vb.hidden = !app.desdeBalance;
   if (app.desdeBalance) $('#volver-balance-txt').textContent = `Mostrando ${chipsTexto().join(' · ')} de ${nombreMes(app.mes)}`;
@@ -886,6 +890,7 @@ function renderMovimientos() {
   if (app.sub === 'planilla') renderPlanilla(lista);
   if (app.sub === 'diario') renderDiario(lista);
   if (app.sub === 'mayor') renderMayor();
+  if (app.sub === 'compensaciones') renderCompensaciones();
   $('#modo-carga').hidden = esCelular();
   $$('#modo-carga [data-modo]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.modo === (modoGrilla() ? 'grilla' : 'formulario'))));
   $('#fab-voz').hidden = !Voz.disponible();

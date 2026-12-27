@@ -60,6 +60,7 @@
           <button role="tab" data-sub="diario" aria-selected="false">Diario</button>
           <button role="tab" data-sub="mayor" aria-selected="false">Mayor</button>
           <button role="tab" data-sub="apagar" aria-selected="false">A pagar <span id="apagar-cuenta" class="contador" hidden></span></button>
+          <button role="tab" data-sub="compensaciones" aria-selected="false">Compensaciones</button>
         </div>
         <div id="atajos" class="atajos"></div>
       </div>
@@ -173,7 +174,7 @@
         <nav class="apagar-indice" id="apagar-indice" aria-label="Ir a una sección"></nav>
         <details class="tarjeta cuotas-mes" id="venc-sec" hidden open>
           <summary>Facturas a pagar <small id="venc-total"></small></summary>
-          <div class="botones venc-barra"><button type="button" id="btn-venc-nueva" class="primario">＋ Anotar factura</button><button type="button" id="btn-venc-confirmar" class="secundario" hidden>✓ Confirmar débitos</button><button type="button" id="btn-liquidacion" class="secundario" hidden>🤝 Liquidación del mes</button><button type="button" id="btn-venc-clonar" class="secundario" hidden title="Clona solo las facturas marcadas con la casilla, hasta diciembre, sin repetir las que ya están">⧉ Clonar seleccionadas</button><button type="button" id="btn-venc-eliminar" class="secundario" hidden title="Elimina las facturas marcadas con la casilla (con su gasto)">🗑 Eliminar seleccionadas</button></div>
+          <div class="botones venc-barra"><button type="button" id="btn-venc-nueva" class="primario">＋ Anotar factura</button><button type="button" id="btn-venc-confirmar" class="secundario" hidden>✓ Confirmar débitos</button><button type="button" id="btn-venc-clonar" class="secundario" hidden title="Clona solo las facturas marcadas con la casilla, hasta diciembre, sin repetir las que ya están">⧉ Clonar seleccionadas</button><button type="button" id="btn-venc-eliminar" class="secundario" hidden title="Elimina las facturas marcadas con la casilla (con su gasto)">🗑 Eliminar seleccionadas</button></div>
           <div id="venc-filtros" class="filtros venc-filtros"></div>
           <div id="venc-chips" class="chips-filtros venc-chips"></div>
           <div id="venc-lista" class="rec-lista"></div>
@@ -189,6 +190,16 @@
           <p class="nota">Lo que se repite todos los meses (atajos con día). "Cargar" completa el formulario para que lo revises: nunca se guarda solo.</p>
         </details>
         <p class="vacio" id="apagar-vacio" hidden>No hay nada a pagar ni para confirmar en este mes.</p>
+      </div>
+
+      <div id="sub-compensaciones" class="sub" hidden>
+        <section class="tarjeta comp">
+          <div class="comp-cabeza"><h2 id="liq-titulo">Compensaciones</h2><label class="comp-cuenta">Cuenta corriente<select id="liq-cuenta"></select></label></div>
+          <div id="liq-saldo" class="comp-saldo"></div>
+          <div class="botones" id="liq-botones"><button type="button" id="btn-liq-reintegro" class="primario">Registrar el reintegro</button><button type="button" id="btn-liq-descargar" class="secundario">⬇ Descargar (.xlsx)</button></div>
+          <div id="liq-cuerpo" class="conc"></div>
+          <p class="nota" id="liq-nota"></p>
+        </section>
       </div>
 
       <div id="sub-diario" class="sub" hidden>
@@ -712,16 +723,6 @@
       <div id="ej-lista" class="ej-lista"></div>
       <p class="nota" id="ej-nota" role="status"></p>
       <div class="botones fin"><button type="button" id="btn-ej-carpeta" class="secundario">📁 Bajar la carpeta</button><button value="" class="secundario">Cancelar</button><button value="cerrar" id="btn-ej-cerrar" class="oscuro">Seguir y cerrar</button></div>
-    </form>
-  </dialog>
-
-  <dialog id="dlg-liquidacion" class="dialogo ancho">
-    <form method="dialog" class="dlg-cuerpo">
-      <div class="dlg-cabeza"><h2 id="liq-titulo">Liquidación del mes</h2><button type="button" class="icono" data-cerrar aria-label="Cerrar">×</button></div>
-      <label>Cuenta corriente<select id="liq-cuenta"></select></label>
-      <div id="liq-cuerpo" class="conc"></div>
-      <p class="nota" id="liq-nota"></p>
-      <div class="botones fin"><button type="button" id="btn-liq-descargar" class="secundario">⬇ Descargar (.xlsx)</button><button type="button" id="btn-liq-reintegro" class="secundario">Registrar el reintegro</button><button type="button" data-cerrar class="primario">Listo</button></div>
     </form>
   </dialog>
 

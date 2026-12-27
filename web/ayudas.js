@@ -30,7 +30,7 @@ const AYUDAS_CTX = {
   },
   'factura-compartida': {
     t: 'Factura compartida',
-    x: 'Tildala cuando una parte le toca a otra persona. Tu parte queda como gasto y la suya como plata a cobrar en la cuenta corriente con esa persona. Si la paga la otra persona, elegilo en «¿Quién la paga?»: no la pagás vos, y lo que le debés se arregla en la Liquidación del mes.',
+    x: 'Tildala cuando una parte le toca a otra persona. Tu parte queda como gasto y la suya como plata a cobrar en la cuenta corriente con esa persona. Si la paga la otra persona, elegilo en «¿Quién la paga?»: no la pagás vos, y lo que le debés se arregla en Compensaciones.',
   },
   'factura-debito': {
     t: 'Débito automático',

@@ -289,24 +289,26 @@ Al anotarla, tocá **＋ Agregar otro vencimiento** y poné cada fecha, y el mon
 También aparece al modificar una pendiente: cada fecha que agregues crea otra factura igual.
 ## ¿En qué mes cuenta cada una?
 = Una factura que cubre varios meses queda como gasto en el mes de su vencimiento. Anotarlas de antemano muestra los compromisos del año; el Estado patrimonial a una fecha incluye solo las de los meses hasta ese día.` },
-    { id: 'compartidas', t: 'Gastos compartidos con otra persona', r: 'Facturas a medias, quién le debe a quién y la liquidación.', x: `
+    { id: 'compartidas', t: 'Gastos compartidos con otra persona', r: 'Facturas a medias, compensaciones y quién le debe a quién.', x: `
 1. Al anotar la factura, tildá **Compartida** y poné el porcentaje que le toca a la otra persona.
 2. Pagala como siempre, por el total.
-3. A fin de mes tocá **🤝 Liquidación del mes** para ver cuánto te tiene que devolver.
+3. A fin de mes mirá **Movimientos › Compensaciones**: dice cuánto falta devolver y quién.
 Solo tu parte cuenta como gasto. La otra queda en la cuenta corriente con esa persona, que se crea sola la primera vez.
 ## La paga la otra persona
 Anotala compartida y en **¿Quién la paga?** elegí **La otra persona**. Se registra tu parte como gasto y como deuda con ella. No te queda nada a pagar.
 ## Otros gastos entre ustedes
 - **Pagó algo tuyo:** cargá un Gasto por tu parte, con la cuenta corriente como medio de pago.
 - **Le compraste algo:** cargá una Transferencia de tu medio de pago a la cuenta corriente.
-## Cómo leer la liquidación del mes
+## Cómo leer las compensaciones
+Arriba está el saldo: **Te tiene que devolver** o **Le tenés que devolver**. Abajo, de dónde sale:
 | Impuestos y servicios | Lo que pagaste vos y su parte
 | Te devuelve | Lo que compraste por cuenta de la otra persona
 | Le devolvés | Lo que pagó por ustedes
-Abajo ves el saldo anterior, el neto del mes y cuánto falta saldar. Se puede descargar a Excel.
+Al final ves el saldo anterior y el neto del mes. Se puede descargar a Excel.
+Si mirás un mes anterior que ya se saldó, te lo dice.
 ## Registrar el reintegro
-En la liquidación, tocá **Registrar el reintegro**: completa la transferencia por el saldo. Elegí la cuenta y tocá **Agregar**. La cuenta corriente queda en cero.
-> Si lo cargás a mano, empezá el concepto con "Reintegro" para que la liquidación lo reconozca.
+Tocá **Registrar el reintegro**: completa la transferencia por el saldo. Elegí la cuenta y tocá **Agregar**. La cuenta corriente queda en cero.
+> Si lo cargás a mano, empezá el concepto con "Reintegro" para que se reconozca.
 ## Este mes el reparto fue distinto
 Cambiá el porcentaje de esa factura con ✎, o cargá la diferencia como Gasto o Transferencia contra la cuenta corriente.
 ## Marcar como compartida una ya pagada
