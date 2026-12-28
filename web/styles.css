@@ -125,13 +125,13 @@ label > input, label > select { color: var(--texto); font-weight: 400; font-size
 .sm-punto { display: inline-block; width: 5px; height: 5px; border-radius: 50%; background: var(--acento-fondo, var(--acento)); }
 .sm-mes[aria-selected=true] .sm-punto { background: var(--o-bg-fff, #fff); }
 .sm-pie { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 8px; }
-.sm-leyenda { font-size: 11.5px; color: var(--suave); display: flex; flex-direction: column; gap: 2px; }
+.sm-leyenda { font-size: 12px; color: var(--suave); display: flex; flex-direction: column; gap: 2px; }
 .sm-leyenda > span { white-space: nowrap; }
 .sm-pie .secundario { min-height: 40px; }
 /* Con el selector abierto en el celular, los botones flotantes no lo tapan. */
 body.sm-abierto .flotantes { display: none !important; }
 .sm-fondo { position: fixed; inset: 0; background: rgba(0, 0, 0, .35); z-index: 69; }
-.candado { display: inline-flex; align-items: center; gap: 3px; font-size: 11px; border-radius: 999px; padding: 2px 6px; }
+.candado { display: inline-flex; align-items: center; gap: 3px; font-size: 12px; border-radius: 999px; padding: 2px 6px; }
 .candado svg { width: 13px; height: 13px; }
 .candado.abierto { color: var(--acento); background: var(--acento-suave); }
 .candado.cerrado { color: var(--oscuro); background: var(--o-bg-e5e7eb, #E5E7EB); }
@@ -244,7 +244,7 @@ main { max-width: 1760px; margin: 0 auto; padding: 8px 28px 40px; }
 .tabla-mov tr.fila-aviso td { background: var(--acento-suave); border-bottom: 2px solid var(--acento); padding: 10px 12px; font-size: 13.5px; color: var(--texto); }
 .acciones { white-space: nowrap; text-align: right; }
 .acciones .icono { width: 34px; height: 34px; font-size: 15px; }
-.etiqueta { display: inline-block; font-size: 11.5px; border-radius: 999px; padding: 1px 8px; background: var(--o-bg-eef0f3, #EEF0F3); color: var(--suave); margin-left: 4px; }
+.etiqueta { display: inline-block; font-size: 12px; border-radius: 999px; padding: 1px 8px; background: var(--o-bg-eef0f3, #EEF0F3); color: var(--suave); margin-left: 4px; }
 .vacio { text-align: center; color: var(--suave); padding: 30px 16px; background: var(--o-bg-fff, #fff); border: 1px dashed var(--borde-fuerte); border-radius: var(--radio); }
 .ayuda-teclado { color: var(--suave); font-size: 12.5px; }
 .tabla-diario tr.asiento-inicio td { border-top: 2px solid var(--borde); }
@@ -482,7 +482,7 @@ details.tarjeta[open] > summary { margin-bottom: 10px; }
 @media (max-width: 760px) { .ind-medio { grid-template-columns: 1fr; } }
 
 /* ───── Tarjetas a pagar ───── */
-.estimado { color: var(--suave); font-style: italic; font-size: 11.5px; }
+.estimado { color: var(--suave); font-style: italic; font-size: 12px; }
 .tarj-bloque .enlace { min-height: 36px; padding: 0; margin-bottom: 4px; }
 .tabla-resumenes input[type=date] { min-height: 40px; }
 .tabla-resumenes td small { display: block; }
@@ -1510,4 +1510,57 @@ button.hero:hover { filter: brightness(1.06); }
   #lista-arqueo .arq-accion { text-align: right; }
   #lista-arqueo .arq-accion button { width: 100%; padding-inline: 6px; white-space: normal; }
   #lista-arqueo .arq-dif:empty, #lista-arqueo .arq-accion:empty { display: none; }
+}
+
+/* ── Celular (2.73.1): Diario con Debe y Haber a la vista, Balance con las opciones plegadas, letras y casillas más grandes ── */
+:where(small) { font-size: max(12px, .83em); }
+.segmentado .contador { font-size: 12px; }
+@media (max-width: 760px) {
+  :where(small) { font-size: max(13px, .83em); }
+  .segmentado .contador, .rel-chip { font-size: 13px; }
+  .may-grupo .cod, .may-rubro { font-size: 13px; }
+  .tabla input[type=checkbox], .tabla-caja input[type=checkbox] { width: 26px; height: 26px; }
+
+  /* Cada asiento: N.º y fecha arriba; después cuenta, Debe y Haber, sin correr la grilla de costado. */
+  .tabla-diario, .tabla-diario :is(thead, tbody, tfoot) { display: block; min-width: 0; width: 100%; }
+  #sub-diario .tabla-caja { overflow-x: hidden; }
+  .tabla-diario tr { display: grid; grid-template-columns: minmax(0, 1fr) 92px 92px; }
+  .tabla-diario :is(td, th) { border: 0; padding: 6px 4px; min-width: 0; overflow-wrap: anywhere; }
+  .tabla-diario td.num { white-space: nowrap; overflow-wrap: normal; font-size: 12.5px; letter-spacing: -.02em; }
+  .tabla-diario tr > :first-child { padding-left: 12px; }
+  .tabla-diario tr > :nth-child(3) { grid-column: 1; padding-left: 12px; }
+  .tabla-diario tr > :last-child { padding-right: 10px; }
+  .tabla-diario thead tr > :nth-child(1), .tabla-diario tr.asiento-inicio > td:nth-child(1) { grid-column: 1; grid-row: 1; }
+  .tabla-diario thead tr > :nth-child(2), .tabla-diario tr.asiento-inicio > td:nth-child(2) { grid-column: 2 / -1; grid-row: 1; text-align: right; padding-right: 10px; }
+  .tabla-diario tbody tr:not(.asiento-inicio) > td:nth-child(-n+2):empty { display: none; }
+  .tabla-diario tr.asiento-inicio { border-top: 2px solid var(--borde); }
+  .tabla-diario tr.asiento-inicio > td:nth-child(-n+2) { color: var(--suave); font-size: 13px; padding-bottom: 0; }
+  .tabla-diario tr.asiento-inicio > td:nth-child(1)::before { content: 'N.º '; }
+  .tabla-diario tr.asiento-inicio td { border-top: 0; }
+  .tabla-diario td.haber-cuenta { padding-left: 28px !important; }
+  .tabla-diario tr[data-id] > td.nota { grid-column: 1 / 3; }
+  .tabla-diario tr[data-id] > td.acciones { grid-column: 3; padding-block: 0 4px; }
+  .tabla-diario td.vacio { grid-column: 1 / -1; }
+  .tabla-diario thead { position: sticky; top: 0; z-index: 2; background: var(--cabeza-tabla); }
+  .tabla-diario thead th { position: static; }
+  .tabla-diario tfoot { position: sticky; bottom: 0; z-index: 2; background: var(--cabeza-tabla); }
+  .tabla-diario tfoot td { position: static; }
+  .tabla-diario tfoot tr > :nth-child(n) { grid-column: auto; }
+  .tabla-diario tfoot tr > :nth-child(3) { padding-left: 4px; }
+
+  /* Balance: resumen compacto y opciones plegadas, para llegar antes a la tabla. */
+  .bal-tile { padding: 12px; gap: 4px; }
+  .bal-mes { display: none; }
+  .bal-tile:last-child { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 2px 10px; }
+  #btn-bal-opciones.solo-celular { display: flex !important; align-items: center; gap: 8px; width: 100%; text-align: left; margin-bottom: 10px; font-weight: 500; white-space: normal; line-height: 1.35; }
+  #btn-bal-opciones .txt { min-width: 0; }
+  .bal-controles:not(.abiertos) { display: none; }
+  details.tarjeta > summary { min-height: 44px; }
+}
+#sub-diario > .botones { margin-bottom: 12px; }
+:root:where([data-tema="oscuro"]) #tabla-balance td.mes-actual.negativo { color: #F8958B; }
+/* Celulares angostos (360 px): el encabezado entra entero y no ensancha la página. */
+@media (max-width: 374px) {
+  .cabecera { padding-left: 10px; padding-right: 10px; gap: 4px; }
+  .mes-boton { padding-inline: 4px; }
 }

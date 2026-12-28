@@ -529,6 +529,7 @@ Con el mes abierto y en este orden:
     { id: 'balance', t: 'Balance: ganancia o pérdida', r: 'Cuánto entró, cuánto salió y cuánto tienen.', x: `
 **Ingresos menos gastos** es el resultado del mes: ganancia si da positivo, pérdida si da negativo.
 Arriba ves el mes comparado con el anterior: ↑ subió, ↓ bajó. Si el mes anterior no tiene datos, no aparece. Abajo, cada rubro mes a mes. Tocá un rubro o un monto para ver sus movimientos.
+En el celular, el período, las cuotas y los montos se cambian con el botón **Opciones**, que dice lo que tenés elegido.
 ## Estado patrimonial: cuánto tienen
 Es lo que tienen (Activo) menos lo que deben (Pasivo). El resultado es el **patrimonio neto**.
 = Patrimonio neto = saldos iniciales + resultados de meses anteriores + resultado del mes. Tiene que cuadrar siempre con el Balance.

@@ -2,7 +2,7 @@
 // App web sin compilación: habla con un Apps Script pegado a una planilla de Google Sheets.
 'use strict';
 
-const VERSION = '2.73.0';
+const VERSION = '2.73.1';
 // Versión mínima del script que esta app necesita (la manda `estado`).
 const VERSION_SCRIPT = 33;
 const LS_CONFIG = 'hog.config';
@@ -2372,9 +2372,9 @@ function renderResumenBalance(b, meses, real) {
     return `<small class="${bueno ? 'positivo' : 'negativo'}">${flechaVar(pct > 0)} ${Math.abs(pct)} % contra ${nombreMes(meses[i - 1], true)}</small>`;
   };
   const res = b.saldoMensual[i];
-  const tile = (titulo, v, extra, clase = '') => `<div class="bal-tile${clase}"><span class="t-cab">${iconoTile(titulo)}<span>${titulo}</span></span><strong>${plata(v)}</strong>${extra}</div>`;
-  $('#bal-resumen').innerHTML = tile('Ingresos de ' + nombreMes(app.mes, true), b.totalIngresos[i], variacion(b.totalIngresos, true))
-    + tile('Gastos de ' + nombreMes(app.mes, true), b.totalGastos[i], variacion(b.totalGastos, false))
+  const tile = (titulo, v, extra, clase = '') => `<div class="bal-tile${clase}"><span class="t-cab">${iconoTile(titulo)}<span>${titulo}${/^(Ingresos|Gastos)$/.test(titulo) ? `<span class="bal-mes"> de ${nombreMes(app.mes, true)}</span>` : ''}</span></span><strong>${plata(v)}</strong>${extra}</div>`;
+  $('#bal-resumen').innerHTML = tile('Ingresos', b.totalIngresos[i], variacion(b.totalIngresos, true))
+    + tile('Gastos', b.totalGastos[i], variacion(b.totalGastos, false))
     + tile(C.centavos(res) >= 0 ? 'Ganancia del mes' : 'Pérdida del mes', res,
       real ? '' : `<small class="nota">acumulado ${plata(b.acumulado[i])}</small>`, C.centavos(res) >= 0 ? ' gana' : ' pierde');
 }
@@ -2387,7 +2387,7 @@ function renderBalance() {
   // "Pesos de hoy": cada mes llevado a pesos del mes que se mira, con el IPC (sin índice, queda en pesos de su mes).
   const idx = indicesInflacion();
   const base = mesBaseInflacion(idx);
-  const real = app.balanceReal && !!base;
+  const real = !!app.balanceReal && !!base;
   $$('#balance-real button').forEach((x) => x.setAttribute('aria-pressed', String((x.dataset.real === '1') === real)));
   // El IPC del INDEC sale con unas semanas de atraso: si el mes que se mira todavía no tiene índice, se usa el último
   // publicado y se dice cuál es, para que no parezca un error.
@@ -2470,6 +2470,8 @@ function renderBalance() {
   $('#btn-ejercicio').hidden = !ej;
   if ($('#btn-carpeta')) $('#btn-carpeta').textContent = `📁 Carpeta del ejercicio ${anio}`;
   if (ej) $('#btn-ejercicio').textContent = (app.estado.ejercicios || {})[anio] ? `Reabrir el ejercicio ${anio}` : `Cerrar el ejercicio ${anio}`;
+  // En el celular las opciones van plegadas y el botón dice lo elegido (2.73.1).
+  $('#btn-bal-opciones .txt').textContent = 'Opciones: ' + $$('#bal-controles [aria-pressed="true"]').map((x) => x.textContent.trim().toLowerCase().replace(/\(.*\)/, '').trim()).join(' · ');
 }
 
 /** Cierra o reabre el ejercicio del año que se mira (con PIN). Los asientos los arma el script. */
@@ -5006,6 +5008,10 @@ function conectarEventos() {
   $('#dlg-voz').addEventListener('close', () => { if (escucha) escucha.parar(); });
 
   // Balance
+  $('#btn-bal-opciones').addEventListener('click', (e) => {
+    const abiertos = $('#bal-controles').classList.toggle('abiertos');
+    e.currentTarget.setAttribute('aria-expanded', String(abiertos));
+  });
   $$('#balance-rango button').forEach((b) => b.addEventListener('click', () => { app.balanceMeses = Number(b.dataset.meses); renderBalance(); }));
   $('#btn-balance-ceros').addEventListener('click', () => {
     app.balanceCeros = !app.balanceCeros;
