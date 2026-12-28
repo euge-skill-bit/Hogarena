@@ -67,7 +67,7 @@ const AYUDAS_CTX = {
   },
   patrimonio: {
     t: 'Estado patrimonial',
-    x: 'Activo menos Pasivo es el patrimonio neto: saldos iniciales más los resultados de meses anteriores más el resultado del mes. Tiene que cuadrar con el Balance; si no cuadra, hay algo mal cargado.',
+    x: 'Activo menos Pasivo es el patrimonio neto: saldos iniciales más los resultados de meses anteriores más el resultado del mes. Tiene que cuadrar con el Balance; si no cuadra, hay algo mal cargado. Corriente es lo que se cobra, se usa o vence en los próximos 12 meses.',
     tema: 'balance',
   },
   cierre: {

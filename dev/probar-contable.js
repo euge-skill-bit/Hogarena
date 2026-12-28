@@ -546,6 +546,16 @@ prueba('factura compartida: el gasto propio es solo la categoría', () => {
   ver('baja sin recibir nada', { origen: 1000, reg: '1.2.2', acumulada: 400, recibido: 0 }, '1.2.2 400/0, 5.8 600/0, 1.2.1 0/1000');
   ver('baja del todo amortizado', { origen: 1000, reg: '1.2.2', acumulada: 1000, recibido: 0 }, '1.2.2 1000/0, 1.2.1 0/1000');
 }
+// Corriente y no corriente (2.76.0)
+{
+  const cuotas = [{ vence: '2027-06-10', monto: 100 }, { vence: '2027-12-31', monto: 100 }, { vence: '2028-01-10', monto: 100 }, { vence: '2028-02-10', monto: 50.5 }];
+  const ver = (que, dio, esperado) => { if (dio !== esperado) { console.error(`✗ no corriente: ${que}: dio ${dio}`); process.exit(1); } };
+  ver('lo que vence después de 12 meses', C.noCorriente(350.5, cuotas, '2027-12-31'), 150.5);
+  ver('nunca más que el saldo', C.noCorriente(120, cuotas, '2027-12-31'), 120);
+  ver('todo vence antes', C.noCorriente(350.5, cuotas, '2028-12-31'), 0);
+  ver('sin cronograma', C.noCorriente(350.5, [], '2027-12-31'), 0);
+  ver('saldo a favor', C.noCorriente(-20, cuotas, '2027-12-31'), 0);
+}
 // La versión de la app tiene que ser la misma en app.js y en sw.js: de eso depende el botón Actualizar (2.71.0).
 {
   const leer = (f) => require('fs').readFileSync(require('path').join(__dirname, '..', 'web', f), 'utf8');

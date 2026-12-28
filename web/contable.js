@@ -257,6 +257,12 @@
     };
   }
 
+  /** Parte no corriente de un saldo (2.76.0): lo que vence después de `limite` (12 meses desde la fecha), sin pasar del saldo. `partes` = [{ vence, monto }]. */
+  function noCorriente(saldo, partes, limite) {
+    const lejos = (partes || []).filter((p) => p.vence && p.vence > limite).reduce((s, p) => s + centavos(p.monto), 0);
+    return pesos(Math.max(0, Math.min(centavos(saldo), lejos)));
+  }
+
   /**
    * Balance por rubro: filas de ingresos y gastos (cuentas de segundo nivel) con un valor por mes.
    */
@@ -821,7 +827,7 @@
   const api = {
     TIPOS, CUENTA_INICIAL, ARQUEO_SOBRANTE, ARQUEO_FALTANTE,
     centavos, pesos, tipoDe, rubroDe, padreDe, saldoNatural,
-    armarLineas, leerLineas, balanceado, lineasApertura, lineasArqueo, lineasArqueoMoneda, lineasBajaBien, posiblesRepetidos,
+    armarLineas, leerLineas, balanceado, lineasApertura, lineasArqueo, lineasArqueoMoneda, lineasBajaBien, posiblesRepetidos, noCorriente,
     movimientoMes, saldoHasta, saldoDelMes, mesAnterior, mesSiguiente, mesesHasta,
     resultado, resultadoHasta, patrimonio, balance, mayor, agrupar, sumasHasta,
     fechaDia, mesResumen, vencimientoResumen, cantidadCuotas, cuotasDe, resumenFijo, resumenesTarjeta, gastosPorCuota, fechasResumen, mesResumenDe,

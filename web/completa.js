@@ -2032,6 +2032,7 @@ document.addEventListener('DOMContentLoaded', () => {
   $('#btn-amortizar').addEventListener('click', amortizarBienes);
   $('#btn-sumas-descargar').addEventListener('click', descargarSumasSaldos);
   $('#btn-er-descargar').addEventListener('click', descargarEstadoResultados);
+  $('#btn-esp-descargar').addEventListener('click', () => descargar(`estado-patrimonial-${app.mes}.xlsx`, Xlsx.crear('Situación patrimonial', datosSituacion(app.mes), OPC_SITUACION)));
   $('#btn-eepn-descargar').addEventListener('click', descargarEvolucionPN);
   $('#btn-conciliacion').addEventListener('click', abrirConciliacion);
   $('#conc-extracto').addEventListener('input', renderConciliacion);
@@ -2450,26 +2451,78 @@ function hastaCarpeta(anio) {
   return hoy.startsWith(anio) ? hoy : app.mes;
 }
 
-/** Estado de situación patrimonial al fin de `mes`, con rubros y subtotales (antes del cierre del ejercicio). */
+const OPC_SITUACION = { anchos: [10, 52, 18], moneda: [2] };
+
+/** AAAA-MM-DD del límite entre corriente y no corriente: 12 meses después del fin de `mes`. */
+const limiteCorriente = (mes) => ultimoDia(`${Number(mes.slice(0, 4)) + 1}-${mes.slice(5)}`);
+
+/**
+ * Parte no corriente de una cuenta imputable al fin de `mes` (2.76.0, criterio de estudio: más de 12 meses).
+ *   - Bienes de uso y su amortización acumulada: todo.
+ *   - Préstamos (los que deben y los que les deben): el capital de las cuotas del cronograma que vencen después del límite.
+ *   - Tarjetas: las cuotas de compras ya hechas que vencen después del límite.
+ *   - Lo demás (plata, créditos, inversiones, cuentas a pagar): nada.
+ */
+function parteNoCorriente(c, mes) {
+  const saldo = C.saldoHasta(app.estado.resumen, c.codigo, mes);
+  if (c.uso === 'bien' || c.regulariza) return Number(saldo);
+  const limite = limiteCorriente(mes);
+  if (c.uso === 'prestamo') return C.noCorriente(saldo, datosPrestamo(c.codigo).tabla.map((q) => ({ vence: q.vencimiento, monto: q.capital })), limite);
+  if (c.uso === 'tarjeta') {
+    const fin = ultimoDia(mes);
+    const partes = [];
+    // Si la tarjeta no tiene el día de vencimiento cargado, se toma el 10 del mes siguiente al cierre.
+    resumenesDe(c).resumenes.forEach((r) => r.items.forEach((x) => { if (x.fecha <= fin) partes.push({ vence: r.vence || sumarMeses(r.mes + '-10', 1), monto: x.monto }); }));
+    return C.noCorriente(saldo, partes, limite);
+  }
+  return 0;
+}
+
+/** Activo y Pasivo separados en corriente y no corriente al fin de `mes`; `sinPlazo` = préstamos con saldo y sin cronograma. */
+function corrientes(mes) {
+  const r = app.estado.resumen;
+  const hojas = cuentas().filter((c) => (C.tipoDe(c.codigo) === 'activo' || C.tipoDe(c.codigo) === 'pasivo') && esHoja(c.codigo) && c.codigo.includes('.') && C.centavos(C.saldoHasta(r, c.codigo, mes)));
+  const no = {};
+  hojas.forEach((c) => { no[c.codigo] = parteNoCorriente(c, mes); });
+  const lado = (raiz) => {
+    const n = hojas.filter((c) => c.codigo.startsWith(raiz + '.')).reduce((s, c) => s + C.centavos(no[c.codigo]), 0);
+    return { no: C.pesos(n), corriente: C.pesos(C.centavos(C.saldoHasta(r, raiz, mes)) - n) };
+  };
+  return { activo: lado('1'), pasivo: lado('2'), cuentas: no, sinPlazo: hojas.filter((c) => c.uso === 'prestamo' && !cronogramaDe(c.codigo).length).map((c) => c.nombre) };
+}
+
+/** Estado de situación patrimonial al fin de `mes`, en corriente y no corriente, con rubros y subtotales (antes del cierre del ejercicio). */
 function datosSituacion(mes) {
   const r = app.estado.resumen;
   const filas = [[`Estado de situación patrimonial al ${ultimoDia(mes).split('-').reverse().join('/')}`, '', ''], ['Código', 'Cuenta', 'Importe']];
   const saldo = (cod) => C.saldoHasta(r, cod, mes);
-  const rama = (cod, nivelBase) => {
+  const k = corrientes(mes);
+  // Importe de una cuenta en la parte que se está armando; el de un rubro es la suma de sus cuentas.
+  const valor = (c, esNo) => {
+    if (!esHoja(c.codigo)) return cuentas().filter((x) => x.padre === c.codigo).reduce((s, x) => s + valor(x, esNo), 0);
+    const no = C.centavos(k.cuentas[c.codigo] || 0);
+    return esNo ? no : C.centavos(saldo(c.codigo)) - no;
+  };
+  const tiene = (c, esNo) => (esHoja(c.codigo) ? !!valor(c, esNo) : cuentas().some((x) => x.padre === c.codigo && tiene(x, esNo)));
+  const rama = (cod, nivelBase, esNo) => {
     ordenCodigo(cuentas().filter((c) => c.padre === cod)).forEach((c) => {
-      if (!C.centavos(saldo(c.codigo))) return;
-      const sangria = '    '.repeat(nivel(c.codigo) - nivelBase);
-      if (esHoja(c.codigo)) { filas.push([c.codigo, sangria + c.nombre, Number(saldo(c.codigo))]); return; }
+      if (!tiene(c, esNo)) return;
+      const sangria = '    '.repeat(nivel(c.codigo) - nivelBase + 1);
+      const v = C.pesos(valor(c, esNo));
+      if (esHoja(c.codigo)) { filas.push([c.codigo, sangria + c.nombre, v]); return; }
       filas.push([c.codigo, sangria + c.nombre, '']);
-      rama(c.codigo, nivelBase);
-      filas.push(['', sangria + 'Total ' + c.nombre, Number(saldo(c.codigo))]);
+      rama(c.codigo, nivelBase, esNo);
+      filas.push(['', sangria + 'Total ' + c.nombre, v]);
     });
   };
-  filas.push(['1', 'ACTIVO', '']);
-  rama('1', 2);
-  filas.push(['', 'TOTAL DEL ACTIVO', Number(saldo('1'))], ['', '', ''], ['2', 'PASIVO', '']);
-  rama('2', 2);
-  filas.push(['', 'TOTAL DEL PASIVO', Number(saldo('2'))], ['', '', '']);
+  const parte = (raiz, nombre, x) => {
+    filas.push([raiz, nombre, '']);
+    if (C.centavos(x.corriente)) { filas.push(['', `${nombre} CORRIENTE`, '']); rama(raiz, 2, false); filas.push(['', `Total del ${nombre.toLowerCase()} corriente`, Number(x.corriente)]); }
+    if (C.centavos(x.no)) { filas.push(['', `${nombre} NO CORRIENTE`, '']); rama(raiz, 2, true); filas.push(['', `Total del ${nombre.toLowerCase()} no corriente`, Number(x.no)]); }
+    filas.push(['', `TOTAL DEL ${nombre}`, Number(saldo(raiz))], ['', '', '']);
+  };
+  parte('1', 'ACTIVO', k.activo);
+  parte('2', 'PASIVO', k.pasivo);
   const e = evolucionPN(mes);
   const fin = e.filas[e.filas.length - 1].v;
   const pn = e.filas[e.filas.length - 1].total;
@@ -2478,6 +2531,7 @@ function datosSituacion(mes) {
     ['', 'TOTAL DEL PASIVO Y PATRIMONIO NETO', C.pesos(C.centavos(saldo('2')) + C.centavos(pn))]);
   const cuadra = C.centavos(saldo('1')) === C.centavos(saldo('2')) + C.centavos(pn);
   filas.push(['', '', ''], ['', cuadra ? 'Control: Activo = Pasivo + Patrimonio neto ✓' : 'Control: NO cuadra Activo con Pasivo + Patrimonio neto', '']);
+  filas.push(['', `Corriente: lo que se cobra, se usa o vence hasta el ${ultimoDia(mes).slice(8)}/${mes.slice(5)}/${Number(mes.slice(0, 4)) + 1} (12 meses).${k.sinPlazo.length ? ` Sin cronograma, van enteros como corrientes: ${k.sinPlazo.join(', ')}.` : ''}`, '']);
   return filas;
 }
 
@@ -2538,7 +2592,7 @@ async function descargarCarpetaEjercicio(anio = app.mes.slice(0, 4)) {
     const blob = Xlsx.crearLibro([
       { nombre: 'Carátula', filas: caratula, opciones: { anchos: [24, 110] } },
       { nombre: 'Plan de cuentas', filas: datosPlanCuentas(), opciones: OPC_PLAN },
-      { nombre: 'Situación patrimonial', filas: datosSituacion(hasta), opciones: { anchos: [10, 52, 18], moneda: [2] } },
+      { nombre: 'Situación patrimonial', filas: datosSituacion(hasta), opciones: OPC_SITUACION },
       { nombre: 'Estado de resultados', filas: datosEstadoResultados(hasta), opciones: OPC_ER },
       { nombre: 'Evolución del PN', filas: datosEvolucionPN(hasta), opciones: OPC_EEPN },
       { nombre: 'Sumas y saldos', filas: datosSumasSaldos(hasta), opciones: OPC_SUMAS },

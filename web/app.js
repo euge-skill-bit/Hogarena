@@ -2,7 +2,7 @@
 // App web sin compilación: habla con un Apps Script pegado a una planilla de Google Sheets.
 'use strict';
 
-const VERSION = '2.75.0';
+const VERSION = '2.76.0';
 // Versión mínima del script que esta app necesita (la manda `estado`).
 const VERSION_SCRIPT = 34;
 const LS_CONFIG = 'hog.config';
@@ -2640,15 +2640,23 @@ function renderPatrimonio() {
   const p = C.patrimonio(app.estado.resumen, app.mes);
   $('#patrimonio-fecha').textContent = 'al ' + fechaLarga(ultimoDia(app.mes));
   const res = p.resultadoMes;
+  // Corriente = se cobra, se usa o vence dentro de los 12 meses de la fecha del estado (2.76.0).
+  const k = corrientes(app.mes);
+  const filaPlazo = (texto, v) => (C.centavos(v) ? `<div class="fila-saldo sub"><span>${texto}</span><span class="num">${plata(v)}</span></div>` : '');
+  const capital = C.pesos(C.centavos(k.activo.corriente) - C.centavos(k.pasivo.corriente));
   $('#patrimonio').innerHTML = `
     <div class="fila-saldo"><span>Activo (lo que tienen)</span><span class="num">${plata(p.activo)}</span></div>
+    ${filaPlazo('Corriente', k.activo.corriente)}${filaPlazo('No corriente', k.activo.no)}
     <div class="fila-saldo"><span>Pasivo (lo que deben)</span><span class="num">${plata(p.pasivo)}</span></div>
+    ${filaPlazo('Corriente', k.pasivo.corriente)}${filaPlazo('No corriente', k.pasivo.no)}
     <div class="fila-saldo fuerte"><span>Patrimonio neto</span><span class="num">${plata(p.neto)}</span></div>
     <div class="fila-saldo sub"><span>Saldos iniciales</span><span class="num">${plata(p.iniciales)}</span></div>
     ${C.centavos(p.noAsignados) ? `<div class="fila-saldo sub"><span>Resultados no asignados (ejercicios cerrados)</span><span class="num">${plata(p.noAsignados)}</span></div>` : ''}
     <div class="fila-saldo sub"><span>Resultados de meses anteriores</span><span class="num">${plata(p.anteriores)}</span></div>
     <div class="fila-saldo sub"><span>${res >= 0 ? 'Ganancia' : 'Pérdida'} del mes</span><span class="num ${res < 0 ? 'negativo' : ''}">${plata(res)}</span></div>
-    <p class="nota">${p.cuadra ? '✓ Cuadra: activo − pasivo = saldos iniciales + resultados.' : '⚠ No cuadra: revisá el asiento de apertura.'}</p>`;
+    <p class="nota">${p.cuadra ? '✓ Cuadra: activo − pasivo = saldos iniciales + resultados.' : '⚠ No cuadra: revisá el asiento de apertura.'}</p>
+    <div class="fila-saldo fuerte"><span>Capital corriente</span><span class="num ${capital < 0 ? 'negativo' : ''}">${plata(capital)}</span></div>
+    <p class="nota">${capital < 0 ? 'Lo que vence en los próximos 12 meses supera lo que hoy tienen para pagarlo, sin contar los ingresos que van a entrar.' : 'Es lo que les queda de lo disponible y a cobrar después de pagar lo que vence en los próximos 12 meses.'}${k.sinPlazo.length ? ` Sin cronograma, va todo como corriente: ${esc(k.sinPlazo.join(', '))}.` : ''}</p>`;
 }
 
 function irAMovimientosFiltrados(rubro, mes) {

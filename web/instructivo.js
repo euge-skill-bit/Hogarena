@@ -548,6 +548,13 @@ En el celular, el período, las cuotas y los montos se cambian con el botón **O
 ## Estado patrimonial: cuánto tienen
 Es lo que tienen (Activo) menos lo que deben (Pasivo). El resultado es el **patrimonio neto**.
 = Patrimonio neto = saldos iniciales + resultados de meses anteriores + resultado del mes. Tiene que cuadrar siempre con el Balance.
+## Corriente y no corriente
+Separa por plazo, contando 12 meses desde la fecha del estado.
+| Corriente | La plata, lo que les deben, las inversiones, las cuentas a pagar y las cuotas que vencen en 12 meses
+| No corriente | El auto, la casa y las cuotas de préstamos o tarjetas que vencen después
+**Capital corriente** es lo corriente que tienen menos lo corriente que deben. Si da negativo, van a necesitar los próximos ingresos para pagar lo que vence.
+Para separar un préstamo hace falta su cronograma de cuotas. Sin él, va todo como corriente.
+= De un préstamo se clasifica solo el capital: los intereses se registran al pagar cada cuota. Las inversiones van enteras como corrientes; si tienen un plazo fijo a más de un año, tenelo en cuenta.
 ## Tuve ganancia pero no tengo la plata
 Es posible. El resultado no mira cuándo se mueve la plata: pueden haber pagado deuda, comprado un bien o invertido, que no son gastos. Para ver si alcanza: @fondos
 ## Las compras en cuotas
