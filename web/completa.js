@@ -883,6 +883,25 @@ function filtrosFacturasIniciales() {
 function entrarAPagar() {
   const orden = app.vencF ? { criterios: app.vencF.criterios } : {};
   app.vencF = Object.assign(filtrosFacturasIniciales(), orden);
+  seccionesAPagar().forEach((d) => { d.open = true; }); // al entrar, todo expandido (2.67.1, pedido de la usuaria)
+}
+
+/** Las secciones de A pagar que se ven (Facturas, Tarjetas, Para confirmar) y su botón único de Expandir / Contraer todo. */
+const seccionesAPagar = () => $$('#sub-apagar > details').filter((d) => !d.hidden);
+function actualizarBotonAPagar() {
+  const b = $('#btn-apagar-todo');
+  const secs = seccionesAPagar();
+  const algo = secs.some((d) => d.open);
+  b.hidden = !secs.length;
+  b.setAttribute('aria-expanded', String(algo));
+  b.querySelector('.txt').textContent = algo ? 'Contraer todo' : 'Expandir todo';
+}
+function alternarAPagarTodo() {
+  const abrir = !seccionesAPagar().some((d) => d.open);
+  seccionesAPagar().forEach((d) => { d.open = abrir; });
+  // Al contraer se cierran también los resúmenes; al expandir quedan plegados, para que la pantalla no se haga eterna.
+  if (!abrir) $$('#tarjetas-lista details').forEach((d) => { d.open = false; });
+  actualizarBotonAPagar();
 }
 
 /** Filtros de la grilla (en memoria, por pantalla): mes, estado, categoría, cuenta a pagar, medio, débito automático y texto. */
@@ -1773,6 +1792,7 @@ function renderResumenAPagar() {
   const secs = [['venc-sec', 'Facturas', pend.length ? `${pend.length} sin pagar` : ''], ['tarjetas-sec', 'Tarjetas', tarj.n ? `${tarj.n} a pagar` : ''],
     ['recurrentes-mes', 'Para confirmar', rec ? String(rec) : '']].filter(([id]) => !$('#' + id).hidden);
   $('#apagar-indice').hidden = secs.length < 2;
+  actualizarBotonAPagar();
   $('#apagar-indice').innerHTML = secs.map(([id, t, x]) => `<button type="button" class="chip-ir" data-ir-sec="${id}">${t}${x ? ` <small>${esc(x)}</small>` : ''}</button>`).join('');
 }
 
@@ -1942,6 +1962,8 @@ document.addEventListener('DOMContentLoaded', () => {
     actualizarSeleccionFacturas();
   });
   $('#liq-cuenta').addEventListener('change', () => { app.liqCuenta = $('#liq-cuenta').value; renderLiquidacion(); });
+  $('#btn-apagar-todo').addEventListener('click', alternarAPagarTodo);
+  $('#sub-apagar').addEventListener('toggle', actualizarBotonAPagar, true); // toggle no sube: se escucha en la captura
   $('#apagar-indice').addEventListener('click', (e) => {
     const b = e.target.closest('[data-ir-sec]');
     if (!b) return;

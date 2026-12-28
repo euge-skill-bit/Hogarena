@@ -230,7 +230,7 @@ Los informes del Balance y el plan de cuentas tienen su propio botón de descarg
 
   { id: 'pagar-g', nombre: 'Facturas, tarjetas y préstamos', temas: [
     { id: 'facturas', t: 'Facturas a pagar', r: 'Anotar lo que vence, pagarlo y ver qué falta.', x: `
-Está en **Movimientos › A pagar**.
+Está en **Movimientos › A pagar**, junto con las tarjetas y lo que falta confirmar. **Contraer todo** las pliega.
 1. Tocá **＋ Anotar factura** y poné concepto, categoría, monto y vencimiento.
 2. Cuando la pagás, tocá **Pagar** y elegí la fecha y con qué la pagaste.
 Al anotarla se registra el gasto. Al pagarla se cancela la deuda, sin contar el gasto otra vez.

@@ -870,7 +870,9 @@ label.check input { width: 18px; height: 18px; min-height: 0; }
 
 /* A pagar (2.33.1): índice de secciones arriba, barra de botones compacta y grilla con alto máximo (desplaza adentro,
    con el encabezado fijo), así se llega rápido a Cuotas y Para confirmar. */
-.apagar-indice { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 12px; position: sticky; top: 0; z-index: 3; background: var(--fondo, var(--o-bg-f6f7f9, #F6F7F9)); padding: 6px 0; }
+.apagar-indice { display: flex; flex-wrap: wrap; gap: 8px; }
+.apagar-indice[hidden] { display: none; }
+.apagar-barra { display: flex; align-items: center; gap: 8px; margin: 0 0 12px; position: sticky; top: 0; z-index: 3; background: var(--fondo, var(--o-bg-f6f7f9, #F6F7F9)); padding: 6px 0; }
 .apagar-indice .chip-ir { min-height: 36px; padding: 6px 12px; border-radius: 999px; border: 1px solid var(--o-borde-d5dae1, #D5DAE1); background: var(--o-bg-fff, #fff); cursor: pointer; font: inherit; }
 .apagar-indice .chip-ir small { color: var(--suave); margin-left: 4px; }
 .venc-barra { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
@@ -1222,9 +1224,9 @@ summary:hover::before, button:hover > .chev { border-color: var(--texto, #1f2933
 .mayor-buscador { display: flex; gap: 8px; align-items: center; }
 .mayor-buscador input { flex: 1; min-width: 0; }
 .mayor-buscador button { white-space: nowrap; }
-#btn-mayor-todo .chev, #ayuda-todo .chev, #btn-fijos-todo .chev, #btn-prest-todo .chev, #btn-flujo-todo .chev { margin: 0 10px 2px 2px; }
-#btn-mayor-todo[aria-expanded="true"] .chev, #ayuda-todo[aria-expanded="true"] .chev, #btn-fijos-todo[aria-expanded="true"] .chev, #btn-prest-todo[aria-expanded="true"] .chev, #btn-flujo-todo[aria-expanded="true"] .chev { transform: rotate(-135deg) translate(-2px, -2px); margin-bottom: -4px; }
-#btn-mayor-todo[aria-expanded="false"] .chev, #ayuda-todo[aria-expanded="false"] .chev, #btn-fijos-todo[aria-expanded="false"] .chev, #btn-prest-todo[aria-expanded="false"] .chev, #btn-flujo-todo[aria-expanded="false"] .chev { transform: rotate(45deg); }
+#btn-mayor-todo .chev, #ayuda-todo .chev, #btn-fijos-todo .chev, #btn-prest-todo .chev, #btn-flujo-todo .chev, #btn-apagar-todo .chev { margin: 0 10px 2px 2px; }
+#btn-mayor-todo[aria-expanded="true"] .chev, #ayuda-todo[aria-expanded="true"] .chev, #btn-fijos-todo[aria-expanded="true"] .chev, #btn-prest-todo[aria-expanded="true"] .chev, #btn-flujo-todo[aria-expanded="true"] .chev, #btn-apagar-todo[aria-expanded="true"] .chev { transform: rotate(-135deg) translate(-2px, -2px); margin-bottom: -4px; }
+#btn-mayor-todo[aria-expanded="false"] .chev, #ayuda-todo[aria-expanded="false"] .chev, #btn-fijos-todo[aria-expanded="false"] .chev, #btn-prest-todo[aria-expanded="false"] .chev, #btn-flujo-todo[aria-expanded="false"] .chev, #btn-apagar-todo[aria-expanded="false"] .chev { transform: rotate(45deg); }
 
 /* Selector Cargar en: Grilla | Formulario (2.47.6) */
 .modo-carga { display: inline-flex; align-items: center; gap: 8px; margin-left: 4px; }
@@ -1274,7 +1276,9 @@ summary .ayuda-i { margin-left: 8px; }
   .pop-ayuda { left: 8px; right: 8px; bottom: 8px; top: auto; width: auto; max-width: none; font-size: 15px; }
   .ayuda-barra button { flex: 1 1 100%; }
 }
-#ayuda-todo, #btn-fijos-todo, #btn-prest-todo, #btn-flujo-todo { white-space: nowrap; }
+#ayuda-todo, #btn-fijos-todo, #btn-prest-todo, #btn-flujo-todo, #btn-apagar-todo { white-space: nowrap; }
+#btn-apagar-todo { flex: none; margin-left: auto; min-height: 36px; padding: 0 12px; }
+@media (max-width: 760px) { #btn-apagar-todo { min-height: 44px; } .apagar-barra { flex-wrap: wrap; } }
 
 /* Asientos relacionados: chips en el Diario y circuito (2.50.0) */
 .rel-chip { display: inline-flex; align-items: center; min-height: 26px; padding: 0 10px; margin: 2px 0 2px 4px; border: 1px solid var(--acento); border-radius: 13px; background: var(--acento-suave); color: var(--acento-hover); font-size: 12.5px; font-weight: 600; cursor: pointer; }
