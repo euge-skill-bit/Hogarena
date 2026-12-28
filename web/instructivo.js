@@ -237,7 +237,7 @@ Los informes del Balance y el plan de cuentas tienen su propio botón de descarg
 
   { id: 'pagar-g', nombre: 'Facturas, tarjetas y préstamos', temas: [
     { id: 'facturas', t: 'Facturas a pagar', r: 'Anotar lo que vence, pagarlo y ver qué falta.', x: `
-Está en **Movimientos › A pagar**, junto con las tarjetas y lo que falta confirmar. **Contraer todo** las pliega.
+Está en **Movimientos › A pagar**, junto con las tarjetas, las cuotas de préstamos y lo que falta confirmar. **Contraer todo** las pliega.
 1. Tocá **＋ Anotar factura** y poné concepto, categoría, monto y vencimiento.
 2. Cuando la pagás, tocá **Pagar** y elegí la fecha y con qué la pagaste.
 Al anotarla se registra el gasto. Al pagarla se cancela la deuda, sin contar el gasto otra vez.
@@ -248,7 +248,7 @@ Al entrar ves las que faltan pagar y vencen en el mes elegido arriba. Para ver t
 - **Medio de pago** es el previsto; en las pagadas, el que usaste de verdad.
 - Las vencidas van en rojo. El pie suma lo que se ve.
 - De las pagadas se muestran las que vencían desde hace dos meses.
-El **número rojo** de la pestaña cuenta las facturas y los resúmenes de tarjeta del mes, lo atrasado y lo que falta confirmar.
+El **número rojo** de la pestaña cuenta las facturas, los resúmenes de tarjeta y las cuotas de préstamos del mes, lo atrasado y lo que falta confirmar.
 Además, **Avisos** te las recuerda 3 días antes.
 ## Los estados
 | Pendiente | Todavía no venció
@@ -364,8 +364,8 @@ En **Balance › Saldos de cuentas**. **Avisos** te recuerda los vencimientos y 
     { id: 'prestamos', t: 'Préstamos', r: 'Pedirlos, pagar las cuotas y ver cuánto falta.', x: `
 1. Creá el préstamo: al cargar un movimiento de tipo Préstamo, elegí **＋ Nuevo préstamo…** en la lista.
 2. Cargá una vez el **📅 Cronograma** del banco: vencimiento y monto de cada cuota.
-3. Cada mes, en **Indicadores › Préstamos**, abrí el préstamo, tocá **Pagar cuota**, revisá y tocá **Agregar**.
-Cada préstamo arranca contraído. En el título ves cuánto falta pagar, la próxima cuota y un ⚠ si hay algo para revisar. **Expandir todo** los abre juntos.
+3. Cada mes, en **Movimientos › A pagar › Cuotas de préstamos**, tocá **Pagar**, revisá y tocá **Agregar**.
+En **Indicadores › Préstamos** está el detalle de cada uno, contraído. En el título ves cuánto falta pagar, la próxima cuota y un ⚠ si hay algo para revisar. **Expandir todo** los abre juntos.
 Con el cronograma, la app separa sola el capital y los intereses.
 ! No cargues las cuotas por adelantado: se cargan recién cuando se pagan.
 ## Las opciones al cargar un préstamo

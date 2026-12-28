@@ -463,6 +463,42 @@ function cargadoEnMes(a) {
     && (!a.medio || ls.some((l) => l.cuenta === a.medio)));
 }
 
+/**
+ * A pagar › Cuotas de préstamos (2.70.0, pedido de la usuaria: vencen y hay que pagarlas, y solo se veían en Indicadores).
+ * Sale del mismo cronograma: las sin pagar que vencen hasta el mes que se mira y, para controlar, las de ese mes ya pagadas.
+ * Los datos del préstamo (capital que falta, mes por mes) siguen en Indicadores › Préstamos.
+ */
+function cuotasAPagar() {
+  const out = [];
+  prestamos().filter((c) => C.tipoDe(c.codigo) === 'pasivo' && cronogramaDe(c.codigo).length && C.centavos(movPrestamo(c.codigo).prestado)).forEach((c) => {
+    const p = datosPrestamo(c.codigo);
+    p.tabla.forEach((q) => {
+      const mes = String(q.vencimiento || '').slice(0, 7);
+      const pagada = !p.proxima || q.cuota < p.proxima.cuota;
+      if (!mes || mes > app.mes || (pagada && mes !== app.mes)) return;
+      out.push({ c, q, total: p.total, pagada, sigue: !pagada && q.cuota === p.proxima.cuota });
+    });
+  });
+  return out.sort((x, y) => (x.q.vencimiento < y.q.vencimiento ? -1 : 1));
+}
+
+function renderCuotasPrestamos() {
+  const lista = cuotasAPagar();
+  const pend = lista.filter((x) => !x.pagada);
+  app.cuotasAPagar = { n: pend.length, total: pend.reduce((s, x) => s + C.centavos(x.q.monto), 0) };
+  $('#cuotas-prest-sec').hidden = !lista.length;
+  if (!lista.length) return;
+  $('#cuotas-prest-total').textContent = pend.length ? `${pend.length} sin pagar · ${plata(C.pesos(app.cuotasAPagar.total))}` : 'todo pagado ✓';
+  $('#cuotas-prest-lista').innerHTML = lista.map(({ c, q, total, pagada, sigue }) => {
+    const n = diasHasta(q.vencimiento);
+    const estado = pagada ? '' : n < 0 ? ' <span class="etiqueta prest-ojo">⚠ vencida</span>' : n <= 7 ? ` <span class="etiqueta">${n === 0 ? 'vence hoy' : `en ${n} ${n === 1 ? 'día' : 'días'}`}</span>` : '';
+    return `<div class="rec-fila cuota-fila${pagada ? ' hecho' : ''}"${abre('prestamos:' + c.codigo)}><span class="rec-dia">${fechaDMA(q.vencimiento)}</span>
+      <span class="rec-nom">${esc(c.nombre)}, cuota ${q.cuota}/${total}${estado}<small class="nota">capital ${plata(q.capital)} + intereses ${plata(q.interes)}</small></span>
+      <span class="num">${plata(q.monto)}</span>
+      ${pagada ? '<span class="etiqueta">pagada</span>' : sigue ? `<button type="button" class="secundario" data-pagar-cuota="${c.codigo}">Pagar</button>` : '<span class="nota">primero la anterior</span>'}</div>`;
+  }).join('');
+}
+
 function renderRecurrentes() {
   const sec = $('#recurrentes-mes');
   if (!sec) return;
@@ -594,7 +630,7 @@ function flujoFondos() {
   });
   prestamos().filter((c) => C.tipoDe(c.codigo) === 'pasivo' && cronogramaDe(c.codigo).length).forEach((c) => {
     const q = datosPrestamo(c.codigo).proxima;
-    if (q && q.vencimiento && q.vencimiento <= fin) salidas.push({ t: `${c.nombre}, cuota ${q.cuota} (${fechaDMA(q.vencimiento)})`, v: q.monto, ir: 'prestamos:' + c.codigo });
+    if (q && q.vencimiento && q.vencimiento <= fin) salidas.push({ t: `${c.nombre}, cuota ${q.cuota} (${fechaDMA(q.vencimiento)})`, v: q.monto, ir: 'cuotas' });
   });
   const suma = (xs) => C.pesos(xs.reduce((s, x) => s + C.centavos(x.v), 0));
   const tEnt = suma(entradas);
@@ -1776,21 +1812,24 @@ function renderResumenAPagar() {
   const vencidas = pend.filter((v) => diasHasta(v.vencimiento) < 0).length;
   const rec = $('#recurrentes-mes').hidden ? 0 : recurrentes().filter((a) => !cargadoEnMes(a)).length;
   const tarj = app.tarjAPagar || { n: 0, total: 0 };
+  const cuo = app.cuotasAPagar || { n: 0, total: 0 };
   const partes = [];
   if (pend.length) partes.push(`🧾 ${pend.length} ${pend.length === 1 ? 'factura sin pagar' : 'facturas sin pagar'}${vencidas ? ` (${vencidas} ${vencidas === 1 ? 'vencida' : 'vencidas'})` : ''}`);
   if (rec) partes.push(`${rec} para confirmar`);
   if (tarj.n) partes.push(`💳 ${tarj.n} ${tarj.n === 1 ? 'resumen de tarjeta' : 'resúmenes de tarjeta'} por ${plata(C.pesos(tarj.total))}`);
+  if (cuo.n) partes.push(`🏦 ${cuo.n} ${cuo.n === 1 ? 'cuota de préstamo' : 'cuotas de préstamos'} por ${plata(C.pesos(cuo.total))}`);
   $('#apagar-resumen').hidden = !partes.length;
   $('#apagar-resumen-txt').textContent = partes.join(' · ');
-  const n = pend.length + rec + tarj.n;
+  const n = pend.length + rec + tarj.n + cuo.n;
   $('#apagar-cuenta').hidden = !n;
   $('#apagar-cuenta').textContent = n;
   $('#apagar-cuenta').setAttribute('aria-label', `${n} para atender`);
-  $('#apagar-cuenta').title = `${pend.length} ${pend.length === 1 ? 'factura sin pagar' : 'facturas sin pagar'} hasta ${nombreMes(app.mes)}${vencidas ? ` (${vencidas} ${vencidas === 1 ? 'vencida' : 'vencidas'})` : ''}${tarj.n ? `, ${tarj.n} ${tarj.n === 1 ? 'resumen de tarjeta' : 'resúmenes de tarjeta'}` : ''}${rec ? ` y ${rec} para confirmar` : ''}`;
-  $('#apagar-vacio').hidden = !($('#venc-sec').hidden && $('#recurrentes-mes').hidden && $('#tarjetas-sec').hidden);
+  $('#apagar-cuenta').title = `${pend.length} ${pend.length === 1 ? 'factura sin pagar' : 'facturas sin pagar'} hasta ${nombreMes(app.mes)}${vencidas ? ` (${vencidas} ${vencidas === 1 ? 'vencida' : 'vencidas'})` : ''}${tarj.n ? `, ${tarj.n} ${tarj.n === 1 ? 'resumen de tarjeta' : 'resúmenes de tarjeta'}` : ''}${cuo.n ? `, ${cuo.n} ${cuo.n === 1 ? 'cuota de préstamo' : 'cuotas de préstamos'}` : ''}${rec ? ` y ${rec} para confirmar` : ''}`;
+  $('#apagar-vacio').hidden = !($('#venc-sec').hidden && $('#recurrentes-mes').hidden && $('#tarjetas-sec').hidden && $('#cuotas-prest-sec').hidden);
   // Índice arriba (2.33.1, pedido de la usuaria: la grilla quedaba larga y no se llegaba a lo de abajo): un botón por
   // sección visible, con su cantidad o total; lleva a la sección y la abre.
   const secs = [['venc-sec', 'Facturas', pend.length ? `${pend.length} sin pagar` : ''], ['tarjetas-sec', 'Tarjetas', tarj.n ? `${tarj.n} a pagar` : ''],
+    ['cuotas-prest-sec', 'Préstamos', cuo.n ? `${cuo.n} a pagar` : ''],
     ['recurrentes-mes', 'Para confirmar', rec ? String(rec) : '']].filter(([id]) => !$('#' + id).hidden);
   $('#apagar-indice').hidden = secs.length < 2;
   actualizarBotonAPagar();

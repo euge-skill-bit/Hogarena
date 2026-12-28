@@ -5,7 +5,7 @@
 // Pedido de la usuaria: que lo que resume (cuadros, avisos, saldos) lleve al tocarlo a su detalle, en vez de repetir información.
 // Cualquier elemento con `data-abrir="destino"` funciona solo, con clic o Enter (se escucha en `document`):
 //   cuenta:X      ingresos y gastos → la Planilla filtrada por ese rubro o categoría; activo y pasivo → su Mayor
-//   ingresos      la Planilla filtrada por Ingreso          tarjetas · facturas[:AAAA-MM] · repetidos   Movimientos › A pagar
+//   ingresos      la Planilla filtrada por Ingreso          tarjetas · facturas[:AAAA-MM] · cuotas[:AAAA-MM] · repetidos   Movimientos › A pagar
 //   compensaciones                                          prestamos[:X]   Indicadores › Préstamos, abierto
 //   disponible · flujo · rubros · grafico   en Indicadores   balance · presupuesto · saldos   en Balance
 //   cierres       Ajustes › Cierres de mes              mes:AAAA-MM     ese mes en Indicadores, en Gastos por rubro (el gráfico)
@@ -57,11 +57,12 @@ function abrirDetalle(destino) {
     sinFiltros();
     app.filtros.tipo = 'ingreso';
     enMovimientos('planilla');
-  } else if (que === 'tarjetas' || que === 'facturas' || que === 'repetidos') {
+  } else if (['tarjetas', 'facturas', 'cuotas', 'repetidos'].includes(que)) {
+    if (que === 'cuotas' && dato > app.mes) cambiarMes(dato); // una cuota que vence el mes que viene se ve en ese mes
     entrarAPagar();
-    if (dato && app.vencF) app.vencF.mes = dato;
+    if (que === 'facturas' && dato && app.vencF) app.vencF.mes = dato;
     enMovimientos('apagar', 'A pagar');
-    mostrarTarjeta($({ tarjetas: '#tarjetas-sec', facturas: '#venc-sec', repetidos: '#recurrentes-mes' }[que]));
+    mostrarTarjeta($({ tarjetas: '#tarjetas-sec', facturas: '#venc-sec', cuotas: '#cuotas-prest-sec', repetidos: '#recurrentes-mes' }[que]));
   } else if (que === 'compensaciones') enMovimientos('compensaciones', 'Compensaciones');
   else if (que === 'prestamos') {
     otraVista('indicadores', 'Préstamos');

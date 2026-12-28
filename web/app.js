@@ -2,7 +2,7 @@
 // App web sin compilación: habla con un Apps Script pegado a una planilla de Google Sheets.
 'use strict';
 
-const VERSION = '2.69.0';
+const VERSION = '2.70.0';
 // Versión mínima del script que esta app necesita (la manda `estado`).
 const VERSION_SCRIPT = 33;
 const LS_CONFIG = 'hog.config';
@@ -885,7 +885,7 @@ function renderMovimientos() {
   $('#chips-filtros').hidden = app.sub === 'mayor' || SUB_DEL_MES.includes(app.sub);
   renderVolver();
   // "A pagar" (2.28.0): facturas, tarjetas (2.66.0) y lo que se repite, en su propia pestaña; la Planilla muestra un resumen.
-  renderTarjetasAPagar(); renderRecurrentes(); renderFacturas(); renderResumenAPagar();
+  renderTarjetasAPagar(); renderCuotasPrestamos(); renderRecurrentes(); renderFacturas(); renderResumenAPagar();
   if (app.sub === 'planilla') renderPlanilla(lista);
   if (app.sub === 'diario') renderDiario(lista);
   if (app.sub === 'mayor') renderMayor();
@@ -3628,6 +3628,7 @@ async function pagarCuota(codigo) {
   });
   if (!si) return;
   if (app.editando) cancelarEdicion();
+  app.sub = 'planilla'; // se toca también desde A pagar: el formulario va en la Planilla
   app.tipo = 'prestamo';
   $('#m-sentido').value = 'devolucion';
   renderForm();
@@ -3822,8 +3823,8 @@ function renderAvisos() {
     const q = cronogramaDe(c.codigo).length ? datosPrestamo(c.codigo).proxima : null;
     if (!q || !q.vencimiento) return;
     const n = diasHasta(q.vencimiento);
-    if (n < 0) avisos.push(['⚠️', `${c.nombre}: la cuota ${q.cuota} venció el ${fechaDMA(q.vencimiento)} (${plata(q.monto)}) y no figura pagada.`, 'prestamos:' + c.codigo]);
-    else if (n <= 7) avisos.push(['🏦', `${c.nombre}: la cuota ${q.cuota} vence ${n === 0 ? 'hoy' : `en ${n} ${n === 1 ? 'día' : 'días'}`} (${fechaDMA(q.vencimiento)}): ${plata(q.monto)}.`, 'prestamos:' + c.codigo]);
+    if (n < 0) avisos.push(['⚠️', `${c.nombre}: la cuota ${q.cuota} venció el ${fechaDMA(q.vencimiento)} (${plata(q.monto)}) y no figura pagada.`, 'cuotas']);
+    else if (n <= 7) avisos.push(['🏦', `${c.nombre}: la cuota ${q.cuota} vence ${n === 0 ? 'hoy' : `en ${n} ${n === 1 ? 'día' : 'días'}`} (${fechaDMA(q.vencimiento)}): ${plata(q.monto)}.`, 'cuotas:' + q.vencimiento.slice(0, 7)]);
   });
   if (app.estado.presupuesto) {
     C.presupuestoVsReal(cuentas(), r, C.presupuestoDelMes(app.estado.presupuesto, mes), mes, '5').filas
