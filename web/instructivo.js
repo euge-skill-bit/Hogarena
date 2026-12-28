@@ -42,7 +42,7 @@ Tu nombre está arriba a la derecha. Tocalo para:
 - Cargar o corregir saldos iniciales y asientos manuales.
 - Cambiar el código de una cuenta o vaciar los movimientos.
 El PIN lo define la primera persona que escribe uno.` },
-    { id: 'pantalla', t: 'Moverse por la app', r: 'Cambiar de mes, ver el año, colores y aspecto.', x: `
+    { id: 'pantalla', t: 'Moverse por la app', r: 'Cambiar de mes, ver el año, usar las listas, colores y aspecto.', x: `
 - **Volver al inicio:** tocá el logo o el nombre Hogareña. Te lleva a la Planilla del mes de hoy, sin filtros.
 - **Cambiar de mes:** usá las flechas ‹ › o tocá el nombre del mes para abrir el calendario. **Ir a este mes** vuelve al actual.
 - **En el calendario:** un punto marca los meses con movimientos y un candado, los cerrados.
@@ -52,6 +52,13 @@ Es solo para consultar. Para cargar, corregir o conciliar, tocá **Volver al mes
 **A pagar** tiene su propio filtro de mes y el **Balance** ya muestra 6 o 12 meses.
 ## Modo claro u oscuro
 Se elige en **Ajustes › Aspecto**: según el sistema, siempre claro o siempre oscuro. Vale solo para ese dispositivo.
+## Elegir de una lista escribiendo (PC)
+En cualquier lista, parate encima y escribí algunas letras de cualquier parte del nombre. Se va filtrando.
+| Enter | Elige la marcada
+| Tab | Elige la marcada y pasa al campo siguiente
+| ↑ y ↓ | Mueven la marca
+| Esc | Cierra sin cambiar nada
+No importan los acentos ni las mayúsculas. Con el mouse, un clic abre la lista completa. En el celular se usa la lista del teléfono.
 ## Qué significa cada ícono
 | ↘ naranja | Gasto
 | ↗ azul | Ingreso
@@ -152,15 +159,9 @@ La primera fila de la Planilla es la de carga.
 1. Escribí el concepto y tocá **Enter**: pasa al monto.
 2. Escribí el monto y tocá **Enter**: agrega el movimiento y vuelve al concepto.
 Para el siguiente quedan puestos el tipo, la fecha y el medio. **Tab** pasa de columna.
-Al bajar por la lista, los títulos y la fila de carga quedan siempre a la vista.
+En las listas alcanza con escribir unas letras: @pantalla
+Al bajar por la Planilla, los títulos y la fila de carga quedan siempre a la vista.
 > El botón 🧹 deja la fila en blanco si vas a cargar algo distinto.
-## Elegir de una lista escribiendo
-En **Rubro**, **Categoría** y **Medio de pago**, parate en la celda y escribí algunas letras de cualquier parte del nombre. La lista se va filtrando.
-| Enter | Elige la marcada
-| Tab | Elige la marcada y pasa a la columna siguiente
-| ↑ y ↓ | Mueven la marca
-| Esc | Cierra sin cambiar nada
-No importan los acentos ni las mayúsculas. Con el mouse también podés: un clic abre la lista completa.
 ## Editar uno que ya está
 Hacé doble clic en su fila o tocá ✎. **Enter** guarda y **Esc** lo deja como estaba.
 El tipo no se puede cambiar: borralo y volvé a cargarlo.

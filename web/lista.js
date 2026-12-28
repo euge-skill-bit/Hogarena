@@ -2,25 +2,29 @@
 
 // ───────────────────────── Listas que se filtran al escribir (2.63.0) ─────────────────────────
 //
-// Pedido de la usuaria: en la grilla de la Planilla, escribir varias letras en Medio de pago y que la lista se vaya filtrando, como en
-// una hoja de cálculo. Vale para Rubro, Categoría (o cuenta), Medio de pago y "¿Qué pasó?" de la fila de carga y de la que se edita.
-// El <select> de la celda sigue siendo el dato: esto solo abre encima un campo para escribir y una lista, y al elegir le pone el valor
-// y dispara su `change`. Así no cambia nada de cómo se lee, valida o guarda la fila. En el celular no se usa (no hay grilla).
+// Pedido de la usuaria: escribir varias letras en una lista y que se vaya filtrando, como en una hoja de cálculo. Empezó en la grilla de
+// la Planilla y desde 2.64.0 vale para todas las listas (<select>) de la app en la PC: filtros, formularios, diálogos y Ajustes, también
+// las que se agreguen. No hay que hacer nada para sumar una; para dejar una afuera, ponerle `data-lista-comun`.
+// El <select> sigue siendo el dato: esto solo abre encima un campo para escribir y una lista, y al elegir le pone el valor y dispara
+// `input` y `change`, como si se hubiera elegido a mano. Con el dedo se usa la lista del teléfono, que es más cómoda.
 
-const CAMPOS_FILTRABLES = ['rubro', 'sentido', 'categoria', 'medio'];
-let listaAbierta = null; // { sel, tr, f, ops, vis, activa }
+let listaAbierta = null; // { sel, senas, ops, vis, activa, lugar }
+let ultimoPuntero = 'mouse';
 
-const esFiltrable = (el) => !!el && el.tagName === 'SELECT' && !el.disabled && CAMPOS_FILTRABLES.includes(el.dataset.f) && !!el.closest('tr.fila-edit');
+const esFiltrable = (el) => !!el && el.tagName === 'SELECT' && !el.disabled && !el.multiple && !('listaComun' in el.dataset) && !esCelular() && ultimoPuntero !== 'touch';
+
+/** "Elegí…", "Todos los rubros": no son una opción de verdad, así que al escribir no compiten con las demás. */
+const esVacia = (valor, clave) => !valor && /^(eleg|tod[oa]s|— ?eleg)/.test(clave);
 
 /** Opciones del <select> con su grupo; los instrumentos (↳) también se encuentran por el nombre de su cuenta. */
 function opcionesDe(sel) {
   let cuentaDe = '';
-  return [...sel.options].map((o) => {
+  return [...sel.options].filter((o) => !o.disabled && !o.hidden).map((o) => {
     const grupo = o.parentElement.tagName === 'OPTGROUP' ? o.parentElement.label : '';
     const inst = /↳/.test(o.textContent);
     const nombre = o.textContent.replace(/↳/, '').trim();
     if (!inst) cuentaDe = nombre;
-    return { valor: o.value, nombre, grupo, inst, de: inst ? cuentaDe : '', clave: sinAcentos(nombre), claveDe: inst ? sinAcentos(cuentaDe) : '', claveGrupo: sinAcentos(grupo) };
+    return { valor: o.value, vacia: esVacia(o.value, sinAcentos(nombre)), nombre, grupo, inst, de: inst ? cuentaDe : '', clave: sinAcentos(nombre), claveDe: inst ? sinAcentos(cuentaDe) : '', claveGrupo: sinAcentos(grupo) };
   });
 }
 
@@ -28,9 +32,12 @@ function opcionesDe(sel) {
 function filtrarOpciones(ops, texto) {
   const palabras = sinAcentos(texto.trim()).split(/\s+/).filter(Boolean);
   if (!palabras.length) return ops;
-  const conValor = ops.filter((o) => o.valor);
-  const porNombre = conValor.filter((o) => palabras.every((p) => o.clave.includes(p) || o.claveDe.includes(p)));
-  return porNombre.length ? porNombre : conValor.filter((o) => palabras.every((p) => `${o.claveGrupo} ${o.clave}`.includes(p)));
+  const reales = ops.filter((o) => !o.vacia);
+  const tienen = (xs, texto) => xs.filter((o) => palabras.every((p) => texto(o).includes(p)));
+  const porNombre = tienen(reales, (o) => `${o.clave} ${o.claveDe}`);
+  if (porNombre.length) return porNombre;
+  const porGrupo = tienen(reales, (o) => `${o.claveGrupo} ${o.clave}`);
+  return porGrupo.length ? porGrupo : tienen(ops, (o) => o.clave); // "todos" encuentra "Todos los rubros"
 }
 
 /** La más probable queda marcada: primero la que empieza igual, después la que tiene una palabra que empieza así. */
@@ -86,7 +93,7 @@ function dibujarLista() {
     grupo = o.grupo;
     // Un instrumento que quedó sin su cuenta a la vista dice de cuál es.
     const suelto = o.inst && !vis.some((x) => !x.inst && x.nombre === o.de);
-    return `${titulo}<div class="lf-op${o.inst ? ' lf-inst' : ''}" role="option" id="lf-${i}" data-i="${i}" aria-selected="${i === activa}">${o.inst ? '<span aria-hidden="true">↳ </span>' : ''}${nombreResaltado(o, campo.value)}${suelto ? ` <small>${esc(o.de)}</small>` : ''}${o.valor === sel.value && o.valor ? '<span class="lf-actual" aria-label="elegida ahora"> ✓</span>' : ''}</div>`;
+    return `${titulo}<div class="lf-op${o.inst ? ' lf-inst' : ''}" role="option" id="lf-${i}" data-i="${i}" aria-selected="${i === activa}">${o.inst ? '<span aria-hidden="true">↳ </span>' : ''}${nombreResaltado(o, campo.value)}${suelto ? ` <small>${esc(o.de)}</small>` : ''}${o.valor === sel.value && !o.vacia ? '<span class="lf-actual" aria-label="elegida ahora"> ✓</span>' : ''}</div>`;
   }).join('') || '<div class="lf-nada">Ninguna coincide. Borrá alguna letra.</div>';
   campo.setAttribute('aria-activedescendant', activa >= 0 ? 'lf-' + activa : '');
   const a = activa >= 0 && document.getElementById('lf-' + activa);
@@ -94,32 +101,49 @@ function dibujarLista() {
   ubicarLista();
 }
 
-/** El campo queda justo encima de la celda y la lista debajo (o arriba, si abajo no entra). */
+/** El campo queda justo encima de la lista cerrada y las opciones debajo (o arriba, si abajo no entran). */
 function ubicarLista() {
   const p = panelLista();
   const r = listaAbierta.lugar;
   const cont = p.querySelector('[role=listbox]');
-  const ancho = Math.min(Math.max(r.width, 270), window.innerWidth - 16);
+  const ancho = Math.min(Math.max(r.width, listaAbierta.ops.length > 6 ? 270 : 200), window.innerWidth - 16);
+  const izq = Math.max(8, Math.min(r.left, window.innerWidth - ancho - 8));
   p.style.width = ancho + 'px';
-  p.style.left = Math.max(8, Math.min(r.left, window.innerWidth - ancho - 8)) + 'px';
+  p.querySelector('input').style.height = r.height + 'px';
   const abajo = window.innerHeight - r.bottom - 12;
   const arriba = r.top - 12;
   const haciaArriba = abajo < 220 && arriba > abajo;
   cont.style.maxHeight = Math.min(320, haciaArriba ? arriba : abajo) + 'px';
   p.classList.toggle('arriba', haciaArriba);
-  p.style.top = haciaArriba ? '' : r.top + 'px';
-  p.style.bottom = haciaArriba ? window.innerHeight - r.bottom + 'px' : '';
+  const alto = haciaArriba ? r.bottom - p.offsetHeight : r.top;
+  p.style.left = izq + 'px';
+  p.style.top = alto + 'px';
+  // Dentro de un diálogo, "fixed" puede medirse desde el diálogo y no desde la pantalla: se corrige la diferencia.
+  const q = p.getBoundingClientRect();
+  if (Math.abs(q.left - izq) > 1) p.style.left = izq - (q.left - izq) + 'px';
+  if (Math.abs(q.top - alto) > 1) p.style.top = alto - (q.top - alto) + 'px';
+}
+
+/** Con qué volver a encontrar una lista si la pantalla se redibuja mientras está abierta. */
+function senasDe(sel) {
+  const datos = Object.keys(sel.dataset).map((k) => `[data-${k.replace(/[A-Z]/g, (c) => '-' + c.toLowerCase())}="${CSS.escape(sel.dataset[k])}"]`).join('');
+  const fila = sel.closest('tr.fila-edit');
+  return { css: sel.id ? '#' + sel.id : datos ? 'select' + datos : '', fila: fila ? fila.dataset.id || '' : null };
 }
 
 function abrirLista(sel, texto) {
   const p = panelLista();
   const campo = p.querySelector('input');
+  // En un diálogo modal tiene que ser parte del diálogo: si no, queda tapado y no recibe el teclado.
+  (sel.closest('dialog') || document.body).appendChild(p);
   const ops = opcionesDe(sel);
-  listaAbierta = { sel, f: sel.dataset.f, id: sel.closest('tr').dataset.id || '', ops, vis: ops, activa: -1, lugar: sel.getBoundingClientRect() };
+  listaAbierta = { sel, senas: senasDe(sel), ops, vis: ops, activa: -1, lugar: sel.getBoundingClientRect() };
   const actual = sel.selectedOptions[0];
+  const rotulo = sel.getAttribute('aria-label') || (sel.labels && sel.labels[0] ? [...sel.labels[0].childNodes].filter((n) => n !== sel).map((n) => n.textContent).join(' ').replace(/\s+/g, ' ').trim() : '');
   campo.value = texto || '';
-  campo.placeholder = actual && actual.value ? actual.textContent.replace(/↳/, '').trim() : 'Escribí para buscar';
-  campo.setAttribute('aria-label', (sel.getAttribute('aria-label') || 'Lista') + ': escribí para filtrar');
+  campo.placeholder = actual && !esVacia(actual.value, sinAcentos(actual.textContent)) ? actual.textContent.replace(/↳/, '').trim() : 'Escribí para buscar';
+  campo.setAttribute('aria-label', (rotulo || 'Lista') + ': escribí para filtrar');
+  campo.style.fontSize = getComputedStyle(sel).fontSize;
   p.hidden = false;
   campo.focus({ preventScroll: true });
   if (texto) {
@@ -129,11 +153,13 @@ function abrirLista(sel, texto) {
   dibujarLista();
 }
 
-/** El <select> de esa celda. Si la grilla se redibujó con la lista abierta (llegaron datos nuevos), busca el que lo reemplaza. */
+/** La lista original o, si la pantalla se redibujó con ella abierta (llegaron datos nuevos), la que la reemplaza. */
 function celdaDeLista(l) {
   if (l.sel.isConnected) return l.sel;
-  const tr = $$('.tabla-mov tr.fila-edit').find((x) => (x.dataset.id || '') === l.id);
-  return tr ? tr.querySelector(`select[data-f="${l.f}"]`) : null;
+  if (!l.senas.css) return null;
+  if (l.senas.fila === null) { const xs = $$(l.senas.css); return xs.length === 1 ? xs[0] : null; }
+  const tr = $$('.tabla-mov tr.fila-edit').find((x) => (x.dataset.id || '') === l.senas.fila);
+  return tr ? tr.querySelector(l.senas.css) : null;
 }
 
 function cerrarLista(volver) {
@@ -152,6 +178,7 @@ function elegirDeLista(i) {
   const sel = cerrarLista(true);
   if (!sel || sel.value === o.valor) return;
   sel.value = o.valor;
+  sel.dispatchEvent(new Event('input', { bubbles: true }));
   sel.dispatchEvent(new Event('change', { bubbles: true }));
 }
 
@@ -171,15 +198,17 @@ function teclaLista(e) {
 }
 
 function conectarListas() {
-  const tabla = $('.tabla-mov');
-  tabla.addEventListener('mousedown', (e) => {
-    const sel = e.target.closest('select');
+  document.addEventListener('pointerdown', (e) => { ultimoPuntero = e.pointerType || 'mouse'; }, true);
+  document.addEventListener('mousedown', (e) => {
+    const sel = e.target.closest && e.target.closest('select');
     if (e.button !== 0 || !esFiltrable(sel)) return;
     e.preventDefault(); // en lugar de la lista del navegador
-    if (listaAbierta && listaAbierta.sel === sel) cerrarLista(true); else abrirLista(sel);
+    abrirLista(sel);
   });
-  tabla.addEventListener('keydown', (e) => {
-    if (!esFiltrable(e.target) || e.ctrlKey || e.metaKey) return;
+  document.addEventListener('keydown', (e) => {
+    if (e.target.tagName !== 'SELECT' || e.ctrlKey || e.metaKey) return;
+    ultimoPuntero = 'teclado';
+    if (!esFiltrable(e.target)) return;
     const letra = e.key.length === 1 && e.key !== ' ' && !e.altKey;
     if (!letra && !['ArrowDown', 'ArrowUp', ' ', 'Enter', 'F4'].includes(e.key)) return;
     e.preventDefault();
