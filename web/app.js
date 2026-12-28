@@ -2,7 +2,7 @@
 // App web sin compilación: habla con un Apps Script pegado a una planilla de Google Sheets.
 'use strict';
 
-const VERSION = '2.68.0';
+const VERSION = '2.68.1';
 // Versión mínima del script que esta app necesita (la manda `estado`).
 const VERSION_SCRIPT = 33;
 const LS_CONFIG = 'hog.config';
@@ -2938,14 +2938,32 @@ function renderFijos() {
   acomodarFijos();
 }
 
-/** Gastos fijos y variables va con los cuadros de arriba y ocupa las columnas que quedan libres en la última fila (2.67.0, pedido de la usuaria). */
+/**
+ * Arriba de Indicadores hay una sola grilla de columnas iguales (8, 4 o 2 según el ancho), así la línea del medio coincide con la de las
+ * tarjetas de abajo (2.68.1, pedido de la usuaria). La ganancia ocupa dos columnas y Gastos fijos y variables, la mitad derecha de la
+ * última fila de cuadros; si esa mitad ya tiene cuadros, va en una fila entera.
+ */
 let midiendoCuadros = null;
 function acomodarFijos() {
-  const caja = $('#ind-cuadros');
-  const cols = getComputedStyle(caja).gridTemplateColumns.split(' ').filter((x) => parseFloat(x) > 0);
-  const libres = cols.length - ($('#ind-tiles').children.length % cols.length);
-  const ancho = libres * (parseFloat(cols[0]) + 14);
-  $('#ind-fijos-sec').style.gridColumn = ancho >= 300 && libres < cols.length ? `span ${libres}` : '1 / -1';
+  const caja = $('.ind-arriba');
+  const cuadros = [...$('#ind-tiles').children];
+  const n = cuadros.length;
+  cuadros.concat($('#ind-fijos-sec')).forEach((x) => { x.style.gridColumn = ''; }); // antes de contar: una posición vieja agrega columnas
+  const cols = getComputedStyle(caja).gridTemplateColumns.split(' ').length;
+  const hero = $('#ind-hero');
+  let sueltos; // cuadros en la mitad izquierda de la última fila
+  let libre = false; // ¿queda libre la mitad derecha?
+  hero.style.gridRow = '';
+  if (cols === 8) {
+    sueltos = n % 6;
+    libre = sueltos === 1 || sueltos === 2;
+    hero.style.gridRow = `1 / span ${Math.ceil(n / 6) + (libre ? 0 : 1)}`;
+  } else if (cols === 4) {
+    sueltos = (n - 2) % 4;
+    libre = sueltos === 1 || sueltos === 2;
+  } else sueltos = n % 2;
+  $('#ind-fijos-sec').style.gridColumn = libre ? `${cols / 2 + 1} / -1` : cols === 8 ? '3 / -1' : '1 / -1';
+  if (sueltos === 1 && (libre || cols === 2)) cuadros[n - 1].style.gridColumn = 'span 2'; // que no quede un hueco
   if (!midiendoCuadros) { midiendoCuadros = new ResizeObserver(() => { if (app.vista === 'indicadores') acomodarFijos(); }); midiendoCuadros.observe(caja); }
 }
 

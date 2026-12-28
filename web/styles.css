@@ -285,13 +285,17 @@ main { max-width: 1760px; margin: 0 auto; padding: 8px 28px 40px; }
 .grupo-saldos { font-size: 12px; font-weight: 700; color: var(--texto); text-transform: uppercase; margin-top: 14px; padding: 6px 0; border-bottom: 1px solid var(--borde); display: flex; justify-content: space-between; gap: 10px; letter-spacing: .3px; }
 
 /* ───── Indicadores ───── */
-.ind-arriba { display: grid; grid-template-columns: minmax(220px, 1fr) minmax(0, 3.6fr); gap: var(--hueco); }
+/* Columnas iguales y siempre pares: la línea del medio coincide con la de las tarjetas de abajo (2.68.1) */
+.ind-arriba { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: var(--hueco); }
+#ind-cuadros { display: contents; }
+#ind-hero { grid-column: span 2; }
+@media (max-width: 1500px) { .ind-arriba { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+@media (max-width: 760px) { .ind-arriba { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .hero { background: var(--acento-fondo, var(--acento)); color: #fff; border-radius: var(--radio); padding: 20px; display: flex; flex-direction: column; gap: 6px; justify-content: center; }
 .hero .etiqueta-hero { font-size: 13px; opacity: .85; }
 .hero .valor-hero { font-size: 34px; font-weight: 700; letter-spacing: -.5px; }
 .hero .detalle-hero { font-size: 13px; opacity: .9; }
 .hero.perdida { background: #7A2E12; }
-.ind-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: var(--hueco); }
 .tile { background: var(--o-bg-fff, #fff); border: 1px solid var(--borde); border-radius: var(--radio); padding: 14px; }
 .tile .t-etq { font-size: 12.5px; color: var(--suave); }
 .tile .t-val { font-size: 22px; font-weight: 700; margin-top: 4px; }
@@ -651,7 +655,7 @@ mark.r-fecha { background: var(--o-bg-ede4fa, #EDE4FA); }
   .tabla-mov tfoot td:empty { display: none; }
   .mayor { grid-template-columns: 1fr; }
   #mayor-lista { max-height: 50vh; }
-  .balance, .ind-arriba, .ind-abajo, .ajustes, .ayuda { grid-template-columns: 1fr; }
+  .balance, .ind-abajo, .ajustes, .ayuda { grid-template-columns: 1fr; }
   .balance-lateral { position: static; grid-column: auto; grid-row: auto; }
   #presupuesto-sec { grid-column: auto; }
   #presupuesto .tabla th:nth-child(2), #presupuesto .tabla th:nth-child(3), #presupuesto .pres-fila td:nth-child(2), #presupuesto .pres-fila td:nth-child(3) { display: none; }
@@ -1409,7 +1413,7 @@ span.fl-caja.fl-caja { position: relative; display: inline; color: inherit; font
 
 /* Indicadores, orden nuevo (2.67.0, pedido de la usuaria): ganancia angosta y "Gastos fijos y variables" con los cuadros */
 #ind-tiles { display: contents; }
-@media (min-width: 761px) { .ind-tiles { grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); } .ind-medio .infl-grilla { grid-template-columns: 1fr 1fr; } }
+@media (min-width: 761px) { .ind-medio .infl-grilla { grid-template-columns: 1fr 1fr; } }
 #ind-fijos-sec { min-width: 0; padding: 16px; }
 #ind-fijos-sec .tarjeta-cabeza { margin-bottom: 4px; }
 #ind-fijos-sec h2 { font-size: 15px; }
