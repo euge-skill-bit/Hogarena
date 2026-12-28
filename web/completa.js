@@ -884,6 +884,7 @@ function entrarAPagar() {
   const orden = app.vencF ? { criterios: app.vencF.criterios } : {};
   app.vencF = Object.assign(filtrosFacturasIniciales(), orden);
   seccionesAPagar().forEach((d) => { d.open = true; }); // al entrar, todo expandido (2.67.1, pedido de la usuaria)
+  app.abrirResumenes = true; // también los resúmenes de las tarjetas (2.67.2)
 }
 
 /** Las secciones de A pagar que se ven (Facturas, Tarjetas, Para confirmar) y su botón único de Expandir / Contraer todo. */
@@ -899,8 +900,7 @@ function actualizarBotonAPagar() {
 function alternarAPagarTodo() {
   const abrir = !seccionesAPagar().some((d) => d.open);
   seccionesAPagar().forEach((d) => { d.open = abrir; });
-  // Al contraer se cierran también los resúmenes; al expandir quedan plegados, para que la pantalla no se haga eterna.
-  if (!abrir) $$('#tarjetas-lista details').forEach((d) => { d.open = false; });
+  $$('#tarjetas-lista details').forEach((d) => { d.open = abrir; }); // y los resúmenes de cada tarjeta
   actualizarBotonAPagar();
 }
 

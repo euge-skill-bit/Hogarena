@@ -2,7 +2,7 @@
 // App web sin compilación: habla con un Apps Script pegado a una planilla de Google Sheets.
 'use strict';
 
-const VERSION = '2.67.1';
+const VERSION = '2.67.2';
 // Versión mínima del script que esta app necesita (la manda `estado`).
 const VERSION_SCRIPT = 33;
 const LS_CONFIG = 'hog.config';
@@ -3700,6 +3700,10 @@ function renderTarjetasAPagar() {
   $('#tarjetas-total').textContent = '';
   if (!lista.length) return;
   const abiertos = new Set([...cont.querySelectorAll('details[open]')].map((d) => d.dataset.resumen)); // no cerrar lo que se está mirando
+  // Al entrar a A pagar se abren todos (2.67.2, pedido de la usuaria); si estaban todos abiertos, siguen así al cambiar de mes.
+  const cajas = [...cont.querySelectorAll('details')];
+  const todos = app.abrirResumenes || (cajas.length > 0 && cajas.every((d) => d.open));
+  app.abrirResumenes = false;
   let debe = 0;
   if (!app.estado.tarjetas) {
     cont.innerHTML = '<p class="nota">Para ver los resúmenes, las cuotas y los vencimientos hay que actualizar el script de la planilla (versión 4).</p>';
@@ -3718,7 +3722,7 @@ function renderTarjetasAPagar() {
       const cuotas = x.items.filter((i) => i.cuota);
       const enCuotas = cuotas.length ? `<li class="r-cuotas"><span>De ese total, en cuotas (${cuotas.length})</span><span class="num">${plata(C.pesos(cuotas.reduce((s, i) => s + C.centavos(i.monto), 0)))}</span></li>` : '';
       const clave = c.codigo + '|' + x.mes;
-      return `<details class="resumen-tarj estado-${x.estado.replace(' ', '-')}" data-resumen="${clave}"${abiertos.has(clave) ? ' open' : ''}>
+      return `<details class="resumen-tarj estado-${x.estado.replace(' ', '-')}" data-resumen="${clave}"${todos || abiertos.has(clave) ? ' open' : ''}>
       <summary><span class="r-mes">${nombreResumen(x)}</span>
         ${sinDias ? '<span class="r-fechas">compras del mes</span>' : `<span class="r-fechas">${textoFechasResumen(x)}</span>`}
         <span class="etiqueta r-estado">${ESTADOS_RESUMEN[x.estado]}</span>
