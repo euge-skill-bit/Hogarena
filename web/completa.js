@@ -2713,3 +2713,68 @@ async function vaciarMovimientos() {
   } catch (e) { toast(e.message, true); } finally { ocupado(-1); }
 }
 document.addEventListener('click', (e) => { if (e.target.closest('#btn-vaciar')) vaciarMovimientos(); });
+
+// ───────────────────────── Avisos al cargar un movimiento (2.73.0) ─────────────────────────
+
+/** Asientos del mes en pantalla más los de los otros meses que el dispositivo tiene guardados. */
+function asientosAMano() {
+  const cache = leerLS(LS_CACHE, {});
+  const otros = Object.keys(cache).filter((m) => m !== app.estado.mes).map((m) => (cache[m] || {}).asientos || []);
+  return C.agrupar([].concat(app.estado.asientos || [], ...otros));
+}
+
+/**
+ * Lo que conviene mirar antes de guardar: [{ titulo, texto }]. No impide cargar: avisa y decide la persona.
+ * `antes` es el asiento original si se está editando (solo se avisa lo que cambió) y `fondeo`, la transferencia previa de una cuota.
+ */
+function avisosAlCargar(datos, antes, fondeo) {
+  if (!app.estado) return [];
+  const out = [];
+  const total = (x) => x.lineas.reduce((s, l) => s + C.centavos(l.debe), 0);
+  const cuentasDe = (x) => x.lineas.map((l) => l.cuenta).sort().join('|');
+  const cambio = !antes || antes.fecha !== datos.fecha || total(antes) !== total(datos) || cuentasDe(antes) !== cuentasDe(datos);
+
+  if (cambio) {
+    const anulados = app.estado.anulados || {};
+    const fuera = new Set(Object.keys(anulados).concat(Object.values(anulados)));
+    const rep = C.posiblesRepetidos(asientosAMano().filter((a) => !fuera.has(a.id) && !/^fa-/.test(a.id)), datos, config.nombre);
+    if (rep.length) {
+      out.push({ titulo: '¿Ya estaba cargado?', texto: `Ya hay ${rep.length === 1 ? 'un movimiento parecido' : rep.length + ' movimientos parecidos'}:\n`
+        + rep.slice(0, 3).map((a) => `• ${fechaDMA(a.fecha)} · ${a.concepto} · ${plata(C.pesos(total(a)))}${a.usuario ? ` · lo cargó ${a.usuario}` : ''}`).join('\n')
+        + '\nSi es el mismo, cancelá. Si son dos distintos, cargalo.' });
+    }
+    // Un gasto que ya está como factura: el gasto se registró al anotarla, y cargarlo otra vez lo cuenta doble.
+    if (datos.tipo === 'gasto') {
+      const facturas = (app.estado.vencimientos || []).filter((v) => datos.lineas.some((l) => l.cuenta === v.cuenta && C.centavos(l.debe))
+        && [C.centavos(v.monto), C.centavos(miParte(v))].includes(total(datos))
+        && (mesFactura(v) === datos.fecha.slice(0, 7) || (!v.pagado && estadoFactura(v) !== 'otro' && mesFactura(v) < datos.fecha.slice(0, 7))));
+      if (facturas.length) {
+        const v = facturas[0];
+        out.push({ titulo: 'Ya está en Facturas a pagar', texto: `"${v.concepto}", que vence el ${fechaDMA(v.vencimiento)} por ${plata(Number(v.monto) || 0)}, ya está en Facturas a pagar (${ETIQUETA_ESTADO_FACTURA[estadoFactura(v)] || 'anotada'}). El gasto se registró al anotarla: si lo cargás de nuevo, cuenta dos veces.${v.pagado || estadoFactura(v) === 'otro' ? '' : ' Para pagarla, cancelá y tocá Pagar en Movimientos › A pagar.'}` });
+      }
+    }
+  }
+
+  if (datos.fecha > hoyIso() && (!antes || antes.fecha !== datos.fecha)) {
+    out.push({ titulo: 'La fecha todavía no llegó', texto: `La fecha es ${fechaDMA(datos.fecha)} y todavía no llegó. Un movimiento se registra cuando pasa: cargado antes, el saldo de hoy no va a coincidir con el real.${datos.tipo === 'gasto' ? ' Si es algo que vence, anotalo en Movimientos › A pagar.' : ''}` });
+  }
+
+  // Cuentas de plata que este movimiento deja por debajo de cero. Las que ya estaban en negativo no se repiten acá: las muestra el Control.
+  const cambios = {};
+  const sumar = (lineas, signo) => lineas.forEach((l) => {
+    const c = cuenta(l.cuenta);
+    if (!c || c.uso !== 'medio') return;
+    const v = c.moneda ? Number(l.montoOrig) || 0 : Math.max(Number(l.debe) || 0, Number(l.haber) || 0);
+    cambios[c.codigo] = (cambios[c.codigo] || 0) + signo * (Number(l.debe) ? 1 : -1) * C.centavos(v);
+  });
+  sumar(datos.lineas, 1);
+  if (fondeo) sumar(fondeo.lineas, 1);
+  if (antes) sumar(antes.lineas, -1);
+  Object.keys(cambios).forEach((cod) => {
+    const c = cuenta(cod);
+    const hoy = C.centavos(c.moneda ? Number(((app.estado.monedas || {})[cod] || {}).saldo) || 0 : C.saldoHasta(app.estado.resumen, cod, '9999-12'));
+    if (cambios[cod] >= 0 || hoy < 0 || hoy + cambios[cod] >= 0) return;
+    out.push({ titulo: 'La cuenta queda en negativo', texto: `${c.nombre} tiene ${enSuMoneda(C.pesos(hoy), c.moneda)} y quedaría en ${enSuMoneda(C.pesos(hoy + cambios[cod]), c.moneda)}. Puede ser otro medio de pago, faltar el saldo inicial o una entrada sin cargar. Si el banco te cubre la diferencia (descubierto), está bien.` });
+  });
+  return out;
+}

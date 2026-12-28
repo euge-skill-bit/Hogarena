@@ -144,6 +144,12 @@ En la PC cargás en la primera fila de la lista: @grilla. En el celular, con el 
 - **Editar:** doble clic en el movimiento. En el celular, tocalo.
 - **Borrar:** 🗑.
 Si el mes está cerrado, no se borra: se anula. @cierre
+## Me pregunta algo antes de guardar
+La app avisa cuando algo puede estar mal. Vos decidís: **Cancelar** para corregir o **Cargar igual**.
+| Ya estaba cargado | Hay otro con la misma fecha y el mismo importe, o lo cargó la otra persona hasta 3 días antes o después
+| Ya está en Facturas a pagar | El gasto se contó al anotar la factura. Pagala desde ahí: @facturas
+| La fecha no llegó | Un movimiento se registra cuando pasa
+| Queda en negativo | Puede ser otro medio de pago o faltar el saldo inicial: @arranque
 ## Me devolvieron una compra
 Cargala como **Gasto** con el monto en negativo, tal como figura en el resumen: **−25.209,30**.
 Baja ese gasto y vuelve la plata, o baja la deuda de la tarjeta. En la lista se ve con + y la palabra "devolución".

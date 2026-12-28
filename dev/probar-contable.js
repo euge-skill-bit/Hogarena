@@ -519,6 +519,19 @@ prueba('factura compartida: el gasto propio es solo la categoría', () => {
   try { C.lineasArqueoMoneda('1.1.9', 'USD', 0, 0, 10, 0); } catch (e) { error = e.message; }
   igual('sin cotización no inventa', error, 'Falta la cotización de USD');
 }
+// Posibles repetidos al cargar (2.73.0)
+{
+  const mov = (id, fecha, concepto, monto, usuario, cat = '5.1.1', medio = '1.1.1') => ({ id, fecha, concepto, tipo: 'gasto', usuario, lineas: [{ cuenta: cat, debe: monto, haber: 0 }, { cuenta: medio, debe: 0, haber: monto }] });
+  const hay = [mov('a', '2026-12-10', 'Súper', 5000, 'Ana'), mov('b', '2026-12-10', 'Café', 900, 'Ana')];
+  const ver = (que, d, yo, esperado) => { const r = C.posiblesRepetidos(hay, d, yo).map((x) => x.id).join(); if (r !== esperado) { console.error(`✗ repetidos: ${que}: dio "${r}"`); process.exit(1); } };
+  ver('mismo día y concepto, otro medio', mov('n', '2026-12-10', 'super', 5000, '', '5.1.1', '1.1.2'), 'Ana', 'a');
+  ver('mismo día y cuentas, otro concepto', mov('n', '2026-12-10', 'Coto', 5000), 'Ana', 'a');
+  ver('otro día, la misma persona', mov('n', '2026-12-11', 'Café', 900), 'Ana', '');
+  ver('otro día, la otra persona', mov('n', '2026-12-12', 'Súper', 5000), 'Beto', 'a');
+  ver('más de 3 días', mov('n', '2026-12-14', 'Súper', 5000), 'Beto', '');
+  ver('otro importe', mov('n', '2026-12-10', 'Súper', 5000.01), 'Ana', '');
+  ver('es el mismo que se edita', mov('a', '2026-12-10', 'Súper', 5000), 'Ana', '');
+}
 // La versión de la app tiene que ser la misma en app.js y en sw.js: de eso depende el botón Actualizar (2.71.0).
 {
   const leer = (f) => require('fs').readFileSync(require('path').join(__dirname, '..', 'web', f), 'utf8');

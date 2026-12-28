@@ -316,6 +316,24 @@
     return r.sort((a, b) => (a.fecha < b.fecha ? 1 : a.fecha > b.fecha ? -1 : (b.numero || 1e9) - (a.numero || 1e9)));
   }
 
+  /**
+   * Movimientos que podrían ser el mismo que se está por cargar (2.73.0). Mismo tipo e importe, y además:
+   *   - la misma fecha, con el mismo concepto o las mismas cuentas; o
+   *   - hasta 3 días de diferencia, si lo cargó la otra persona (los dos anotan la misma compra).
+   * Lo que cargó la misma persona otro día no se avisa: el colectivo o el café se repiten de verdad.
+   */
+  function posiblesRepetidos(asientos, datos, yo) {
+    const limpio = (t) => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+    const total = (x) => x.lineas.reduce((s, l) => s + centavos(l.debe), 0);
+    const forma = (x) => x.lineas.map((l) => (centavos(l.debe) ? 'D' : 'H') + l.cuenta).sort().join('|');
+    const dias = (a, b) => Math.abs(Date.parse(a) - Date.parse(b)) / 864e5;
+    return asientos.filter((a) => {
+      if (a.id === datos.id || a.tipo !== datos.tipo || total(a) !== total(datos)) return false;
+      if (limpio(a.concepto) !== limpio(datos.concepto) && forma(a) !== forma(datos)) return false;
+      return a.fecha === datos.fecha || (!!a.usuario && !!yo && limpio(a.usuario) !== limpio(yo) && dias(a.fecha, datos.fecha) <= 3);
+    });
+  }
+
   // ───────────── Tarjetas: resúmenes, vencimientos y cuotas ─────────────
   // La contabilidad no cambia: la compra va completa en la fecha de compra (el gasto cuenta ese mes).
   // Esto solo calcula en qué resumen cae cada compra (o cada cuota) y cuándo vence, para saber qué hay que pagar.
@@ -785,7 +803,7 @@
   const api = {
     TIPOS, CUENTA_INICIAL, ARQUEO_SOBRANTE, ARQUEO_FALTANTE,
     centavos, pesos, tipoDe, rubroDe, padreDe, saldoNatural,
-    armarLineas, leerLineas, balanceado, lineasApertura, lineasArqueo, lineasArqueoMoneda,
+    armarLineas, leerLineas, balanceado, lineasApertura, lineasArqueo, lineasArqueoMoneda, posiblesRepetidos,
     movimientoMes, saldoHasta, saldoDelMes, mesAnterior, mesSiguiente, mesesHasta,
     resultado, resultadoHasta, patrimonio, balance, mayor, agrupar, sumasHasta,
     fechaDia, mesResumen, vencimientoResumen, cantidadCuotas, cuotasDe, resumenFijo, resumenesTarjeta, gastosPorCuota, fechasResumen, mesResumenDe,

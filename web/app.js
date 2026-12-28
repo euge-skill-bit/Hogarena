@@ -2,7 +2,7 @@
 // App web sin compilación: habla con un Apps Script pegado a una planilla de Google Sheets.
 'use strict';
 
-const VERSION = '2.72.0';
+const VERSION = '2.73.0';
 // Versión mínima del script que esta app necesita (la manda `estado`).
 const VERSION_SCRIPT = 33;
 const LS_CONFIG = 'hog.config';
@@ -1489,6 +1489,15 @@ async function guardarMovimiento(otro) {
     const fon = leerLS(LS_FONDEO, {});
     if (fon[m.prestamo]) { delete fon[m.prestamo]; guardarLS(LS_FONDEO, fon); }
   }
+  // Lo que conviene mirar antes de guardar (2.73.0). La pregunta queda en app.preguntando para que la fila de la grilla espere la respuesta.
+  const avisos = avisosAlCargar(datos, antes, fondeo);
+  if (avisos.length) {
+    app.preguntando = pedir({ titulo: avisos.length > 1 ? 'Revisalo antes de guardar' : avisos[0].titulo, lineas: true, destructivo: true,
+      texto: avisos.map((x) => x.texto).join('\n\n'), boton: antes ? 'Guardar igual' : 'Cargar igual' });
+    const sigue = await app.preguntando;
+    app.preguntando = null;
+    if (!sigue) { if (!modoGrilla() || $('#m-concepto').offsetParent) $('#m-concepto').focus(); return false; }
+  }
   // Lo cargado con un ticket se recuerda por CUIT, para completar solo la próxima vez.
   if (datos.origen === 'ticket' && app.ticketCuit) {
     const recordado = { concepto, categoria: m.categoria, medio: m.medio };
@@ -1940,6 +1949,8 @@ async function confirmarFila(tr) {
   const r = await Promise.race([p, new Promise((ok) => setTimeout(() => ok('enviado'), 0))]);
   app.filaActiva = null;
   if (r === false) { limpiarForm(true); return; }
+  // Preguntó algo antes de guardar (repetido, fecha futura, saldo negativo): si se cancela, la fila queda como estaba para corregirla.
+  if (app.preguntando && !(await app.preguntando)) { limpiarForm(true); const c = tr.querySelector('[data-f="concepto"]'); if (c) c.focus(); return; }
   if (tr.dataset.id) {
     app.filaEdit = null;
     tr.classList.add('guardando');
