@@ -18,11 +18,6 @@ const AYUDAS_CTX = {
     x: 'Anotá cada factura con su vencimiento: el gasto queda en ese mes y la deuda sigue pendiente hasta que tocás Pagar. Si se repite, ⧉ la anota para el resto del año.',
     tema: 'facturas',
   },
-  'cuotas-mes': {
-    t: 'Cuotas de este mes',
-    x: 'Son las cuotas de tarjeta de los resúmenes que cierran este mes. Es solo informativo: la compra ya se cargó completa en la fecha en que se hizo.',
-    tema: 'tarjetas',
-  },
   recurrentes: {
     t: 'Para confirmar este mes',
     x: 'Son los movimientos que se repiten todos los meses (los atajos con día). «Cargar» completa el formulario para que lo revises: nunca se guarda solo.',
@@ -96,14 +91,13 @@ const AYUDAS_CTX = {
 const UBICACIONES_AYUDA = [
   { sel: '#modo-carga', clave: 'planilla-modo', donde: 'beforeend' },
   { sel: '#sub-apagar summary', texto: /^Facturas a pagar/, clave: 'facturas', donde: 'beforeend' },
-  { sel: '#sub-apagar summary', texto: /^Cuotas de este mes/, clave: 'cuotas-mes', donde: 'beforeend' },
+  { sel: '#tarjetas-sec > summary', clave: 'tarjetas', donde: 'beforeend' },
   { sel: '#sub-apagar summary', texto: /^Para confirmar/, clave: 'recurrentes', donde: 'beforeend' },
   { sel: '#venc-campo-comparte .check', clave: 'factura-compartida', donde: 'beforeend' },
   { sel: '#venc-campo-debito', clave: 'factura-debito', donde: 'beforeend' },
   { sel: '#venc-extra > summary', clave: 'factura-varios', donde: 'beforeend' },
   { sel: '#btn-liq-reintegro', clave: 'reintegro', donde: 'afterend' },
   { sel: '#ind-flujo-sec h2', clave: 'flujo', donde: 'beforeend' },
-  { sel: '#ind-tarjetas-sec h2', clave: 'tarjetas', donde: 'beforeend' },
   { sel: '#ind-prestamos-sec h2', clave: 'prestamos', donde: 'beforeend' },
   { sel: '.balance-tabla h2', texto: /^Balance mensual/, clave: 'balance', donde: 'beforeend' },
   { sel: '#presupuesto-sec h2', clave: 'presupuesto', donde: 'beforeend' },

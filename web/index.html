@@ -179,10 +179,10 @@
           <div id="venc-chips" class="chips-filtros venc-chips"></div>
           <div id="venc-lista" class="rec-lista"></div>
         </details>
-        <details class="tarjeta cuotas-mes" id="cuotas-mes" hidden open>
-          <summary>Cuotas de este mes <small id="cuotas-mes-total"></small></summary>
-          <p class="nota" id="cuotas-mes-nota"></p>
-          <div id="cuotas-mes-lista" class="cuotas-mes-grilla"></div>
+        <details class="tarjeta cuotas-mes" id="tarjetas-sec" hidden open>
+          <summary>Tarjetas a pagar <small id="tarjetas-total"></small></summary>
+          <p class="nota">Cada compra entra en el resumen según el día de cierre; las compras en cuotas se reparten en los siguientes. Tocá un resumen para ver el detalle.</p>
+          <div id="tarjetas-lista" class="tarj-grilla"></div>
         </details>
         <details class="tarjeta cuotas-mes" id="recurrentes-mes" hidden open>
           <summary>Para confirmar este mes <small id="recurrentes-total"></small></summary>
@@ -350,11 +350,6 @@
         <div id="ind-flujo"></div>
       </section>
       </div>
-      <section class="tarjeta" id="ind-tarjetas-sec" hidden>
-        <div class="tarjeta-cabeza"><h2>Tarjetas a pagar</h2></div>
-        <p class="nota">Cada compra entra en el resumen según el día de cierre; las compras en cuotas se reparten en los resúmenes siguientes. Tocá un resumen para ver el detalle.</p>
-        <div id="ind-tarjetas" class="tarj-grilla"></div>
-      </section>
       <section class="tarjeta" id="ind-prestamos-sec" hidden>
         <div class="tarjeta-cabeza"><h2>Préstamos</h2><button type="button" class="secundario" id="btn-prest-todo" aria-expanded="false"><span class="chev" aria-hidden="true"></span><span class="txt">Expandir todo</span></button></div>
         <p class="nota">Capital que falta pagar y la próxima cuota según el cronograma. Cargá el cronograma una vez (vencimiento y monto de cada cuota, como te lo dio el banco): la app separa capital e intereses de cada cuota y al pagar la completa sola.</p>

@@ -420,7 +420,6 @@ details.tarjeta[open] > summary { margin-bottom: 10px; }
 .cuotas-mes + .cuotas-mes { margin-top: var(--hueco); }
 .cuotas-mes > summary { cursor: pointer; font-weight: 600; min-height: 44px; display: flex; align-items: center; gap: 8px; }
 .cuotas-mes > summary small { color: var(--suave); font-weight: 400; }
-.cuotas-mes-grilla { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: var(--hueco); }
 
 /* ───── Inflación ───── */
 .infl-grilla { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: var(--hueco); }
@@ -495,6 +494,8 @@ details.tarjeta[open] > summary { margin-bottom: 10px; }
 .resumen-tarj .r-estado { margin-left: 0; }
 .resumen-tarj.estado-vencido .r-estado { background: var(--o-bg-fdecea, #FDECEA); color: var(--o-fg-b42318, #B42318); font-weight: 600; }
 .resumen-tarj.estado-a-pagar .r-estado { background: var(--o-bg-fff4d6, #FFF4D6); color: var(--o-fg-8a5a00, #8A5A00); font-weight: 600; }
+.resumen-tarj .r-cuotas { color: var(--suave); font-weight: 600; }
+.resumen-tarj.estado-pagado .r-mes, .resumen-tarj.estado-pagado .r-monto { color: var(--suave); }
 .resumen-tarj .lista-simple { padding: 0 0 8px 12px; }
 
 /* ───── Instructivo ───── */
@@ -903,13 +904,13 @@ label.check input { width: 18px; height: 18px; min-height: 0; }
 .tabla-caja { max-height: var(--alto-caja); }
 .tabla thead th { background: var(--cabeza-tabla); color: var(--o-fg-4a5563, #4A5563); }
 .tabla tfoot td, .tabla tfoot th { background: var(--cabeza-tabla); }
-#saldos-cuentas, #patrimonio, #ind-tarjetas, #ind-prestamos, #ind-inflacion, #ind-categorias,
-#ind-top, #ind-avisos, #cuotas-mes-lista, #recurrentes-lista, #mayor-lista, #clasificadores {
+#saldos-cuentas, #patrimonio, #tarjetas-lista, #ind-prestamos, #ind-inflacion, #ind-categorias,
+#ind-top, #ind-avisos, #recurrentes-lista, #mayor-lista, #clasificadores {
   max-height: var(--alto-caja); overflow: auto; overscroll-behavior: contain;
 }
 #ind-anual .tabla-caja, #ind-inversiones .tabla-caja { max-height: var(--alto-caja); }
 /* Dentro de un recuadro que ya se desplaza, la grilla no lleva su propio scroll (sin scroll doble). */
-:is(#ind-prestamos, #ind-tarjetas, #saldos-cuentas, #patrimonio, #cuotas-mes-lista, #recurrentes-lista) .tabla-caja { max-height: none; }
+:is(#ind-prestamos, #tarjetas-lista, #saldos-cuentas, #patrimonio, #recurrentes-lista) .tabla-caja { max-height: none; }
 .ind-medio, .ind-abajo { align-items: stretch; }
 @media (max-width: 700px) {
   :root { --alto-caja: 70vh; }

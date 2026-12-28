@@ -241,7 +241,7 @@ Al entrar ves las que faltan pagar y vencen en el mes elegido arriba. Para ver t
 - **Medio de pago** es el previsto; en las pagadas, el que usaste de verdad.
 - Las vencidas van en rojo. El pie suma lo que se ve.
 - De las pagadas se muestran las que vencían desde hace dos meses.
-El **número rojo** de la pestaña cuenta lo que falta pagar del mes, lo atrasado y lo que falta confirmar.
+El **número rojo** de la pestaña cuenta las facturas y los resúmenes de tarjeta del mes, lo atrasado y lo que falta confirmar.
 Además, **Avisos** te las recuerda 3 días antes.
 ## Los estados
 | Pendiente | Todavía no venció
@@ -332,7 +332,7 @@ Si su gasto es de un mes cerrado no se puede. Corregilo hoy con un Gasto en **ne
     { id: 'tarjetas', t: 'Tarjetas de crédito', r: 'Compras, cuotas, resúmenes y pagos.', x: `
 1. Cargá cada compra el día que la hacés, con la tarjeta como medio de pago.
 2. Si es en cuotas, cargala una sola vez: el monto **total** y la cantidad de cuotas.
-3. Cuando pagás el resumen, usá **💳 Registrar pago** en **Indicadores › Tarjetas a pagar**.
+3. Cuando pagás el resumen, usá **💳 Registrar pago** en **Movimientos › A pagar › Tarjetas a pagar**.
 El gasto cuenta completo en el mes de la compra. La plata sale cuando pagás.
 ## ¿En qué resumen entra una compra?
 Hasta el día de cierre, entra en ese resumen. Después, en el siguiente. Las cuotas se reparten una por resumen.
@@ -345,8 +345,8 @@ Los pagos cancelan primero el resumen más viejo.
 ## Cargar las fechas de cierre y vencimiento
 Cambian un poco cada mes. Tocá **📅 Cargar fechas de los resúmenes** en Tarjetas a pagar, o en el menú ⋯ de la tarjeta.
 Los meses sin fecha usan el día fijo de la tarjeta y dicen "estimado".
-## Las cuotas de este mes
-En **A pagar › Cuotas de este mes** ves las que entran en los resúmenes que cierran en el mes, para compararlas con el de la tarjeta. Es solo informativo.
+## Controlar el resumen y sus cuotas
+En Tarjetas a pagar, tocá un resumen: ves cada compra, qué cuota es ("cuota 3/6") y cuánto suman las cuotas, para compararlo con el de la tarjeta. El del mes que mirás se ve aunque ya esté pagado.
 Las devoluciones se descuentan del resumen de su fecha.
 ## Lo que ya debía antes de usar la app
 No lo cargues como gasto. Va en el saldo inicial de la tarjeta: @arranque

@@ -1755,22 +1755,22 @@ function renderResumenAPagar() {
   const pend = facturasPendientes().filter((v) => mesFactura(v) <= app.mes);
   const vencidas = pend.filter((v) => diasHasta(v.vencimiento) < 0).length;
   const rec = $('#recurrentes-mes').hidden ? 0 : recurrentes().filter((a) => !cargadoEnMes(a)).length;
-  const cuotas = !$('#cuotas-mes').hidden;
+  const tarj = app.tarjAPagar || { n: 0, total: 0 };
   const partes = [];
   if (pend.length) partes.push(`🧾 ${pend.length} ${pend.length === 1 ? 'factura sin pagar' : 'facturas sin pagar'}${vencidas ? ` (${vencidas} ${vencidas === 1 ? 'vencida' : 'vencidas'})` : ''}`);
   if (rec) partes.push(`${rec} para confirmar`);
-  if (cuotas) partes.push(`cuotas de tarjeta ${$('#cuotas-mes-total').textContent.replace(/^[·\s]+/, '')}`);
+  if (tarj.n) partes.push(`💳 ${tarj.n} ${tarj.n === 1 ? 'resumen de tarjeta' : 'resúmenes de tarjeta'} por ${plata(C.pesos(tarj.total))}`);
   $('#apagar-resumen').hidden = !partes.length;
   $('#apagar-resumen-txt').textContent = partes.join(' · ');
-  const n = pend.length + rec;
+  const n = pend.length + rec + tarj.n;
   $('#apagar-cuenta').hidden = !n;
   $('#apagar-cuenta').textContent = n;
   $('#apagar-cuenta').setAttribute('aria-label', `${n} para atender`);
-  $('#apagar-cuenta').title = `${pend.length} ${pend.length === 1 ? 'factura sin pagar' : 'facturas sin pagar'} hasta ${nombreMes(app.mes)}${vencidas ? ` (${vencidas} ${vencidas === 1 ? 'vencida' : 'vencidas'})` : ''}${rec ? ` y ${rec} para confirmar` : ''}`;
-  $('#apagar-vacio').hidden = !($('#venc-sec').hidden && $('#recurrentes-mes').hidden && $('#cuotas-mes').hidden);
+  $('#apagar-cuenta').title = `${pend.length} ${pend.length === 1 ? 'factura sin pagar' : 'facturas sin pagar'} hasta ${nombreMes(app.mes)}${vencidas ? ` (${vencidas} ${vencidas === 1 ? 'vencida' : 'vencidas'})` : ''}${tarj.n ? `, ${tarj.n} ${tarj.n === 1 ? 'resumen de tarjeta' : 'resúmenes de tarjeta'}` : ''}${rec ? ` y ${rec} para confirmar` : ''}`;
+  $('#apagar-vacio').hidden = !($('#venc-sec').hidden && $('#recurrentes-mes').hidden && $('#tarjetas-sec').hidden);
   // Índice arriba (2.33.1, pedido de la usuaria: la grilla quedaba larga y no se llegaba a lo de abajo): un botón por
   // sección visible, con su cantidad o total; lleva a la sección y la abre.
-  const secs = [['venc-sec', 'Facturas', pend.length ? `${pend.length} sin pagar` : ''], ['cuotas-mes', 'Cuotas de tarjeta', $('#cuotas-mes-total').textContent.replace(/^[·\s]+/, '')],
+  const secs = [['venc-sec', 'Facturas', pend.length ? `${pend.length} sin pagar` : ''], ['tarjetas-sec', 'Tarjetas', tarj.n ? `${tarj.n} a pagar` : ''],
     ['recurrentes-mes', 'Para confirmar', rec ? String(rec) : '']].filter(([id]) => !$('#' + id).hidden);
   $('#apagar-indice').hidden = secs.length < 2;
   $('#apagar-indice').innerHTML = secs.map(([id, t, x]) => `<button type="button" class="chip-ir" data-ir-sec="${id}">${t}${x ? ` <small>${esc(x)}</small>` : ''}</button>`).join('');

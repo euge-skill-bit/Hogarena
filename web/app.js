@@ -2,7 +2,7 @@
 // App web sin compilación: habla con un Apps Script pegado a una planilla de Google Sheets.
 'use strict';
 
-const VERSION = '2.65.1';
+const VERSION = '2.66.0';
 // Versión mínima del script que esta app necesita (la manda `estado`).
 const VERSION_SCRIPT = 33;
 const LS_CONFIG = 'hog.config';
@@ -885,8 +885,8 @@ function renderMovimientos() {
   const vb = $('#volver-balance');
   vb.hidden = !app.desdeBalance;
   if (app.desdeBalance) $('#volver-balance-txt').textContent = `Mostrando ${chipsTexto().join(' · ')} de ${nombreMes(app.mes)}`;
-  // "A pagar" (2.28.0): facturas, cuotas del mes y lo que se repite, en su propia pestaña; la Planilla muestra un resumen.
-  renderCuotasMes(); renderRecurrentes(); renderFacturas(); renderResumenAPagar();
+  // "A pagar" (2.28.0): facturas, tarjetas (2.66.0) y lo que se repite, en su propia pestaña; la Planilla muestra un resumen.
+  renderTarjetasAPagar(); renderRecurrentes(); renderFacturas(); renderResumenAPagar();
   if (app.sub === 'planilla') renderPlanilla(lista);
   if (app.sub === 'diario') renderDiario(lista);
   if (app.sub === 'mayor') renderMayor();
@@ -2809,7 +2809,6 @@ function renderIndicadores() {
     + tilePresupuesto(tile)
     + tile('Gasto promedio', conGasto.length ? plata(promGasto) : '—', conGasto.length ? `meses anteriores (${conGasto.length} con datos)` : 'todavía no hay meses anteriores');
   renderGrafico();
-  renderTarjetasAPagar();
   renderAnual();
   renderFijos();
   renderInversiones();
@@ -3130,33 +3129,6 @@ async function valuarInversion(codigo) {
   } catch (err) { toast(err.message, true); }
 }
 
-/**
- * Movimientos › Cuotas de este mes: las cuotas de compras de meses anteriores que entran en los resúmenes que
- * cierran en el mes que se mira (solo informativo: el gasto ya se contó completo el mes de la compra).
- */
-function renderCuotasMes() {
-  const sec = $('#cuotas-mes');
-  if (!app.estado || !app.estado.tarjetas) { sec.hidden = true; return; }
-  const inicio = app.mes + '-01';
-  let total = 0;
-  const bloques = tarjetas().map((c) => {
-    const r = resumenesDe(c).resumenes.find((x) => x.mes === app.mes);
-    // Todas las cuotas del resumen, también la de las compras de este mes (así coincide con Tarjetas a pagar).
-    const items = r ? r.items.filter((i) => i.cuota) : [];
-    if (!items.length) return '';
-    const suma = items.reduce((s, i) => s + C.centavos(i.monto), 0);
-    total += suma;
-    return `<div class="tarj-bloque"><div class="tarj-cabeza"><b>${esc(c.nombre)}</b><span class="num">${plata(C.pesos(suma))}</span></div>
-      <ul class="lista-simple">${items.map((i) => `<li><span>${fechaCorta(i.fecha)} · ${esc(i.concepto || '')} <span class="etiqueta">cuota ${i.cuota}</span>${i.fecha >= inicio ? ' <span class="etiqueta">compra de este mes</span>' : ''}</span><span class="num">${plata(i.monto)}</span></li>`).join('')}</ul>
-      ${r ? `<p class="nota">${nombreResumen(r)}: ${textoFechasResumen(r)}</p>` : ''}</div>`;
-  }).join('');
-  sec.hidden = !bloques;
-  if (!bloques) return;
-  $('#cuotas-mes-total').textContent = `· ${plata(C.pesos(total))}`;
-  $('#cuotas-mes-nota').textContent = `Cuotas de los resúmenes que cierran en ${nombreMes(app.mes)} (se pagan cuando vencen, abajo dice cuándo), igual que en Indicadores › Tarjetas a pagar. Son informativas: cada compra ya se contó completa el mes en que se hizo (las de este mes están en la lista de arriba).`;
-  $('#cuotas-mes-lista').innerHTML = bloques;
-}
-
 // ───────────────────────── Tarjetas a pagar ─────────────────────────
 
 /** Resúmenes de una tarjeta (cuotas, cierre y vencimiento) con lo que manda el script v4. */
@@ -3261,7 +3233,7 @@ function proximoVencimientoTexto() {
   return `próximo vencimiento: ${plata(total)} el ${fechaDMA(f)}`;
 }
 
-/** Indicadores › Tarjetas a pagar: por tarjeta, los resúmenes con deuda, su vencimiento y el detalle (con cuotas). */
+/** Movimientos › A pagar › Tarjetas a pagar (en Indicadores hasta 2.65): por tarjeta, los resúmenes con deuda, su vencimiento y el detalle (con cuotas). */
 /**
  * Indicadores › Deuda de préstamos: el capital que falta pagar (saldo de los préstamos pedidos). Baja con cada cuota
  * por el capital; los intereses y comisiones de la cuota van a gasto, así no inflan la deuda. Igual con lo que nos deben.
@@ -3572,6 +3544,7 @@ async function pagarResumen(codigo, mes) {
   if (!si) return;
   if (app.editando) cancelarEdicion();
   app.tipo = 'pago_tarjeta';
+  app.sub = 'planilla'; // se toca desde A pagar: el formulario va en la Planilla
   renderForm();
   $('#m-fecha').value = x.vence || hoyIso();
   $('#m-destino').value = codigo;
@@ -3708,34 +3681,50 @@ async function guardarCronograma(e) {
 }
 
 function renderTarjetasAPagar() {
-  const cont = $('#ind-tarjetas');
-  const lista = tarjetas();
-  $('#ind-tarjetas-sec').hidden = !lista.length;
+  const cont = $('#tarjetas-lista');
+  const lista = app.estado ? tarjetas() : [];
+  app.tarjAPagar = { n: 0, total: 0 }; // resúmenes sin pagar que vencen hasta el mes que se mira (para el número rojo)
+  $('#tarjetas-sec').hidden = !lista.length;
+  $('#tarjetas-total').textContent = '';
   if (!lista.length) return;
+  const abiertos = new Set([...cont.querySelectorAll('details[open]')].map((d) => d.dataset.resumen)); // no cerrar lo que se está mirando
+  let debe = 0;
   if (!app.estado.tarjetas) {
     cont.innerHTML = '<p class="nota">Para ver los resúmenes, las cuotas y los vencimientos hay que actualizar el script de la planilla (versión 4).</p>';
     return;
   }
   cont.innerHTML = lista.map((c) => {
     const { resumenes, aFavor, deuda } = resumenesDe(c);
-    const pendientes = resumenes.filter((x) => x.pendiente > 0).slice(0, 8);
+    // Los que tienen algo por pagar y, aunque ya esté pagado, el que cierra o vence en el mes que se mira (para controlarlo).
+    const delMes = (x) => x.mes === app.mes || String(x.vence || '').slice(0, 7) === app.mes;
+    const pendientes = resumenes.filter((x) => x.pendiente > 0 || (delMes(x) && x.items.length)).slice(0, 8);
+    debe += C.centavos(deuda);
+    resumenes.filter((x) => x.pendiente > 0 && x.vence && x.vence.slice(0, 7) <= app.mes).forEach((x) => { app.tarjAPagar.n++; app.tarjAPagar.total += C.centavos(x.pendiente); });
     const t = datosTarjeta(c);
     const sinDias = (!Number(c.cierre) || !Number(c.vencimiento)) && !Object.keys(t.fechas).length;
-    const filas = pendientes.map((x) => `<details class="resumen-tarj estado-${x.estado.replace(' ', '-')}">
+    const filas = pendientes.map((x) => {
+      const cuotas = x.items.filter((i) => i.cuota);
+      const enCuotas = cuotas.length ? `<li class="r-cuotas"><span>De ese total, en cuotas (${cuotas.length})</span><span class="num">${plata(C.pesos(cuotas.reduce((s, i) => s + C.centavos(i.monto), 0)))}</span></li>` : '';
+      const clave = c.codigo + '|' + x.mes;
+      return `<details class="resumen-tarj estado-${x.estado.replace(' ', '-')}" data-resumen="${clave}"${abiertos.has(clave) ? ' open' : ''}>
       <summary><span class="r-mes">${nombreResumen(x)}</span>
         ${sinDias ? '<span class="r-fechas">compras del mes</span>' : `<span class="r-fechas">${textoFechasResumen(x)}</span>`}
         <span class="etiqueta r-estado">${ESTADOS_RESUMEN[x.estado]}</span>
-        <span class="num r-monto">${plata(x.pendiente)}</span></summary>
+        <span class="num r-monto">${plata(x.pendiente > 0 ? x.pendiente : x.pagado)}</span></summary>
       <ul class="lista-simple">${x.items.map((i) => `<li><span>${fechaCorta(i.fecha)} · ${esc(i.concepto || '')}${i.cuota ? ` <span class="etiqueta">cuota ${i.cuota}</span>` : ''}</span><span class="num">${plata(i.monto)}</span></li>`).join('')}
-      ${x.pagado ? `<li><span>Ya pagado de este resumen</span><span class="num">−${plata(x.pagado).replace('$ ', '$ ')}</span></li>` : ''}</ul>
-      ${x.estado !== 'futuro' ? `<div class="botones"><button type="button" class="secundario" data-pagar-resumen="${c.codigo}" data-mes="${x.mes}">💳 Registrar pago</button></div>` : ''}
-    </details>`).join('');
+      ${enCuotas}${x.pagado ? `<li><span>Ya pagado de este resumen</span><span class="num">−${plata(x.pagado).replace('$ ', '$ ')}</span></li>` : ''}</ul>
+      ${x.estado !== 'futuro' && x.pendiente > 0 ? `<div class="botones"><button type="button" class="secundario" data-pagar-resumen="${c.codigo}" data-mes="${x.mes}">💳 Registrar pago</button></div>` : ''}
+    </details>`;
+    }).join('');
     return `<div class="tarj-bloque"><div class="tarj-cabeza"><b>${esc(c.nombre)}</b><span class="num">Debe ${plata(deuda)}</span></div>
       <button type="button" class="enlace" data-fechas-tarj="${c.codigo}">📅 Cargar fechas de los resúmenes</button>
       ${sinDias ? '<p class="nota">Cargá las fechas de cierre y vencimiento de cada resumen (o el día fijo en Ajustes) para ver bien a qué resumen va cada compra.</p>' : ''}
       ${filas || '<p class="nota">No hay nada para pagar. 👌</p>'}
       ${aFavor ? `<p class="nota">Saldo a favor: ${plata(aFavor)}</p>` : ''}</div>`;
   }).join('');
+  const t = app.tarjAPagar;
+  $('#tarjetas-total').textContent = t.n ? `${t.n} ${t.n === 1 ? 'resumen' : 'resúmenes'} hasta ${nombreMes(app.mes)} · ${plata(C.pesos(t.total))}`
+    : debe > 0 ? `nada vence hasta ${nombreMes(app.mes)} · deuda total ${plata(C.pesos(debe))}` : 'nada pendiente ✓';
 }
 
 function renderAvisos() {
@@ -4940,7 +4929,7 @@ function conectarEventos() {
   $('#btn-ejercicio').addEventListener('click', () => cerrarOReabrirEjercicio());
   $('#btn-arqueo').addEventListener('click', abrirArqueo);
   $('#btn-revaluar').addEventListener('click', abrirRevaluar);
-  $('#ind-tarjetas').addEventListener('click', (e) => { const b = e.target.closest('[data-pagar-resumen]'); if (b) pagarResumen(b.dataset.pagarResumen, b.dataset.mes); });
+  $('#tarjetas-lista').addEventListener('click', (e) => { const b = e.target.closest('[data-pagar-resumen]'); if (b) pagarResumen(b.dataset.pagarResumen, b.dataset.mes); });
   $('#ind-inversiones').addEventListener('click', (e) => { const b = e.target.closest('[data-valuar]'); if (b) valuarInversion(b.dataset.valuar); });
   $('#form-revaluar').addEventListener('submit', confirmarRevaluar);
   $('#form-revaluar').addEventListener('input', previaRevaluar);
