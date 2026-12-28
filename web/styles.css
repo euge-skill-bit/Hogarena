@@ -1,4 +1,6 @@
 /* Hogareña — estilos. Sin dependencias: tipografía del sistema. */
+/* Espacio entre tarjetas, uno solo para toda la app (2.64.1, pedido de la usuaria): toda grilla o columna de tarjetas usa --hueco, sin márgenes propios. */
+:root { --hueco: 14px; }
 :root {
   --fondo: #F6F7F9;
   --tarjeta: #FFFFFF;
@@ -141,7 +143,7 @@ body.sm-abierto .flotantes { display: none !important; }
 .pestanas button.activa, .boton-ayuda.activa { background: var(--acento-fondo, var(--acento)); color: #fff; font-weight: 600; }
 
 main { max-width: 1760px; margin: 0 auto; padding: 8px 28px 40px; }
-.vista { display: none; flex-direction: column; gap: 14px; }
+.vista { display: none; flex-direction: column; gap: var(--hueco); }
 .vista.activa { display: flex; }
 .aviso { border-radius: 10px; padding: 10px 14px; font-size: 14px; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .aviso-amarillo { background: var(--aviso); border: 1px solid var(--aviso-borde); }
@@ -248,7 +250,7 @@ main { max-width: 1760px; margin: 0 auto; padding: 8px 28px 40px; }
 .tabla-diario tr.asiento-inicio td { border-top: 2px solid var(--borde); }
 .tabla-diario td.haber-cuenta { padding-left: 34px; }
 
-.mayor { display: grid; grid-template-columns: clamp(380px, 32vw, 520px) minmax(0, 1fr); gap: 14px; align-items: start; }
+.mayor { display: grid; grid-template-columns: clamp(380px, 32vw, 520px) minmax(0, 1fr); gap: var(--hueco); align-items: start; }
 .mayor-cuentas { display: flex; flex-direction: column; gap: 8px; }
 #mayor-lista { display: flex; flex-direction: column; gap: 6px; max-height: 72vh; overflow: auto; }
 
@@ -265,8 +267,8 @@ main { max-width: 1760px; margin: 0 auto; padding: 8px 28px 40px; }
 .fab-chico svg { width: 22px; height: 22px; }
 
 /* ───── Balance ───── */
-.balance { display: grid; grid-template-columns: 1fr 340px; gap: 14px; align-items: start; }
-.balance-lateral { display: flex; flex-direction: column; gap: 14px; position: sticky; top: 8px; grid-column: 2; grid-row: 1 / span 2; }
+.balance { display: grid; grid-template-columns: 1fr 340px; gap: var(--hueco); align-items: start; }
+.balance-lateral { display: flex; flex-direction: column; gap: var(--hueco); position: sticky; top: 8px; grid-column: 2; grid-row: 1 / span 2; }
 .tabla-fija { max-height: 72vh; }
 #tabla-balance th:first-child, #tabla-balance td:first-child { position: sticky; left: 0; background: var(--o-bg-fff, #fff); z-index: 1; min-width: 170px; }
 #tabla-balance th:first-child { background: var(--o-bg-fafbfc, #FAFBFC); z-index: 2; }
@@ -283,13 +285,13 @@ main { max-width: 1760px; margin: 0 auto; padding: 8px 28px 40px; }
 .grupo-saldos { font-size: 12px; font-weight: 700; color: var(--texto); text-transform: uppercase; margin-top: 14px; padding: 6px 0; border-bottom: 1px solid var(--borde); display: flex; justify-content: space-between; gap: 10px; letter-spacing: .3px; }
 
 /* ───── Indicadores ───── */
-.ind-arriba { display: grid; grid-template-columns: 1.2fr 2fr; gap: 14px; }
+.ind-arriba { display: grid; grid-template-columns: 1.2fr 2fr; gap: var(--hueco); }
 .hero { background: var(--acento-fondo, var(--acento)); color: #fff; border-radius: var(--radio); padding: 20px; display: flex; flex-direction: column; gap: 6px; justify-content: center; }
 .hero .etiqueta-hero { font-size: 13px; opacity: .85; }
 .hero .valor-hero { font-size: 34px; font-weight: 700; letter-spacing: -.5px; }
 .hero .detalle-hero { font-size: 13px; opacity: .9; }
 .hero.perdida { background: #7A2E12; }
-.ind-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
+.ind-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: var(--hueco); }
 .tile { background: var(--o-bg-fff, #fff); border: 1px solid var(--borde); border-radius: var(--radio); padding: 14px; }
 .tile .t-etq { font-size: 12.5px; color: var(--suave); }
 .tile .t-val { font-size: 22px; font-weight: 700; margin-top: 4px; }
@@ -304,7 +306,7 @@ main { max-width: 1760px; margin: 0 auto; padding: 8px 28px 40px; }
 .grafico .eje { font-size: 11px; fill: var(--suave); }
 .grafico .grilla { stroke: var(--o-borde-eef0f3, #EEF0F3); stroke-width: 1; }
 .globo { position: absolute; pointer-events: none; background: var(--oscuro); color: #fff; font-size: 12.5px; border-radius: 8px; padding: 6px 10px; white-space: nowrap; transform: translate(-50%, -110%); }
-.ind-abajo { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
+.ind-abajo { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--hueco); }
 .barra-cat { display: grid; grid-template-columns: 1fr auto; gap: 2px 10px; margin-bottom: 10px; font-size: 13px; }
 .barra-cat .riel { grid-column: 1 / -1; height: 8px; background: var(--o-bg-eef0f3, #EEF0F3); border-radius: 4px; overflow: hidden; }
 .barra-cat .riel i { display: block; height: 100%; background: var(--naranja); border-radius: 4px; }
@@ -315,8 +317,8 @@ main { max-width: 1760px; margin: 0 auto; padding: 8px 28px 40px; }
 .aviso-item:last-child { border-bottom: 0; }
 
 /* ───── Ajustes ───── */
-.ajustes { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; align-items: start; }
-.ajustes .col { display: flex; flex-direction: column; gap: 14px; }
+.ajustes { display: grid; grid-template-columns: 1fr 1fr; gap: var(--hueco); align-items: start; }
+.ajustes .col { display: flex; flex-direction: column; gap: var(--hueco); }
 details.tarjeta > summary { cursor: pointer; font-weight: 600; font-size: 15px; min-height: 32px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; list-style: none; }
 details.tarjeta > summary::-webkit-details-marker { display: none; }
 details.tarjeta > summary small { color: var(--suave); font-weight: 400; font-size: 13px; }
@@ -409,14 +411,13 @@ details.tarjeta[open] > summary { margin-bottom: 10px; }
 .c-cuotas { position: relative; }
 .c-cuotas .ayuda-campo { display: none; position: absolute; top: 100%; left: 0; z-index: 5; margin-top: 4px; width: max-content; max-width: 240px; padding: 6px 8px; background: var(--o-bg-fff, #fff); border: 1px solid var(--borde); border-radius: 8px; box-shadow: 0 4px 12px rgba(0,0,0,.08); color: var(--texto, var(--o-fg-1f2933, #1F2933)); }
 .c-cuotas:focus-within .ayuda-campo { display: block; }
-.cuotas-mes { margin-top: 12px; }
+.cuotas-mes + .cuotas-mes { margin-top: var(--hueco); }
 .cuotas-mes > summary { cursor: pointer; font-weight: 600; min-height: 44px; display: flex; align-items: center; gap: 8px; }
 .cuotas-mes > summary small { color: var(--suave); font-weight: 400; }
-.cuotas-mes-grilla { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 12px; }
+.cuotas-mes-grilla { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: var(--hueco); }
 
 /* ───── Inflación ───── */
-#ind-inflacion-sec { margin-bottom: 14px; }
-.infl-grilla { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px; }
+.infl-grilla { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: var(--hueco); }
 .infl-dato { background: var(--o-bg-f6f7f9, #F6F7F9); border-radius: 10px; padding: 10px 12px; }
 .infl-dato .t-etq { font-size: 12.5px; color: var(--suave); }
 .infl-dato .t-val { font-size: 20px; font-weight: 700; }
@@ -427,7 +428,6 @@ details.tarjeta[open] > summary { margin-bottom: 10px; }
 #ipc-manual input { max-width: 120px; width: 100%; }
 
 /* ───── Inversiones ───── */
-#ind-inversiones-sec { margin-bottom: 14px; }
 #ind-inversiones .secundario { min-height: 40px; white-space: nowrap; }
 #ind-inversiones tr.total td { border-top: 2px solid var(--borde); }
 
@@ -458,7 +458,7 @@ details.tarjeta[open] > summary { margin-bottom: 10px; }
 .pres-tabla tr.seccion td { background: var(--o-bg-f3f5f7, #F3F5F7); font-weight: 700; font-size: 12px; text-transform: uppercase; color: var(--suave); }
 
 /* ───── Año anterior, fijos y variables ───── */
-.ind-medio { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-bottom: 14px; }
+.ind-medio { display: grid; grid-template-columns: 1fr 1fr; gap: var(--hueco); }
 .ind-medio > * { min-width: 0; }
 .tabla-anual tr.total td { font-weight: 700; border-top: 2px solid var(--borde); }
 .var-malo { color: var(--o-fg-b42318, #B42318); font-weight: 600; }
@@ -478,7 +478,7 @@ details.tarjeta[open] > summary { margin-bottom: 10px; }
 .tabla-resumenes input[type=date] { min-height: 40px; }
 .tabla-resumenes td small { display: block; }
 .tabla-resumenes tr.actual td { background: var(--o-bg-f4f8f6, #F4F8F6); }
-.tarj-grilla { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 12px; }
+.tarj-grilla { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: var(--hueco); }
 .tarj-bloque { border: 1px solid var(--borde); border-radius: 10px; padding: 8px 12px; }
 .tarj-cabeza { display: flex; justify-content: space-between; gap: 8px; align-items: center; min-height: 36px; }
 .resumen-tarj { border-top: 1px solid var(--o-borde-eef0f3, #EEF0F3); }
@@ -683,7 +683,7 @@ body.cargando .marca img { animation: pulso 1s infinite alternate; }
 #tabla-balance .seccion .fija { position: sticky; left: 10px; display: inline-block; }
 
 /* ── Balance (2.5.0): resumen del mes, controles con nombre, ceros atenuados ── */
-.bal-resumen { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 12px; }
+.bal-resumen { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--hueco); margin-bottom: var(--hueco); }
 .bal-tile { border: 1px solid var(--borde); border-radius: 10px; padding: 10px 12px; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .bal-tile span { font-size: 12px; color: var(--suave); }
 .bal-tile strong { font-size: 20px; font-variant-numeric: tabular-nums; }
@@ -928,7 +928,7 @@ button.secundario:is([data-venc-pagar], [data-venc-confirmar], [data-pagar-resum
 #btn-venc-confirmar { color: var(--o-fg-0b6b53, #0B6B53); border-color: var(--o-borde-9fd3bf, #9FD3BF); background: var(--o-bg-f1faf6, #F1FAF6); }
 /* Pasada de alineación (2.35.1): en el Balance la columna principal va apilada sin huecos (antes la grilla dejaba
    espacios según el alto de la columna lateral). */
-.balance-principal { display: flex; flex-direction: column; gap: 14px; min-width: 0; grid-column: 1; }
+.balance-principal { display: flex; flex-direction: column; gap: var(--hueco); min-width: 0; grid-column: 1; }
 .balance-principal > .tarjeta { margin: 0; }
 .balance-lateral { grid-row: 1; }
 @media (max-width: 760px) { .balance-principal { grid-column: auto; } .balance-lateral { grid-row: auto; } }
