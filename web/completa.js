@@ -614,13 +614,35 @@ function renderFlujo() {
   const f = flujoFondos();
   sec.hidden = !f;
   if (!f) return;
-  const lista = (xs) => xs.length ? xs.map((x) => `<div class="conc-fila"><span>${esc(x.t)}</span><span class="num">${plata(x.v)}</span></div>`).join('') : '<p class="nota">Nada.</p>';
+  // Las tres secciones se despliegan (2.65.0, pedido de la usuaria) y arrancan contraídas, con su total en el título.
+  if (!app.flujoAbiertos) app.flujoAbiertos = new Set();
+  const cuentasDisp = medios().map((x) => ({ t: nombreCuenta(x.codigo), v: C.saldoHasta(app.estado.resumen, x.codigo, f.mes) })).filter((x) => C.centavos(x.v));
+  const enRojo = cuentasDisp.filter((x) => C.centavos(x.v) < 0).length;
+  const lista = (xs) => xs.length ? xs.map((x) => `<div class="conc-fila"><span>${esc(x.t)}</span><span class="num${C.centavos(x.v) < 0 ? ' negativo' : ''}">${plata(x.v)}</span></div>`).join('') : '<p class="nota">Nada.</p>';
+  const grupo = (clave, titulo, xs, total, ojo = '') => `<details class="flujo-grupo" data-flujo="${clave}"${app.flujoAbiertos.has(clave) ? ' open' : ''}><summary><span>${titulo}${ojo}</span><span class="num">${plata(total)}</span></summary><div class="flujo-lista">${lista(xs)}</div></details>`;
   $('#ind-flujo').innerHTML = `<div class="conc">
-    <div class="conc-fila fuerte"><span>Disponible hoy (efectivo, bancos y billeteras)</span><span class="num">${plata(f.disponible)}</span></div>
-    <div class="flujo-lista"><h3>Falta cobrar</h3>${lista(f.entradas)}
-    <h3>Falta pagar</h3>${lista(f.salidas)}</div>
+    ${grupo('disponible', 'Disponible hoy (efectivo, bancos y billeteras)', cuentasDisp, f.disponible, enRojo ? ` <span class="etiqueta prest-ojo">⚠ ${enRojo} ${enRojo === 1 ? 'cuenta en negativo' : 'cuentas en negativo'}</span>` : '')}
+    ${grupo('cobrar', 'Falta cobrar', f.entradas, f.tEnt)}
+    ${grupo('pagar', 'Falta pagar', f.salidas, f.tSal)}
     <div class="conc-fila fuerte ${C.centavos(f.final) < 0 ? 'negativo' : ''}"><span>Quedaría a fin de ${MESES[Number(f.mes.slice(5)) - 1]}</span><span class="num">${plata(f.final)}</span></div></div>
     <p class="nota">${C.centavos(f.final) < 0 ? '⚠ No alcanza: van a necesitar plata de una inversión, un ahorro o un préstamo, o postergar algún pago. ' : ''}Cuenta los movimientos que se repiten (con monto) que todavía no cargaste, los resúmenes de tarjeta y las cuotas de préstamos que vencen este mes. Las facturas compartidas salen por el total (las pagan ustedes) y en Falta cobrar va siempre el saldo de la cuenta corriente con la otra persona (lo que les tiene que devolver, o en negativo lo que le devuelven ustedes), como en Compensaciones. Los gastos que no se repiten no están: sumá un margen.</p>`;
+  actualizarBotonFlujo();
+}
+
+/** Un solo botón que alterna las tres secciones, como en el Mayor. */
+function actualizarBotonFlujo() {
+  const b = $('#btn-flujo-todo');
+  const grupos = $$('#ind-flujo .flujo-grupo');
+  const algo = grupos.some((d) => d.open);
+  app.flujoAbiertos = new Set(grupos.filter((d) => d.open).map((d) => d.dataset.flujo));
+  b.setAttribute('aria-expanded', String(algo));
+  b.querySelector('.txt').textContent = algo ? 'Contraer todo' : 'Expandir todo';
+}
+function alternarFlujoTodo() {
+  const grupos = $$('#ind-flujo .flujo-grupo');
+  const abrir = !grupos.some((d) => d.open);
+  grupos.forEach((d) => { d.open = abrir; });
+  actualizarBotonFlujo();
 }
 
 // ───────────────────────── Empezar a registrar desde un mes ─────────────────────────
@@ -1928,6 +1950,8 @@ document.addEventListener('DOMContentLoaded', () => {
     sec.scrollIntoView({ behavior: 'smooth', block: 'start' });
   });
   $('#btn-liq-descargar').addEventListener('click', descargarLiquidacion);
+  $('#btn-flujo-todo').addEventListener('click', alternarFlujoTodo);
+  $('#ind-flujo').addEventListener('toggle', actualizarBotonFlujo, true); // toggle no sube: se escucha en la captura
   $('#btn-liq-reintegro').addEventListener('click', registrarReintegro);
   $('#btn-venc-confirmar').addEventListener('click', () => confirmarDebitos(app.estado.vencimientos.filter(debitoAConfirmar).map((v) => v.id)));
   // Filtros y orden de la grilla de facturas (2.29.0).

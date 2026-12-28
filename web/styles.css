@@ -669,8 +669,17 @@ body.cargando .marca img { animation: pulso 1s infinite alternate; }
 .cro-armar button { min-height: 44px; }
 #lista-cronograma input { width: 100%; min-height: 40px; }
 #lista-cronograma tr.pagada td { color: var(--suave); }
-.prest-tarjeta { border: 1px solid var(--borde); border-radius: 10px; padding: 12px; display: flex; flex-direction: column; gap: 6px; }
-.prest-tarjeta h3 { margin: 0; font-size: 15px; }
+.prest-lista { display: flex; flex-direction: column; gap: var(--hueco); }
+.prest-lista > .nota { margin: 0; }
+.prest-tarjeta { flex: none; border: 1px solid var(--borde); border-radius: 10px; }
+.prest-tarjeta > summary { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 10px; min-height: 48px; padding: 8px 14px; border-radius: inherit; cursor: pointer; }
+.prest-tarjeta > summary:hover { background: var(--acento-suave); }
+.prest-nombre { font-weight: 600; font-size: 15px; }
+.prest-resumen { color: var(--suave); font-size: 13.5px; }
+.prest-resumen strong { color: var(--texto); }
+.prest-ojo { background: var(--ico-ambar-f); color: var(--ico-ambar); }
+.prest-cuerpo { display: flex; flex-direction: column; gap: 6px; padding: 4px 14px 14px; }
+@media (max-width: 760px) { .prest-resumen { flex: 1 1 100%; padding-left: 22px; } }
 .prest-tarjeta .botones { display: flex; gap: 8px; flex-wrap: wrap; }
 .prest-tarjeta .botones button { min-height: 44px; }
 @media (max-width: 760px) { .cro-armar { grid-template-columns: 1fr 1fr; } .cro-armar button { grid-column: 1 / -1; } }
@@ -961,8 +970,11 @@ button.secundario:is([data-venc-pagar], [data-venc-confirmar], [data-pagar-resum
 @media (max-width: 760px) { .ind-abajo > .tarjeta { height: auto; max-height: 70vh; } }
 /* ¿Llegamos a fin de mes? (2.36.2): Disponible hoy y Quedaría a fin de mes siempre a la vista; lo que falta cobrar y
    pagar se desplaza en el medio. */
-.flujo-lista { max-height: min(340px, 50vh); overflow: auto; overscroll-behavior: contain; border-bottom: 1px solid var(--borde); }
-.flujo-lista h3:first-child { margin-top: 8px; }
+.flujo-lista { max-height: min(340px, 50vh); overflow: auto; overscroll-behavior: contain; padding: 0 0 8px 22px; }
+.flujo-grupo { border-bottom: 1px solid var(--borde); }
+.flujo-grupo > summary { display: flex; align-items: center; min-height: 44px; font-weight: 600; cursor: pointer; }
+.flujo-grupo > summary:hover { color: var(--acento); }
+.flujo-grupo > summary .num { margin-left: auto; padding-left: 12px; white-space: nowrap; }
 /* Botones de pago en amarillo (2.36.5, pedido de la usuaria): Pagar, Confirmar débito, Registrar pago y Pagar cuota. */
 button.secundario:is([data-venc-pagar], [data-venc-confirmar], [data-pagar-resumen], [data-pagar-cuota]), #btn-venc-confirmar {
   color: var(--o-fg-6b4e00, #6B4E00); border-color: #E2BE45; background: var(--o-bg-fff4c2, #FFF4C2);
@@ -1203,9 +1215,9 @@ summary:hover::before, button:hover > .chev { border-color: var(--texto, #1f2933
 .mayor-buscador { display: flex; gap: 8px; align-items: center; }
 .mayor-buscador input { flex: 1; min-width: 0; }
 .mayor-buscador button { white-space: nowrap; }
-#btn-mayor-todo .chev, #ayuda-todo .chev, #btn-fijos-todo .chev { margin: 0 10px 2px 2px; }
-#btn-mayor-todo[aria-expanded="true"] .chev, #ayuda-todo[aria-expanded="true"] .chev, #btn-fijos-todo[aria-expanded="true"] .chev { transform: rotate(-135deg) translate(-2px, -2px); margin-bottom: -4px; }
-#btn-mayor-todo[aria-expanded="false"] .chev, #ayuda-todo[aria-expanded="false"] .chev, #btn-fijos-todo[aria-expanded="false"] .chev { transform: rotate(45deg); }
+#btn-mayor-todo .chev, #ayuda-todo .chev, #btn-fijos-todo .chev, #btn-prest-todo .chev, #btn-flujo-todo .chev { margin: 0 10px 2px 2px; }
+#btn-mayor-todo[aria-expanded="true"] .chev, #ayuda-todo[aria-expanded="true"] .chev, #btn-fijos-todo[aria-expanded="true"] .chev, #btn-prest-todo[aria-expanded="true"] .chev, #btn-flujo-todo[aria-expanded="true"] .chev { transform: rotate(-135deg) translate(-2px, -2px); margin-bottom: -4px; }
+#btn-mayor-todo[aria-expanded="false"] .chev, #ayuda-todo[aria-expanded="false"] .chev, #btn-fijos-todo[aria-expanded="false"] .chev, #btn-prest-todo[aria-expanded="false"] .chev, #btn-flujo-todo[aria-expanded="false"] .chev { transform: rotate(45deg); }
 
 /* Selector Cargar en: Grilla | Formulario (2.47.6) */
 .modo-carga { display: inline-flex; align-items: center; gap: 8px; margin-left: 4px; }
@@ -1255,7 +1267,7 @@ summary .ayuda-i { margin-left: 8px; }
   .pop-ayuda { left: 8px; right: 8px; bottom: 8px; top: auto; width: auto; max-width: none; font-size: 15px; }
   .ayuda-barra button { flex: 1 1 100%; }
 }
-#ayuda-todo, #btn-fijos-todo { white-space: nowrap; }
+#ayuda-todo, #btn-fijos-todo, #btn-prest-todo, #btn-flujo-todo { white-space: nowrap; }
 
 /* Asientos relacionados: chips en el Diario y circuito (2.50.0) */
 .rel-chip { display: inline-flex; align-items: center; min-height: 26px; padding: 0 10px; margin: 2px 0 2px 4px; border: 1px solid var(--acento); border-radius: 13px; background: var(--acento-suave); color: var(--acento-hover); font-size: 12.5px; font-weight: 600; cursor: pointer; }

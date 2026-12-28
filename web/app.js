@@ -2,7 +2,7 @@
 // App web sin compilación: habla con un Apps Script pegado a una planilla de Google Sheets.
 'use strict';
 
-const VERSION = '2.64.1';
+const VERSION = '2.65.0';
 // Versión mínima del script que esta app necesita (la manda `estado`).
 const VERSION_SCRIPT = 33;
 const LS_CONFIG = 'hog.config';
@@ -3446,10 +3446,13 @@ function renderPrestamos() {
   sec.hidden = !todos.length;
   if (!todos.length) return;
   const hayScript = !!app.estado.cronogramas;
-  const tarjetaVacia = (c) => `<div class="prest-tarjeta"><h3>${esc(c.nombre)}</h3>
+  // Cada préstamo se despliega (2.65.0, pedido de la usuaria) y arranca contraído; en el título queda lo que conviene ver siempre.
+  if (!app.prestAbiertos) app.prestAbiertos = new Set();
+  const caja = (c, resumen, cuerpo) => `<details class="prest-tarjeta" data-prest="${c.codigo}"${app.prestAbiertos.has(c.codigo) ? ' open' : ''}><summary><span class="prest-nombre">${esc(c.nombre)}</span><span class="prest-resumen">${resumen}</span></summary><div class="prest-cuerpo">${cuerpo}</div></details>`;
+  const tarjetaVacia = (c) => caja(c, 'sin saldo cargado', `
       <p class="nota">Todavía no tiene saldo. Si es un préstamo que ya venía de antes, cargá el capital que falta pagar como saldo inicial (y después el cronograma con las cuotas que faltan). Si lo pedís ahora, cargalo en Movimientos como "Pedimos un préstamo".</p>
       <div class="botones">${puedeSaldoInicial(c) ? `<button type="button" class="primario" data-saldo-inicial="${c.codigo}">⊕ Saldo inicial</button>` : ''}
-        ${hayScript ? `<button type="button" class="secundario" data-cronograma="${c.codigo}">📅 Cronograma</button>` : ''}</div></div>`;
+        ${hayScript ? `<button type="button" class="secundario" data-cronograma="${c.codigo}">📅 Cronograma</button>` : ''}</div>`);
   $('#ind-prestamos').innerHTML = lista.map((c) => {
     const p = datosPrestamo(c.codigo);
     const debemos = C.tipoDe(c.codigo) === 'pasivo';
@@ -3457,16 +3460,40 @@ function renderPrestamos() {
     const prox = !p.crono.length ? '<p class="nota">Sin cronograma cargado.</p>'
       : q ? `<p><strong>Próxima: cuota ${q.cuota}/${p.total}</strong> · vence ${fechaDMA(q.vencimiento)} · ${plata(q.monto)}<br><small class="nota">capital ${plata(q.capital)} + intereses ${plata(q.interes)}</small></p>`
         : '<p>✓ Todas las cuotas pagadas.</p>';
-    return `<div class="prest-tarjeta"><h3>${esc(c.nombre)}</h3>
+    const aviso = avisoPrestamo(p, debemos);
+    const detalle = detallePrestamo(c.codigo, p, debemos);
+    const vencida = debemos && q && q.vencimiento && q.vencimiento < hoyIso();
+    const resumen = `${debemos ? 'falta pagar' : 'nos deben'} <strong>${plata(p.pendiente)}</strong>`
+      + (q ? ` · cuota ${q.cuota}/${p.total} ${vencida ? 'venció' : 'vence'} el ${fechaDMA(q.vencimiento)}` : p.crono.length ? ' · todo pagado ✓' : '')
+      + (vencida ? ' <span class="etiqueta prest-ojo">⚠ vencida</span>' : '')
+      + (aviso || detalle.includes('fila-mal') ? ' <span class="etiqueta prest-ojo">⚠ revisar</span>' : '');
+    return caja(c, resumen, `
       <p>${debemos ? 'Falta pagar' : 'Nos deben'}: <strong>${plata(p.pendiente)}</strong> <small class="nota">de ${plata(p.prestado)} (capital)</small></p>
       ${p.crono.length ? `<p class="nota">${p.crono.length} ${p.crono.length === 1 ? 'cuota' : 'cuotas'}${p.off ? ` (de la ${p.off + 1} a la ${p.total})` : ''} por ${plata(p.totalCuotas)} = capital ${plata(p.prestado)} + intereses y gastos <strong>${plata(p.intereses)}</strong></p>` : ''}
-      ${prox}${avisoPrestamo(p, debemos)}${detallePrestamo(c.codigo, p, debemos)}
+      ${prox}${aviso}${detalle}
       <div class="botones">
         <button type="button" class="secundario" data-prest-movs="${c.codigo}" title="Ver, editar y borrar todos los movimientos de este préstamo">🗂 Movimientos</button>
         ${hayScript ? `<button type="button" class="secundario" data-cronograma="${c.codigo}">📅 Cronograma</button>` : ''}
         ${debemos && q ? `<button type="button" class="primario" data-pagar-cuota="${c.codigo}">Pagar cuota ${q.cuota}</button>` : ''}
-      </div></div>`;
+      </div>`);
   }).join('') + sinSaldo.map(tarjetaVacia).join('') + (hayScript ? '' : '<p class="nota">Para cargar el cronograma de cuotas hay que actualizar el script de la planilla (versión 10).</p>');
+  actualizarBotonPrestamos();
+}
+
+/** Un solo botón que alterna, como en el Mayor. Expandir abre también el "Mes por mes" de cada préstamo. */
+function actualizarBotonPrestamos() {
+  const b = $('#btn-prest-todo');
+  const cajas = $$('#ind-prestamos .prest-tarjeta');
+  const algo = cajas.some((d) => d.open);
+  app.prestAbiertos = new Set(cajas.filter((d) => d.open).map((d) => d.dataset.prest));
+  b.hidden = !cajas.length;
+  b.setAttribute('aria-expanded', String(algo));
+  b.querySelector('.txt').textContent = algo ? 'Contraer todo' : 'Expandir todo';
+}
+function alternarPrestamosTodo() {
+  const abrir = !$$('#ind-prestamos .prest-tarjeta').some((d) => d.open);
+  $$('#ind-prestamos details').forEach((d) => { d.open = abrir; });
+  actualizarBotonPrestamos();
 }
 
 /**
@@ -4838,6 +4865,8 @@ function conectarEventos() {
   });
   $('#btn-mayor-todo').addEventListener('click', alternarMayorTodo);
   $('#btn-fijos-todo').addEventListener('click', alternarFijosTodo);
+  $('#btn-prest-todo').addEventListener('click', alternarPrestamosTodo);
+  $('#ind-prestamos').addEventListener('toggle', (e) => { if (e.target.matches('.prest-tarjeta')) actualizarBotonPrestamos(); }, true);
   $('#ind-fijos').addEventListener('toggle', actualizarBotonFijos, true); // toggle no sube: se escucha en la captura
   $('#lista-diario').addEventListener('click', (e) => {
     const tr = e.target.closest('tr[data-id]');

@@ -357,7 +357,8 @@ En **Balance › Saldos de cuentas**. **Avisos** te recuerda los vencimientos y 
     { id: 'prestamos', t: 'Préstamos', r: 'Pedirlos, pagar las cuotas y ver cuánto falta.', x: `
 1. Creá el préstamo: al cargar un movimiento de tipo Préstamo, elegí **＋ Nuevo préstamo…** en la lista.
 2. Cargá una vez el **📅 Cronograma** del banco: vencimiento y monto de cada cuota.
-3. Cada mes tocá **Pagar cuota** en **Indicadores › Préstamos**, revisá y tocá **Agregar**.
+3. Cada mes, en **Indicadores › Préstamos**, abrí el préstamo, tocá **Pagar cuota**, revisá y tocá **Agregar**.
+Cada préstamo arranca contraído. En el título ves cuánto falta pagar, la próxima cuota y un ⚠ si hay algo para revisar. **Expandir todo** los abre juntos.
 Con el cronograma, la app separa sola el capital y los intereses.
 ! No cargues las cuotas por adelantado: se cargan recién cuando se pagan.
 ## Las opciones al cargar un préstamo
@@ -381,7 +382,10 @@ Solo los intereses. El capital baja la deuda y en el Balance se ve aparte, debaj
     { id: 'fondos', t: '¿Llegamos a fin de mes?', r: 'Si alcanza la plata para lo que falta pagar.', x: `
 Está en **Indicadores**, mirando el mes de hoy. Toma lo disponible en efectivo, bancos y billeteras, suma lo que falta cobrar y resta lo que falta pagar.
 Cuenta las facturas, los resúmenes de tarjeta, las cuotas de préstamos y los movimientos que se repiten.
+Ves el total de cada parte. Tocá una para abrir el detalle; en **Disponible hoy**, cuánto hay en cada cuenta.
 ! Los gastos que no se repiten no están. Dejá un margen.
+## Disponible hoy da negativo
+Una cuenta de plata no puede tener menos que cero, salvo un banco en descubierto. Abrí el detalle y mirá cuál está en rojo: suele faltar su saldo inicial o un ingreso, o un pago salió de la cuenta equivocada.
 ## ¿Por qué no es igual al resultado del mes?
 Porque mira la plata que entra y sale. Una compra con tarjeta es gasto de este mes, pero la plata sale cuando pagás el resumen.
 ## Las facturas compartidas
