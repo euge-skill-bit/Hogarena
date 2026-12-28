@@ -584,7 +584,9 @@ Puede ser una comisión, intereses o un débito automático sin cargar. Si no ap
 Se carga un asiento por la diferencia. Los movimientos viejos no se tocan.
 = Faltante: 5.9 Diferencias de arqueo (Debe) / cuenta (Haber). Sobrante: cuenta (Debe) / 4.9 Diferencias de arqueo (Haber).` },
     { id: 'control', t: 'Control de la contabilidad', r: 'La revisión que haría un contador.', x: `
-En **Ajustes › Control de la contabilidad**, la app revisa el mes elegido y muestra primero lo que conviene mirar, con ⚠️. No cambia nada sola.
+En **Indicadores**, al lado de Avisos, la app revisa el mes elegido. Lo que conviene mirar va con ⚠️ y lo que está bien queda plegado abajo. No cambia nada sola.
+| Avisos | Lo que hay que atender: vencimientos, presupuesto, gastos que subieron
+| Control | Si los libros están bien
 ## ¿Qué revisa?
 - Que cuadren sumas y saldos, el estado patrimonial y la evolución del patrimonio.
 - Meses anteriores sin cerrar.

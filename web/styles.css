@@ -312,7 +312,7 @@ main { max-width: 1760px; margin: 0 auto; padding: 8px 28px 40px; }
 .grafico .eje { font-size: 11px; fill: var(--suave); }
 .grafico .grilla { stroke: var(--o-borde-eef0f3, #EEF0F3); stroke-width: 1; }
 .globo { position: absolute; pointer-events: none; background: var(--oscuro); color: #fff; font-size: 12.5px; border-radius: 8px; padding: 6px 10px; white-space: nowrap; transform: translate(-50%, -110%); }
-.ind-abajo { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--hueco); }
+.ind-abajo { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--hueco); } /* Gastos por rubro | Dónde más gastan · Avisos | Control (2.68.0) */
 .barra-cat { display: grid; grid-template-columns: 1fr auto; gap: 2px 10px; margin-bottom: 10px; font-size: 13px; }
 .barra-cat .riel { grid-column: 1 / -1; height: 8px; background: var(--o-bg-eef0f3, #EEF0F3); border-radius: 4px; overflow: hidden; }
 .barra-cat .riel i { display: block; height: 100%; background: var(--naranja); border-radius: 4px; }
@@ -975,7 +975,7 @@ button.secundario:is([data-venc-pagar], [data-venc-confirmar], [data-pagar-resum
 /* Indicadores (2.36.2, pedido de la usuaria): Gastos por rubro, Dónde más gastan y Avisos con el mismo alto fijo y
    desplazamiento interno, así Avisos no estira la fila. */
 .ind-abajo > .tarjeta { display: flex; flex-direction: column; height: min(400px, 60vh); min-height: 0; }
-.ind-abajo > .tarjeta > div { flex: 1; min-height: 0; max-height: none; overflow: auto; overscroll-behavior: contain; }
+.ind-abajo > .tarjeta > div:not(.tarjeta-cabeza) { flex: 1; min-height: 0; max-height: none; overflow: auto; overscroll-behavior: contain; }
 @media (max-width: 760px) { .ind-abajo > .tarjeta { height: auto; max-height: 70vh; } }
 /* ¿Llegamos a fin de mes? (2.36.2): Disponible hoy y Quedaría a fin de mes siempre a la vista; lo que falta cobrar y
    pagar se desplaza en el medio. */
@@ -1419,3 +1419,8 @@ span.fl-caja.fl-caja { position: relative; display: inline; color: inherit; font
 .hero { container-type: inline-size; }
 .hero .valor-hero { white-space: nowrap; font-size: clamp(18px, 10.5cqi, 34px); }
 @media (max-width: 760px) { #btn-fijos-todo, #ind-fijos .fijos-grupo > summary { min-height: 44px; } }
+
+/* Control de la contabilidad (2.68.0) */
+#salud-lista .lista-simple { margin: 6px 0 0; }
+#salud-lista .aviso-item > span:last-child { flex: 1; min-width: 0; }
+.salud-bien > summary { display: flex; align-items: center; min-height: 44px; font-weight: 600; cursor: pointer; }

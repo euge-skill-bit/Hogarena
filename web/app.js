@@ -2,7 +2,7 @@
 // App web sin compilación: habla con un Apps Script pegado a una planilla de Google Sheets.
 'use strict';
 
-const VERSION = '2.67.2';
+const VERSION = '2.68.0';
 // Versión mínima del script que esta app necesita (la manda `estado`).
 const VERSION_SCRIPT = 33;
 const LS_CONFIG = 'hog.config';
@@ -2815,6 +2815,7 @@ function renderIndicadores() {
   renderPrestamos();
   renderInflacion();
   renderFlujo();
+  renderSalud();
   // Gastos por rubro del mes.
   const porRubro = rubros('5').map((c) => ({ c, v: C.saldoDelMes(r, c.codigo, mes) })).filter((x) => x.v > 0).sort((a, b) => b.v - a.v);
   const max = porRubro.length ? porRubro[0].v : 1;
@@ -3787,20 +3788,14 @@ function renderAvisos() {
       .filter((f) => f.presupuesto && f.diferencia < 0)
       .forEach((f) => avisos.push([flechaVar(true), `${f.nombre} se pasó del presupuesto de ${nombreMes(mes)} en ${plata(-f.diferencia)}.`]));
   }
-  if (!mesCerrado(mes) && !amortizadoEn(mes) && calculoAmortizacion(mes).length) avisos.push(['🚗', `Antes de cerrar ${nombreMes(mes)}, cargá la amortización de los bienes de uso (Balance › Amortizar bienes de uso).`]);
+  // Lo que hace a los libros (mes sin cerrar, revaluar, amortizar, cola) está al lado, en Control de la contabilidad (2.68.0).
   deudas().forEach((c) => { const v = C.saldoHasta(r, c.codigo, '9999-12'); if (C.centavos(v) > 0) avisos.push(['🧾', `${c.nombre}: quedan ${plata(v)} a pagar.`]); });
   avisosRecurrentes(avisos);
   avisosFacturas(avisos);
-  if (cuentasEnMoneda().length && !mesCerrado(mes) && !revaluadoEn(mes)) {
-    avisos.push(['💱', `Antes de cerrar ${nombreMes(mes)}, revaluá las cuentas en dólares y euros (Balance › Revaluar US$ y €).`]);
-  }
   const sinConc = (app.estado.asientos || []).filter((l) => l.conciliado !== 'si' && (cuenta(l.cuenta) || {}).uso && ['medio', 'tarjeta'].includes(cuenta(l.cuenta).uso)).length;
   if (sinConc) avisos.push(['☑', `${sinConc} movimientos de bancos y tarjetas sin conciliar en ${nombreMes(mes)}. Revisalos en Movimientos › Mayor.`]);
-  const ant = C.mesAnterior(hoyIso().slice(0, 7));
-  if (!mesCerrado(ant) && Object.keys(r).some((c) => r[c][ant])) avisos.push(['🔓', `${nombreMes(ant)} todavía no está cerrado.`]);
-  if (cola.length) avisos.push(['📶', `${cola.length} movimientos cargados sin conexión esperan para enviarse.`]);
   $('#ind-avisos').innerHTML = avisos.map(([i, t]) => `<div class="aviso-item"><span>${i}</span><span>${esc(t)}</span></div>`).join('')
-    || '<p class="nota">Todo en orden. 👌</p>';
+    || '<p class="nota">Nada por ahora. 👌</p>';
 }
 
 // ───────────────────────── Ajustes ─────────────────────────

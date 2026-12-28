@@ -1892,7 +1892,7 @@ function controlesSalud() {
   const mes = app.mes;
   const hoy = hoyIso();
   const out = [];
-  const add = (ok, texto) => out.push([ok, texto]);
+  const add = (ok, texto, lista) => out.push([ok, texto, lista]);
   const t = totalesSumas(filasSumasSaldos(mes));
   add(t.cuadra, t.cuadra ? 'Balance de sumas y saldos: Debe = Haber y saldos deudores = acreedores.' : 'El balance de sumas y saldos no cuadra: hay un asiento desbalanceado. Avisanos, es un error.');
   const p = C.patrimonio(r, mes);
@@ -1903,7 +1903,8 @@ function controlesSalud() {
     .filter((m) => /^\d{4}-\d{2}$/.test(m) && m < hoy.slice(0, 7) && !mesCerrado(m)).sort();
   add(!sinCerrar.length, sinCerrar.length ? `Meses anteriores sin cerrar: ${sinCerrar.map((m) => nombreMes(m)).join(', ')}. Cerrarlos deja los números firmes.` : 'Los meses anteriores están cerrados.');
   const negativos = medios().filter((c) => C.centavos(C.saldoHasta(r, c.codigo, mes)) < 0);
-  add(!negativos.length, negativos.length ? `Con saldo negativo (falta cargar una entrada o sobra una salida, salvo un descubierto): ${negativos.map((c) => `${c.nombre} ${plata(C.saldoHasta(r, c.codigo, mes))}`).join(', ')}.` : 'Ningún medio de pago tiene saldo negativo.');
+  add(!negativos.length, negativos.length ? (negativos.length === 1 ? 'Una cuenta con saldo negativo' : `${negativos.length} cuentas con saldo negativo`) + ', que no puede ser salvo un descubierto. Suele faltar el saldo inicial (Ajustes › Datos › Empezar a registrar desde un mes) o cargar una entrada:' : 'Ningún medio de pago tiene saldo negativo.',
+    negativos.length ? negativos.map((c) => [c.nombre, C.saldoHasta(r, c.codigo, mes)]) : undefined);
   const aFavor = tarjetas().filter((c) => C.centavos(C.saldoHasta(r, c.codigo, mes)) < 0);
   if (aFavor.length) add(false, `Tarjetas con saldo a favor (¿un pago duplicado o una compra sin cargar?): ${aFavor.map((c) => c.nombre).join(', ')}.`);
   const limite = new Date(Date.parse(hoy + 'T00:00') - 60 * 86400000).toISOString().slice(0, 10);
@@ -1922,12 +1923,20 @@ function controlesSalud() {
   return out;
 }
 
+/** Indicadores › Control de la contabilidad (en Ajustes hasta 2.67; al lado de Avisos por pedido de la usuaria): lo que hay que revisar a la vista y lo que está bien, plegado. */
 function renderSalud() {
   if (!$('#salud-lista') || !app.estado) return;
   const cs = controlesSalud();
-  const mal = cs.filter((c) => !c[0]).length;
-  $('#salud-resumen').textContent = mal ? `${mal} para revisar` : 'todo en orden';
-  $('#salud-lista').innerHTML = cs.sort((a, b) => a[0] - b[0]).map(([ok, t]) => `<div class="aviso-item"><span>${ok ? '✓' : '⚠️'}</span><span>${esc(t)}</span></div>`).join('');
+  const mal = cs.filter((c) => !c[0]);
+  const bien = cs.filter((c) => c[0]);
+  const antes = $('#salud-lista .salud-bien');
+  const abierto = antes && antes.open;
+  const fila = ([ok, t, lista]) => `<div class="aviso-item"><span>${ok ? '✓' : '⚠️'}</span><span>${esc(t)}${lista ? `<ul class="lista-simple">${lista.map(([n, v]) => `<li><span>${esc(n)}</span><span class="num negativo">${plata(v)}</span></li>`).join('')}</ul>` : ''}</span></div>`;
+  const r = $('#salud-resumen');
+  r.textContent = mal.length ? `⚠ ${mal.length} para revisar` : '✓ todo en orden';
+  r.classList.toggle('prest-ojo', mal.length > 0);
+  $('#salud-lista').innerHTML = mal.map(fila).join('')
+    + `<details class="salud-bien"${abierto ? ' open' : ''}><summary>${bien.length} ${bien.length === 1 ? 'control' : 'controles'} en orden</summary>${bien.map(fila).join('')}</details>`;
 }
 
 // ───────────────────────── Eventos ─────────────────────────
@@ -2030,7 +2039,6 @@ document.addEventListener('DOMContentLoaded', () => {
   $('#lib-lineas').addEventListener('input', totalesLibre);
   $('#lib-lineas').addEventListener('change', totalesLibre);
   $('#lib-lineas').addEventListener('click', (e) => { if (e.target.closest('[data-lib-quitar]') && $$('#lib-lineas tr').length > 2) { e.target.closest('tr').remove(); totalesLibre(); } });
-  $('#det-salud').addEventListener('toggle', () => { if ($('#det-salud').open) renderSalud(); });
   document.addEventListener('click', async (e) => {
     const r = e.target.closest('[data-crear-amort]');
     if (r) {
