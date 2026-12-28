@@ -52,6 +52,10 @@
   <div id="aviso-script" class="aviso aviso-amarillo" role="status" hidden></div>
 
   <main>
+    <div id="volver-balance" class="aviso aviso-azul volver" hidden>
+      <button type="button" class="enlace" id="btn-volver-balance">‹ Volver</button>
+      <span id="volver-balance-txt"></span>
+    </div>
     <!-- ───────────── Movimientos ───────────── -->
     <section id="v-movimientos" class="vista activa">
       <div class="barra">
@@ -63,11 +67,6 @@
           <button role="tab" data-sub="compensaciones" aria-selected="false">Compensaciones</button>
         </div>
         <div id="atajos" class="atajos"></div>
-      </div>
-
-      <div id="volver-balance" class="aviso aviso-azul" hidden>
-        <button class="enlace" id="btn-volver-balance">‹ Volver al Balance</button>
-        <span id="volver-balance-txt"></span>
       </div>
 
       <div id="aviso-anio" class="aviso aviso-azul aviso-anio" hidden>
@@ -181,7 +180,6 @@
         </details>
         <details class="tarjeta cuotas-mes" id="tarjetas-sec" hidden open>
           <summary>Tarjetas a pagar <small id="tarjetas-total"></small></summary>
-          <p class="nota">Cada compra entra en el resumen según el día de cierre; las compras en cuotas se reparten en los siguientes. Tocá un resumen para ver el detalle.</p>
           <div id="tarjetas-lista" class="tarj-grilla"></div>
         </details>
         <details class="tarjeta cuotas-mes" id="recurrentes-mes" hidden open>
@@ -306,7 +304,7 @@
         </details>
         </div>
         <aside class="balance-lateral">
-          <section class="tarjeta">
+          <section class="tarjeta" id="saldos-sec">
             <h2>Saldos de cuentas <small id="saldos-fecha"></small></h2>
             <div id="saldos-cuentas"></div>
             <button type="button" class="enlace" id="btn-saldos-ceros" hidden></button>
@@ -334,7 +332,7 @@
     <!-- ───────────── Indicadores ───────────── -->
     <section id="v-indicadores" class="vista">
       <div class="ind-arriba">
-        <div class="hero" id="ind-hero"></div>
+        <button type="button" class="hero" id="ind-hero"></button>
         <div class="ind-tiles" id="ind-cuadros">
           <div id="ind-tiles"></div>
           <section class="tarjeta" id="ind-fijos-sec"><div class="tarjeta-cabeza"><h2>Gastos fijos y variables</h2><button type="button" class="secundario" id="btn-fijos-todo" aria-expanded="false" hidden><span class="chev" aria-hidden="true"></span><span class="txt">Expandir todo</span></button></div><div id="ind-fijos"></div></section>
@@ -367,12 +365,10 @@
       </div>
       <section class="tarjeta" id="ind-prestamos-sec" hidden>
         <div class="tarjeta-cabeza"><h2>Préstamos</h2><button type="button" class="secundario" id="btn-prest-todo" aria-expanded="false"><span class="chev" aria-hidden="true"></span><span class="txt">Expandir todo</span></button></div>
-        <p class="nota">Capital que falta pagar y la próxima cuota según el cronograma. Cargá el cronograma una vez (vencimiento y monto de cada cuota, como te lo dio el banco): la app separa capital e intereses de cada cuota y al pagar la completa sola.</p>
         <div id="ind-prestamos" class="prest-lista"></div>
       </section>
       <div class="ind-abajo">
-        <section class="tarjeta"><h2 id="ind-cat-titulo">Gastos por categoría</h2><div id="ind-categorias"></div></section>
-        <section class="tarjeta"><h2>Dónde más gastan</h2><div id="ind-top"></div></section>
+        <section class="tarjeta" id="ind-rubros-sec"><div class="tarjeta-cabeza"><h2 id="ind-cat-titulo">Gastos por rubro</h2><button type="button" class="secundario" id="btn-rubros-todo" aria-expanded="false" hidden><span class="chev" aria-hidden="true"></span><span class="txt">Expandir todo</span></button></div><div id="ind-categorias"></div></section>
         <section class="tarjeta"><h2>Avisos</h2><div id="ind-avisos"></div></section>
         <section class="tarjeta" id="ind-salud-sec"><div class="tarjeta-cabeza"><h2>Control de la contabilidad</h2><span id="salud-resumen" class="etiqueta"></span></div><div id="salud-lista"></div></section>
       </div>
@@ -450,7 +446,7 @@
               <p class="nota" id="pin-estado"></p>
             </form>
           </details>
-          <details class="tarjeta">
+          <details class="tarjeta" id="aj-cierres">
             <summary>Cierres de mes <small>requiere PIN</small></summary>
             <div id="lista-cierres"></div>
             <p class="nota">Un mes cerrado no se puede editar. Si hay que corregir algo, se carga un ajuste en un mes abierto.</p>
@@ -881,6 +877,7 @@
   <script src="completa.js"></script>
   <script src="importar.js"></script>
   <script src="relacionados.js"></script>
+  <script src="detalle.js"></script>
   <script src="lista.js"></script>
   <script src="instructivo.js"></script>
   <script src="ayudas.js"></script>

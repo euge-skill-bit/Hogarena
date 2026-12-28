@@ -2,7 +2,7 @@
 // App web sin compilación: habla con un Apps Script pegado a una planilla de Google Sheets.
 'use strict';
 
-const VERSION = '2.68.2';
+const VERSION = '2.69.0';
 // Versión mínima del script que esta app necesita (la manda `estado`).
 const VERSION_SCRIPT = 33;
 const LS_CONFIG = 'hog.config';
@@ -35,7 +35,7 @@ const app = {
   editando: null,        // asiento que se está editando
   origen: 'manual',
   filtros: { buscar: '', tipo: '', rubro: '', categoria: '', medio: '', quien: '' },
-  desdeBalance: null,    // { mes } si se llegó a Movimientos tocando el Balance
+  volverA: null,         // { vista, mes, y, texto } si se llegó tocando un resumen (detalle.js)
   mayorCuenta: '',
   balanceMeses: 6,
   balanceCeros: localStorage.getItem('hog.balanceCeros') === '1', // mostrar rubros sin movimientos en el período
@@ -647,6 +647,7 @@ function cambiarMes(mes) {
 
 function render() {
   renderMes();
+  renderVolver();
   if (!app.estado) {
     renderSinDatos();
     return;
@@ -823,7 +824,7 @@ function irAlInicio() {
   if (app.editando) cancelarEdicion(); else cerrarFormCelular();
   app.filaEdit = null;
   app.anio = null;
-  app.desdeBalance = null;
+  app.volverA = null;
   app.filtros = { buscar: '', tipo: '', rubro: '', categoria: '', medio: '', quien: '' };
   app.sub = 'planilla';
   const hoy = hoyIso().slice(0, 7);
@@ -882,9 +883,7 @@ function renderMovimientos() {
     $('#btn-salir-anio').textContent = `Volver a ${nombreMes(app.mes)}`;
   }
   $('#chips-filtros').hidden = app.sub === 'mayor' || SUB_DEL_MES.includes(app.sub);
-  const vb = $('#volver-balance');
-  vb.hidden = !app.desdeBalance;
-  if (app.desdeBalance) $('#volver-balance-txt').textContent = `Mostrando ${chipsTexto().join(' · ')} de ${nombreMes(app.mes)}`;
+  renderVolver();
   // "A pagar" (2.28.0): facturas, tarjetas (2.66.0) y lo que se repite, en su propia pestaña; la Planilla muestra un resumen.
   renderTarjetasAPagar(); renderRecurrentes(); renderFacturas(); renderResumenAPagar();
   if (app.sub === 'planilla') renderPlanilla(lista);
@@ -959,7 +958,7 @@ function quitarFiltro(k) {
     app.filtros[k] = '';
     if (k === 'rubro') app.filtros.categoria = '';
   }
-  if (!chipsTexto().length) app.desdeBalance = null;
+  if (!chipsTexto().length) app.volverA = null;
   renderMovimientos();
 }
 
@@ -2491,7 +2490,7 @@ function renderSaldos() {
     ceros += lista.length - visibles.length;
     const fila = (c) => {
       const v = signo * C.saldoHasta(r, c.codigo, app.mes);
-      return `<div class="fila-saldo sub"><span>${esc(c.nombre)}${saldoMonedaTexto(c)}</span><span class="num${v < 0 ? ' negativo' : C.centavos(v) ? '' : ' cero'}">${plata(v)}</span></div>`;
+      return `<div class="fila-saldo sub"${abre('cuenta:' + c.codigo)}><span>${esc(c.nombre)}${saldoMonedaTexto(c)}</span><span class="num${v < 0 ? ' negativo' : C.centavos(v) ? '' : ' cero'}">${plata(v)}</span></div>`;
     };
     return `<div class="grupo-saldos"><span>${titulo}</span><span class="num">${plata(signo * total)}</span></div>`
       + (visibles.length ? visibles.map(fila).join('') : '<div class="fila-saldo sub"><span class="nota">Todas en $ 0,00</span></div>');
@@ -2555,9 +2554,9 @@ function tilePresupuesto(tile) {
   const e = app.estado;
   if (!e.presupuesto) return '';
   const p = C.presupuestoVsReal(cuentas(), e.resumen, C.presupuestoDelMes(e.presupuesto, app.mes), app.mes, '5').total;
-  if (!p.presupuesto) return tile('Presupuesto de gastos', '—', 'cargalo en Balance › Presupuesto');
+  if (!p.presupuesto) return tile('Presupuesto de gastos', '—', 'todavía no lo cargaron', 'presupuesto');
   const pct = Math.round(p.uso * 100);
-  return tile('Presupuesto de gastos', `${pct} % usado`, p.diferencia < 0 ? `${flechaVar(true)} se pasaron ${plata(-p.diferencia)}` : `quedan ${plata(p.diferencia)} de ${plata(p.presupuesto)}`);
+  return tile('Presupuesto de gastos', `${pct} % usado`, p.diferencia < 0 ? `${flechaVar(true)} se pasaron ${plata(-p.diferencia)}` : `quedan ${plata(p.diferencia)} de ${plata(p.presupuesto)}`, 'presupuesto');
 }
 
 function abrirPresupuesto() {
@@ -2631,19 +2630,11 @@ function renderPatrimonio() {
 }
 
 function irAMovimientosFiltrados(rubro, mes) {
-  app.desdeBalance = { mes: app.mes };
+  app.volverA = { vista: app.vista, mes: app.mes, y: window.scrollY };
   app.filtros = { buscar: '', tipo: '', rubro, categoria: '', medio: '', quien: '' };
   app.sub = 'planilla';
   if (mes && mes !== app.mes) { app.mes = mes; desdeCache(mes); cargar(); }
   irA('movimientos');
-}
-
-function volverAlBalance() {
-  const d = app.desdeBalance;
-  app.desdeBalance = null;
-  app.filtros = { buscar: '', tipo: '', rubro: '', categoria: '', medio: '', quien: '' };
-  if (d && d.mes !== app.mes) { app.mes = d.mes; desdeCache(d.mes); cargar(); }
-  irA('balance');
 }
 
 async function cerrarOReabrirMes(mes = app.mes) {
@@ -2788,6 +2779,7 @@ function renderIndicadores() {
   const ahorro = ing ? Math.round((res / ing) * 100) : 0;
   const hero = $('#ind-hero');
   hero.classList.toggle('perdida', res < 0);
+  hero.dataset.abrir = 'balance';
   hero.innerHTML = `<span class="etiqueta-hero">${res >= 0 ? 'Ganancia' : 'Pérdida'} de ${nombreMes(mes)}</span>
     <span class="valor-hero">${plata(res)}</span>
     <span class="detalle-hero">${ing ? (res >= 0 ? `Ahorraron el ${ahorro} % de los ingresos` : `Gastaron un ${-ahorro} % más de lo que ingresó`) : 'Todavía no hay ingresos cargados este mes'}</span>`;
@@ -2799,15 +2791,16 @@ function renderIndicadores() {
   const varGasto = gasAnt ? Math.round(((gas - gasAnt) / gasAnt) * 100) : null;
   const disponible = C.pesos(medios().reduce((s, c) => s + C.centavos(C.saldoHasta(r, c.codigo, mes)), 0));
   const deuda = C.pesos(tarjetas().reduce((s, c) => s + C.centavos(C.saldoHasta(r, c.codigo, mes)), 0));
-  const tile = (etq, val, det) => `<div class="tile"><div class="t-cab">${iconoTile(etq)}<div class="t-etq">${etq}</div></div><div class="t-val">${val}</div><div class="t-det">${det || ''}</div></div>`;
-  $('#ind-tiles').innerHTML = tile('Ingresos del mes', plata(ing))
-    + tile('Gastos del mes', plata(gas), varGasto === null ? '' : !varGasto ? 'igual que el mes anterior' : `${flechaVar(varGasto > 0)} ${Math.abs(varGasto)} % contra el mes anterior`)
-    + tile('Disponible', plata(disponible), 'efectivo, bancos y billeteras')
-    + tile('Deuda en tarjetas', plata(deuda), proximoVencimientoTexto() || 'a pagar en los próximos resúmenes')
+  // Cada cuadro es el resumen de algo que está más completo en otro lado: al tocarlo se va ahí (2.69.0).
+  const tile = (etq, val, det, ir) => `<button type="button" class="tile"${abre(ir, true)}><div class="t-cab">${iconoTile(etq)}<div class="t-etq">${etq}</div></div><div class="t-val">${val}</div><div class="t-det">${det || ''}</div></button>`;
+  $('#ind-tiles').innerHTML = tile('Ingresos del mes', plata(ing), '', 'ingresos')
+    + tile('Gastos del mes', plata(gas), varGasto === null ? '' : !varGasto ? 'igual que el mes anterior' : `${flechaVar(varGasto > 0)} ${Math.abs(varGasto)} % contra el mes anterior`, 'rubros')
+    + tile('Disponible', plata(disponible), 'efectivo, bancos y billeteras', 'disponible')
+    + tile('Deuda en tarjetas', plata(deuda), proximoVencimientoTexto() || 'a pagar en los próximos resúmenes', 'tarjetas')
     + tileFlujo(tile)
     + tilePrestamos(tile, r, mes)
     + tilePresupuesto(tile)
-    + tile('Gasto promedio', conGasto.length ? plata(promGasto) : '—', conGasto.length ? `meses anteriores (${conGasto.length} con datos)` : 'todavía no hay meses anteriores');
+    + tile('Gasto promedio', conGasto.length ? plata(promGasto) : '—', conGasto.length ? `meses anteriores (${conGasto.length} con datos)` : 'todavía no hay meses anteriores', 'grafico');
   renderGrafico();
   renderAnual();
   renderFijos();
@@ -2816,17 +2809,46 @@ function renderIndicadores() {
   renderInflacion();
   renderFlujo();
   renderSalud();
-  // Gastos por rubro del mes.
-  const porRubro = rubros('5').map((c) => ({ c, v: C.saldoDelMes(r, c.codigo, mes) })).filter((x) => x.v > 0).sort((a, b) => b.v - a.v);
-  const max = porRubro.length ? porRubro[0].v : 1;
-  $('#ind-cat-titulo').textContent = 'Gastos por rubro · ' + nombreMes(mes);
-  $('#ind-categorias').innerHTML = porRubro.map((x) => `<div class="barra-cat" title="${esc(x.c.nombre)}: ${plata(x.v)} (${gas ? Math.round(x.v / gas * 100) : 0}%)"><span>${esc(x.c.nombre)}</span><span class="num">${plata(x.v)}</span>
-    <div class="riel"><i style="width:${Math.max(2, (x.v / max) * 100)}%"></i></div></div>`).join('') || '<p class="nota">Sin gastos este mes.</p>';
-  // Categorías con más gasto.
-  const top = categoriasGasto().map((c) => ({ c, v: C.saldoDelMes(r, c.codigo, mes) })).filter((x) => x.v > 0).sort((a, b) => b.v - a.v).slice(0, 6);
-  $('#ind-top').innerHTML = top.length ? '<ol class="lista-simple">' + top.map((x) => `<li><span>${esc(x.c.nombre)} <span class="nota">${esc(nombreCuenta(x.c.padre))}</span></span><span class="num">${plata(x.v)}</span></li>`).join('') + '</ol>'
-    : '<p class="nota">Sin gastos este mes.</p>';
+  renderRubros();
   renderAvisos();
+}
+
+/**
+ * Indicadores › Gastos por rubro: cada rubro se abre y muestra sus categorías, de mayor a menor. Reemplaza también a "Dónde más gastan",
+ * que era este mismo detalle cortado aparte (2.69.0, pedido de la usuaria).
+ */
+function renderRubros() {
+  const r = app.estado.resumen;
+  const mes = app.mes;
+  const total = C.saldoDelMes(r, '5', mes);
+  const conGasto = (lista) => lista.map((c) => ({ c, v: C.saldoDelMes(r, c.codigo, mes) })).filter((x) => C.centavos(x.v)).sort((x, y) => y.v - x.v);
+  const lista = conGasto(rubros('5'));
+  const max = lista.length ? Math.max(1, lista[0].v) : 1;
+  const parte = (v) => (total ? `${Math.round((v / total) * 100)} %` : '');
+  const abiertos = new Set($$('#ind-categorias details[open]').map((d) => d.dataset.rubro));
+  $('#ind-cat-titulo').textContent = 'Gastos por rubro · ' + nombreMes(mes);
+  $('#ind-categorias').innerHTML = lista.map((x) => {
+    const cats = conGasto(hojas(x.c.codigo, true).filter((c) => c.codigo !== x.c.codigo));
+    const cabeza = `<span class="rb-nombre">${esc(x.c.nombre)}</span><span class="rb-parte">${parte(x.v)}</span><span class="num">${plata(x.v)}</span><span class="riel"><i style="width:${Math.max(2, (x.v / max) * 100)}%"></i></span>`;
+    if (!cats.length) return `<div class="rubro-fila rb-suelto"${abre('cuenta:' + x.c.codigo)}>${cabeza}</div>`;
+    return `<details class="rubro-fila" data-rubro="${x.c.codigo}"${abiertos.has(x.c.codigo) ? ' open' : ''}><summary>${cabeza}</summary>
+      <ol class="lista-simple">${cats.map((y) => `<li${abre('cuenta:' + y.c.codigo)}><span>${esc(y.c.nombre)}</span><span class="num">${plata(y.v)}</span></li>`).join('')}</ol></details>`;
+  }).join('') || '<p class="nota">Sin gastos este mes.</p>';
+  actualizarBotonRubros();
+}
+function actualizarBotonRubros() {
+  const b = $('#btn-rubros-todo');
+  const ds = $$('#ind-categorias details');
+  const algo = ds.some((d) => d.open);
+  b.hidden = !ds.length;
+  b.setAttribute('aria-expanded', String(algo));
+  b.querySelector('.txt').textContent = algo ? 'Contraer todo' : 'Expandir todo';
+}
+function alternarRubrosTodo() {
+  const ds = $$('#ind-categorias details');
+  const abrir = !ds.some((d) => d.open);
+  ds.forEach((d) => { d.open = abrir; });
+  actualizarBotonRubros();
 }
 
 function renderGrafico() {
@@ -2855,7 +2877,7 @@ function renderGrafico() {
     ${marcas.map((v) => `<line class="grilla" x1="${izq}" x2="${W}" y1="${y(v)}" y2="${y(v)}"/><text class="eje" x="${izq - 6}" y="${y(v) + 4}" text-anchor="end">${plata(v).replace('$ ', '')}</text>`).join('')}
     ${datos.map((d, i) => {
       const x0 = izq + i * paso + paso / 2 - ancho - 1;
-      return `<g data-i="${i}">${barra(x0, d.ing, '#257DE0')}${barra(x0 + ancho + 2, d.gas, '#F47230')}
+      return `<g data-i="${i}" data-abrir="mes:${d.m}">${barra(x0, d.ing, '#257DE0')}${barra(x0 + ancho + 2, d.gas, '#F47230')}
         <rect x="${izq + i * paso}" y="0" width="${paso}" height="${H}" fill="transparent"/>
         <text class="eje" x="${izq + i * paso + paso / 2}" y="${H - 6}" text-anchor="middle">${nombreMes(d.m, true)}</text></g>`;
     }).join('')}
@@ -2897,7 +2919,7 @@ function renderAnual() {
   }
   const idx = indicesInflacion();
   const conReal = C.inflacionEntre(idx, c.anterior, app.mes) !== null;
-  const fila = (f, esGasto, clase = '') => `<tr class="${clase}"><td>${esc(f.nombre)}</td><td class="num">${plata(f.anterior)}</td><td class="num">${plata(f.actual)}</td><td class="num">${textoVariacion(f.variacion, f.actual, esGasto)}</td>${conReal ? `<td class="num">${textoVariacion(C.variacionReal(f.actual, app.mes, f.anterior, c.anterior, idx), f.actual, esGasto)}</td>` : ''}</tr>`;
+  const fila = (f, esGasto, clase = '') => `<tr class="${clase}"${clase || !f.codigo ? '' : abre('cuenta:' + f.codigo)}><td>${esc(f.nombre)}</td><td class="num">${plata(f.anterior)}</td><td class="num">${plata(f.actual)}</td><td class="num">${textoVariacion(f.variacion, f.actual, esGasto)}</td>${conReal ? `<td class="num">${textoVariacion(C.variacionReal(f.actual, app.mes, f.anterior, c.anterior, idx), f.actual, esGasto)}</td>` : ''}</tr>`;
   // El resultado puede ser negativo (pérdida): la variación se mide sobre el valor absoluto, así "más pérdida" baja.
   const filaResultado = () => {
     const x = t.resultado;
@@ -2984,7 +3006,7 @@ function dibujarFijos() {
     const antes = $(`#ind-fijos details[data-grupo="${clave}"]`);
     const rubro = (cod) => { const r = cod.split('.').slice(0, 2).join('.'); return r === cod ? '' : ` <small class="nota">${esc(nombreCuenta(r))}</small>`; };
     return `<details class="fijos-grupo" data-grupo="${clave}"${antes && antes.open ? ' open' : ''}><summary>${titulo} · ${lista.length} ${lista.length === 1 ? 'categoría' : 'categorías'}</summary>
-      <ol class="lista-simple">${lista.map((d) => `<li><span>${esc(d.nombre)}${rubro(d.codigo)}</span><span class="num">${plata(d.monto)}</span></li>`).join('')}</ol></details>`;
+      <ol class="lista-simple">${lista.map((d) => `<li${abre('cuenta:' + d.codigo)}><span>${esc(d.nombre)}${rubro(d.codigo)}</span><span class="num">${plata(d.monto)}</span></li>`).join('')}</ol></details>`;
   };
   $('#ind-fijos').innerHTML = `<div class="fijos-barra" role="img" aria-label="Fijos ${pf} %, variables ${100 - pf} %"><i class="fijos-f" style="width:${pf}%"></i><i class="fijos-v" style="width:${100 - pf}%"></i></div>
     <div class="fijos-leyenda"><span><i class="punto fijos-f"></i>Fijos <b>${plata(f.fijos)}</b> (${pf} %)</span><span><i class="punto fijos-v"></i>Variables <b>${plata(f.variables)}</b> (${100 - pf} %)</span></div>
@@ -3275,9 +3297,11 @@ function tilePrestamos(tile, r, mes) {
   const debemos = lado('2');
   const nosDeben = lado('1');
   const total = (xs) => C.pesos(xs.reduce((s, x) => s + C.centavos(x.saldo), 0));
-  const detalle = (xs) => xs.slice(0, 3).map((x) => `${esc(x.c.nombre)}: ${plata(x.saldo)}`).join(' · ') + (xs.length > 3 ? ` · y ${xs.length - 3} más` : '');
-  return (debemos.length ? tile('Deuda de préstamos', plata(total(debemos)), `capital que falta pagar · ${detalle(debemos)}`) : '')
-    + (nosDeben.length ? tile('Préstamos que nos deben', plata(total(nosDeben)), detalle(nosDeben)) : '');
+  // El nombre y el saldo de cada uno están en Préstamos: acá, cuántos son y cuándo vence la próxima cuota.
+  const cuantos = (xs) => (xs.length === 1 ? '1 préstamo' : `${xs.length} préstamos`);
+  const prox = debemos.map((x) => (cronogramaDe(x.c.codigo).length ? datosPrestamo(x.c.codigo).proxima : null)).filter((q) => q && q.vencimiento).map((q) => q.vencimiento).sort()[0];
+  return (debemos.length ? tile('Deuda de préstamos', plata(total(debemos)), `${cuantos(debemos)}${prox ? ` · próxima cuota ${fechaDMA(prox)}` : ' · capital que falta pagar'}`, 'prestamos') : '')
+    + (nosDeben.length ? tile('Préstamos que nos deben', plata(total(nosDeben)), cuantos(nosDeben), 'prestamos') : '');
 }
 
 // ─── Préstamos: cronograma de cuotas (script v10) ───
@@ -3771,7 +3795,7 @@ function renderAvisos() {
   rubros('5').forEach((c) => {
     const v = C.saldoDelMes(r, c.codigo, mes);
     const prom = prev.reduce((s, m) => s + C.saldoDelMes(r, c.codigo, m), 0) / 3;
-    if (prom > 0 && v > prom * 1.3 && v - prom > 1000) avisos.push(['📈', `${c.nombre} subió ${Math.round((v / prom - 1) * 100)}% contra el promedio de los últimos 3 meses.`]);
+    if (prom > 0 && v > prom * 1.3 && v - prom > 1000) avisos.push(['📈', `${c.nombre} subió ${Math.round((v / prom - 1) * 100)}% contra el promedio de los últimos 3 meses.`, 'cuenta:' + c.codigo]);
   });
   // Vencimientos de tarjetas: por resumen (script v4) o, si no, por el día de vencimiento.
   const hoy = new Date();
@@ -3780,10 +3804,10 @@ function renderAvisos() {
   if (app.estado.tarjetas) {
     tarjetas().forEach((c) => {
       resumenesDe(c).resumenes.forEach((x) => {
-        if (x.estado === 'vencido') avisos.push(['⚠️', `${c.nombre}: el resumen que venció el ${fechaDMA(x.vence)} tiene ${plata(x.pendiente)} sin pagar.`]);
+        if (x.estado === 'vencido') avisos.push(['⚠️', `${c.nombre}: el resumen que venció el ${fechaDMA(x.vence)} tiene ${plata(x.pendiente)} sin pagar.`, 'tarjetas']);
         else if (x.estado === 'a pagar' && x.vence && diasHasta(x.vence) <= 7) {
           const n = diasHasta(x.vence);
-          avisos.push(['💳', `${c.nombre} vence ${n === 0 ? 'hoy' : `en ${n} ${n === 1 ? 'día' : 'días'}`} (${fechaDMA(x.vence)}${x.venceEstimado ? ', estimado' : ''}): ${plata(x.pendiente)}.`]);
+          avisos.push(['💳', `${c.nombre} vence ${n === 0 ? 'hoy' : `en ${n} ${n === 1 ? 'día' : 'días'}`} (${fechaDMA(x.vence)}${x.venceEstimado ? ', estimado' : ''}): ${plata(x.pendiente)}.`, 'tarjetas']);
         }
       });
     });
@@ -3792,27 +3816,29 @@ function renderAvisos() {
     if (!d) return;
     let falta = d - hoy.getDate();
     if (falta < 0) falta += new Date(hoy.getFullYear(), hoy.getMonth() + 1, 0).getDate();
-    if (falta <= 7) avisos.push(['💳', `${c.nombre} vence ${falta === 0 ? 'hoy' : `en ${falta} ${falta === 1 ? 'día' : 'días'}`} (día ${d}). Deuda: ${plata(C.saldoHasta(r, c.codigo, '9999-12'))}.`]);
+    if (falta <= 7) avisos.push(['💳', `${c.nombre} vence ${falta === 0 ? 'hoy' : `en ${falta} ${falta === 1 ? 'día' : 'días'}`} (día ${d}). Deuda: ${plata(C.saldoHasta(r, c.codigo, '9999-12'))}.`, 'tarjetas']);
   });
   prestamos().filter((c) => C.tipoDe(c.codigo) === 'pasivo').forEach((c) => {
     const q = cronogramaDe(c.codigo).length ? datosPrestamo(c.codigo).proxima : null;
     if (!q || !q.vencimiento) return;
     const n = diasHasta(q.vencimiento);
-    if (n < 0) avisos.push(['⚠️', `${c.nombre}: la cuota ${q.cuota} venció el ${fechaDMA(q.vencimiento)} (${plata(q.monto)}) y no figura pagada.`]);
-    else if (n <= 7) avisos.push(['🏦', `${c.nombre}: la cuota ${q.cuota} vence ${n === 0 ? 'hoy' : `en ${n} ${n === 1 ? 'día' : 'días'}`} (${fechaDMA(q.vencimiento)}): ${plata(q.monto)}.`]);
+    if (n < 0) avisos.push(['⚠️', `${c.nombre}: la cuota ${q.cuota} venció el ${fechaDMA(q.vencimiento)} (${plata(q.monto)}) y no figura pagada.`, 'prestamos:' + c.codigo]);
+    else if (n <= 7) avisos.push(['🏦', `${c.nombre}: la cuota ${q.cuota} vence ${n === 0 ? 'hoy' : `en ${n} ${n === 1 ? 'día' : 'días'}`} (${fechaDMA(q.vencimiento)}): ${plata(q.monto)}.`, 'prestamos:' + c.codigo]);
   });
   if (app.estado.presupuesto) {
     C.presupuestoVsReal(cuentas(), r, C.presupuestoDelMes(app.estado.presupuesto, mes), mes, '5').filas
       .filter((f) => f.presupuesto && f.diferencia < 0)
-      .forEach((f) => avisos.push([flechaVar(true), `${f.nombre} se pasó del presupuesto de ${nombreMes(mes)} en ${plata(-f.diferencia)}.`]));
+      .forEach((f) => avisos.push([flechaVar(true), `${f.nombre} se pasó del presupuesto de ${nombreMes(mes)} en ${plata(-f.diferencia)}.`, 'presupuesto']));
   }
   // Lo que hace a los libros (mes sin cerrar, revaluar, amortizar, cola) está al lado, en Control de la contabilidad (2.68.0).
-  deudas().forEach((c) => { const v = C.saldoHasta(r, c.codigo, '9999-12'); if (C.centavos(v) > 0) avisos.push(['🧾', `${c.nombre}: quedan ${plata(v)} a pagar.`]); });
+  // Las deudas que tienen facturas se avisan factura por factura (abajo): acá, solo las demás, para no repetir.
+  const conFacturas = new Set((app.estado.vencimientos || []).map((v) => v.deuda));
+  deudas().forEach((c) => { const v = C.saldoHasta(r, c.codigo, '9999-12'); if (C.centavos(v) > 0 && !conFacturas.has(c.codigo)) avisos.push(['🧾', `${c.nombre}: quedan ${plata(v)} a pagar.`, 'cuenta:' + c.codigo]); });
   avisosRecurrentes(avisos);
   avisosFacturas(avisos);
   const sinConc = (app.estado.asientos || []).filter((l) => l.conciliado !== 'si' && (cuenta(l.cuenta) || {}).uso && ['medio', 'tarjeta'].includes(cuenta(l.cuenta).uso)).length;
-  if (sinConc) avisos.push(['☑', `${sinConc} movimientos de bancos y tarjetas sin conciliar en ${nombreMes(mes)}. Revisalos en Movimientos › Mayor.`]);
-  $('#ind-avisos').innerHTML = avisos.map(([i, t]) => `<div class="aviso-item"><span>${i}</span><span>${esc(t)}</span></div>`).join('')
+  if (sinConc) avisos.push(['☑', `${sinConc} movimientos de bancos y tarjetas sin conciliar en ${nombreMes(mes)}.`, 'cuenta:' + ((medios()[0] || {}).codigo || '')]);
+  $('#ind-avisos').innerHTML = avisos.map(([i, t, ir]) => `<div class="aviso-item"${abre(ir)}><span>${i}</span><span>${esc(t)}</span></div>`).join('')
     || '<p class="nota">Nada por ahora. 👌</p>';
 }
 
@@ -4839,7 +4865,6 @@ function conectarEventos() {
     const cats = r ? hojas(r, true).filter((c) => c.codigo !== r) : categoriasGasto().concat(categoriasIngreso());
     $('#f-categoria').innerHTML = opcionesAgrupadas(cats, '', 'Todas las categorías');
   });
-  $('#btn-volver-balance').addEventListener('click', volverAlBalance);
   $('#btn-csv').addEventListener('click', abrirDescargar);
   $('#btn-descartar-precarga').addEventListener('click', () => { limpiarForm(false); toast('Descartado: no se guardó nada.'); });
   $('#form-descargar').addEventListener('submit', descargarAsientos);
@@ -4884,6 +4909,8 @@ function conectarEventos() {
   });
   $('#btn-mayor-todo').addEventListener('click', alternarMayorTodo);
   $('#btn-fijos-todo').addEventListener('click', alternarFijosTodo);
+  $('#btn-rubros-todo').addEventListener('click', alternarRubrosTodo);
+  $('#ind-categorias').addEventListener('toggle', actualizarBotonRubros, true);
   $('#btn-prest-todo').addEventListener('click', alternarPrestamosTodo);
   $('#ind-prestamos').addEventListener('toggle', (e) => { if (e.target.matches('.prest-tarjeta')) actualizarBotonPrestamos(); }, true);
   $('#ind-fijos').addEventListener('toggle', actualizarBotonFijos, true); // toggle no sube: se escucha en la captura

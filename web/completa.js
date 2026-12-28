@@ -500,8 +500,8 @@ function avisosRecurrentes(avisos) {
   recurrentes().filter((a) => !cargadoEnMes(a)).forEach((a) => {
     const f = fechaRecurrente(a, app.mes);
     const n = Math.round((new Date(f + 'T00:00') - new Date(hoy + 'T00:00')) / 86400000);
-    if (n < 0) avisos.push(['🔁', `${a.nombre}: era el día ${Number(a.dia)} y todavía no está cargado (Movimientos › Para confirmar este mes).`]);
-    else if (n <= 3) avisos.push(['🔁', `${a.nombre} ${n === 0 ? 'es hoy' : `es en ${n} ${n === 1 ? 'día' : 'días'}`}${Number(a.monto) ? ` (${plata(a.monto)})` : ''}.`]);
+    if (n < 0) avisos.push(['🔁', `${a.nombre}: era el día ${Number(a.dia)} y todavía no está cargado.`, 'repetidos']);
+    else if (n <= 3) avisos.push(['🔁', `${a.nombre} ${n === 0 ? 'es hoy' : `es en ${n} ${n === 1 ? 'día' : 'días'}`}${Number(a.monto) ? ` (${plata(a.monto)})` : ''}.`, 'repetidos']);
   });
 }
 
@@ -562,19 +562,19 @@ function flujoFondos() {
   recurrentes().filter((a) => !cargadoEnMes(a) && Number(a.monto) && (a.tipo === 'ingreso' || a.tipo === 'gasto')).forEach((a) => {
     const medio = cuenta(a.medio);
     if (a.tipo === 'gasto' && medio && medio.uso === 'tarjeta') return; // va al resumen, no sale plata este mes
-    (a.tipo === 'ingreso' ? entradas : salidas).push({ t: `${a.nombre} (día ${Number(a.dia)})`, v: Number(a.monto) });
+    (a.tipo === 'ingreso' ? entradas : salidas).push({ t: `${a.nombre} (día ${Number(a.dia)})`, v: Number(a.monto), ir: 'repetidos' });
   });
   if (app.estado.tarjetas) {
     tarjetas().forEach((c) => resumenesDe(c).resumenes.forEach((x) => {
       if (x.pendiente > 0 && x.vence && x.vence <= fin && ['a pagar', 'vencido', 'abierto'].includes(x.estado)) {
-        salidas.push({ t: `${c.nombre}, resumen que vence el ${fechaDMA(x.vence)}`, v: x.pendiente });
+        salidas.push({ t: `${c.nombre}, resumen que vence el ${fechaDMA(x.vence)}`, v: x.pendiente, ir: 'tarjetas' });
       }
     }));
   }
   // Facturas a pagar que vencen hasta fin de mes (las vencidas también: siguen sin pagar).
   facturasPendientes().filter((v) => v.vencimiento <= fin).forEach((v) => {
     if (tarjetas().some((c) => c.codigo === v.medio)) return; // se piensa pagar con tarjeta: sale con el resumen
-    salidas.push({ t: `${v.concepto} (vence ${fechaDMA(v.vencimiento)})${v.comparte ? ` · total; tu parte ${plata(miParte(v))}` : ''}`, v: Number(v.monto) || 0 });
+    salidas.push({ t: `${v.concepto} (vence ${fechaDMA(v.vencimiento)})${v.comparte ? ` · total; tu parte ${plata(miParte(v))}` : ''}`, v: Number(v.monto) || 0, ir: 'facturas:' + mesFactura(v) });
   });
   // Facturas compartidas (2.36.3, pedido de la usuaria): la factura sale entera (la pagan ustedes) y la parte de la otra
   // persona vuelve con el reintegro de fin de mes. Ese reintegro es el saldo de la cuenta corriente (lo mismo que arma la
@@ -589,11 +589,12 @@ function flujoFondos() {
         : saldo < 0 ? `Gastos compartidos: neto a devolver vos (saldo de ${nombreCuenta(cod)})`
           : `Gastos compartidos: ${nombreCuenta(cod)} está saldada`,
       v: C.pesos(saldo),
+      ir: 'compensaciones',
     });
   });
   prestamos().filter((c) => C.tipoDe(c.codigo) === 'pasivo' && cronogramaDe(c.codigo).length).forEach((c) => {
     const q = datosPrestamo(c.codigo).proxima;
-    if (q && q.vencimiento && q.vencimiento <= fin) salidas.push({ t: `${c.nombre}, cuota ${q.cuota} (${fechaDMA(q.vencimiento)})`, v: q.monto });
+    if (q && q.vencimiento && q.vencimiento <= fin) salidas.push({ t: `${c.nombre}, cuota ${q.cuota} (${fechaDMA(q.vencimiento)})`, v: q.monto, ir: 'prestamos:' + c.codigo });
   });
   const suma = (xs) => C.pesos(xs.reduce((s, x) => s + C.centavos(x.v), 0));
   const tEnt = suma(entradas);
@@ -605,7 +606,7 @@ function tileFlujo(tile) {
   const f = flujoFondos();
   if (!f) return '';
   return tile('¿Llegamos a fin de mes?', `<span class="${C.centavos(f.final) < 0 ? 'negativo' : ''}">${plata(f.final)}</span>`,
-    `disponible ${plata(f.disponible)} + a cobrar ${plata(f.tEnt)} − a pagar ${plata(f.tSal)}`);
+    C.centavos(f.final) < 0 ? 'no alcanza con lo disponible' : 'quedaría, después de cobrar y pagar', 'flujo');
 }
 
 function renderFlujo() {
@@ -616,16 +617,16 @@ function renderFlujo() {
   if (!f) return;
   // Las tres secciones se despliegan (2.65.0, pedido de la usuaria) y arrancan contraídas, con su total en el título.
   if (!app.flujoAbiertos) app.flujoAbiertos = new Set();
-  const cuentasDisp = medios().map((x) => ({ t: nombreCuenta(x.codigo), v: C.saldoHasta(app.estado.resumen, x.codigo, f.mes) })).filter((x) => C.centavos(x.v));
+  const cuentasDisp = medios().map((x) => ({ t: nombreCuenta(x.codigo), v: C.saldoHasta(app.estado.resumen, x.codigo, f.mes), ir: 'cuenta:' + x.codigo })).filter((x) => C.centavos(x.v));
   const enRojo = cuentasDisp.filter((x) => C.centavos(x.v) < 0).length;
-  const lista = (xs) => xs.length ? xs.map((x) => `<div class="conc-fila"><span>${esc(x.t)}</span><span class="num${C.centavos(x.v) < 0 ? ' negativo' : ''}">${plata(x.v)}</span></div>`).join('') : '<p class="nota">Nada.</p>';
+  const lista = (xs) => xs.length ? xs.map((x) => `<div class="conc-fila"${abre(x.ir)}><span>${esc(x.t)}</span><span class="num${C.centavos(x.v) < 0 ? ' negativo' : ''}">${plata(x.v)}</span></div>`).join('') : '<p class="nota">Nada.</p>';
   const grupo = (clave, titulo, xs, total, ojo = '') => `<details class="flujo-grupo" data-flujo="${clave}"${app.flujoAbiertos.has(clave) ? ' open' : ''}><summary><span>${titulo}${ojo}</span><span class="num">${plata(total)}</span></summary><div class="flujo-lista">${lista(xs)}</div></details>`;
   $('#ind-flujo').innerHTML = `<div class="conc">
     ${grupo('disponible', 'Disponible hoy (efectivo, bancos y billeteras)', cuentasDisp, f.disponible, enRojo ? ` <span class="etiqueta prest-ojo">⚠ ${enRojo} ${enRojo === 1 ? 'cuenta en negativo' : 'cuentas en negativo'}</span>` : '')}
     ${grupo('cobrar', 'Falta cobrar', f.entradas, f.tEnt)}
     ${grupo('pagar', 'Falta pagar', f.salidas, f.tSal)}
     <div class="conc-fila fuerte ${C.centavos(f.final) < 0 ? 'negativo' : ''}"><span>Quedaría a fin de ${MESES[Number(f.mes.slice(5)) - 1]}</span><span class="num">${plata(f.final)}</span></div></div>
-    <p class="nota">${C.centavos(f.final) < 0 ? '⚠ No alcanza: van a necesitar plata de una inversión, un ahorro o un préstamo, o postergar algún pago. ' : ''}Cuenta los movimientos que se repiten (con monto) que todavía no cargaste, los resúmenes de tarjeta y las cuotas de préstamos que vencen este mes. Las facturas compartidas salen por el total (las pagan ustedes) y en Falta cobrar va siempre el saldo de la cuenta corriente con la otra persona (lo que les tiene que devolver, o en negativo lo que le devuelven ustedes), como en Compensaciones. Los gastos que no se repiten no están: sumá un margen.</p>`;
+    <p class="nota">${C.centavos(f.final) < 0 ? '⚠ No alcanza: van a necesitar plata de una inversión, un ahorro o un préstamo, o postergar algún pago. ' : ''}Los gastos que no se repiten no están: sumá un margen.</p>`;
   actualizarBotonFlujo();
 }
 
@@ -1801,10 +1802,11 @@ function avisosFacturas(avisos) {
   facturasPendientes().forEach((v) => {
     const n = diasHasta(v.vencimiento);
     const m = Number(v.monto) ? ` (${plata(v.monto)})` : '';
-    if (debitoAConfirmar(v)) { avisos.push(['🏦', `Débito de ${v.concepto}${m} del ${fechaDMA(v.vencimiento)} en ${nombreCuenta(v.medio)}: confirmalo en A pagar cuando lo veas en el extracto.`]); return; }
-    if (v.debito === 'si') { if (n <= 3) avisos.push(['🏦', `${v.concepto}${m} se debita ${n === 0 ? 'hoy' : `en ${n} ${n === 1 ? 'día' : 'días'}`} de ${nombreCuenta(v.medio)}: que haya saldo.`]); return; }
-    if (n < 0) avisos.push(['🧾', `${v.concepto}${m} venció el ${fechaDMA(v.vencimiento)} y no está pagada (Movimientos › Facturas a pagar).`]);
-    else if (n <= 3) avisos.push(['🧾', `${v.concepto}${m} ${n === 0 ? 'vence hoy' : `vence en ${n} ${n === 1 ? 'día' : 'días'}`}.`]);
+    const ir = 'facturas:' + mesFactura(v);
+    if (debitoAConfirmar(v)) { avisos.push(['🏦', `Débito de ${v.concepto}${m} del ${fechaDMA(v.vencimiento)} en ${nombreCuenta(v.medio)}: confirmalo cuando lo veas en el extracto.`, ir]); return; }
+    if (v.debito === 'si') { if (n <= 3) avisos.push(['🏦', `${v.concepto}${m} se debita ${n === 0 ? 'hoy' : `en ${n} ${n === 1 ? 'día' : 'días'}`} de ${nombreCuenta(v.medio)}: que haya saldo.`, ir]); return; }
+    if (n < 0) avisos.push(['🧾', `${v.concepto}${m} venció el ${fechaDMA(v.vencimiento)} y no está pagada.`, ir]);
+    else if (n <= 3) avisos.push(['🧾', `${v.concepto}${m} ${n === 0 ? 'vence hoy' : `vence en ${n} ${n === 1 ? 'día' : 'días'}`}.`, ir]);
   });
 }
 
@@ -1819,7 +1821,7 @@ function controlFacturas(add) {
     const saldo = C.centavos(C.saldoHasta(app.estado.resumen, c, '9999-12'));
     const ok = saldo === porDeuda[c];
     add(ok, ok ? `${nombreCuenta(c)}: el saldo coincide con las facturas sin pagar (${plata(C.pesos(saldo))}).`
-      : `${nombreCuenta(c)} tiene un saldo de ${plata(C.pesos(saldo))} y las facturas sin pagar suman ${plata(C.pesos(porDeuda[c]))}: revisá si hay un movimiento cargado a mano en esa cuenta.`);
+      : `${nombreCuenta(c)} tiene un saldo de ${plata(C.pesos(saldo))} y las facturas sin pagar suman ${plata(C.pesos(porDeuda[c]))}: revisá si hay un movimiento cargado a mano en esa cuenta.`, null, 'cuenta:' + c);
   });
 }
 
@@ -1892,7 +1894,7 @@ function controlesSalud() {
   const mes = app.mes;
   const hoy = hoyIso();
   const out = [];
-  const add = (ok, texto, lista) => out.push([ok, texto, lista]);
+  const add = (ok, texto, lista, ir) => out.push([ok, texto, lista, ir]);
   const t = totalesSumas(filasSumasSaldos(mes));
   add(t.cuadra, t.cuadra ? 'Balance de sumas y saldos: Debe = Haber y saldos deudores = acreedores.' : 'El balance de sumas y saldos no cuadra: hay un asiento desbalanceado. Avisanos, es un error.');
   const p = C.patrimonio(r, mes);
@@ -1901,19 +1903,19 @@ function controlesSalud() {
   add(e.cuadra, e.cuadra ? 'La evolución del patrimonio neto llega al patrimonio del estado patrimonial.' : 'La evolución del patrimonio neto no llega al patrimonio del estado patrimonial.');
   const sinCerrar = [...new Set(Object.values(r).flatMap((x) => Object.keys(x)))]
     .filter((m) => /^\d{4}-\d{2}$/.test(m) && m < hoy.slice(0, 7) && !mesCerrado(m)).sort();
-  add(!sinCerrar.length, sinCerrar.length ? `Meses anteriores sin cerrar: ${sinCerrar.map((m) => nombreMes(m)).join(', ')}. Cerrarlos deja los números firmes.` : 'Los meses anteriores están cerrados.');
+  add(!sinCerrar.length, sinCerrar.length ? `Meses anteriores sin cerrar: ${sinCerrar.map((m) => nombreMes(m)).join(', ')}. Cerrarlos deja los números firmes.` : 'Los meses anteriores están cerrados.', null, 'cierres');
   const negativos = medios().filter((c) => C.centavos(C.saldoHasta(r, c.codigo, mes)) < 0);
   add(!negativos.length, negativos.length ? (negativos.length === 1 ? 'Una cuenta con saldo negativo' : `${negativos.length} cuentas con saldo negativo`) + ', que no puede ser salvo un descubierto. Suele faltar el saldo inicial (Ajustes › Datos › Empezar a registrar desde un mes) o cargar una entrada:' : 'Ningún medio de pago tiene saldo negativo.',
-    negativos.length ? negativos.map((c) => [c.nombre, C.saldoHasta(r, c.codigo, mes)]) : undefined);
+    negativos.length ? negativos.map((c) => [c.nombre, C.saldoHasta(r, c.codigo, mes), 'cuenta:' + c.codigo]) : undefined);
   const aFavor = tarjetas().filter((c) => C.centavos(C.saldoHasta(r, c.codigo, mes)) < 0);
   if (aFavor.length) add(false, `Tarjetas con saldo a favor (¿un pago duplicado o una compra sin cargar?): ${aFavor.map((c) => c.nombre).join(', ')}.`);
   const limite = new Date(Date.parse(hoy + 'T00:00') - 60 * 86400000).toISOString().slice(0, 10);
   const viejas = (app.estado.pendientesConciliar || []).filter((l) => String(l.fecha) < limite);
-  if (app.estado.pendientesConciliar) add(!viejas.length, viejas.length ? `${viejas.length} movimientos de bancos y tarjetas de hace más de 60 días sin conciliar: revisalos contra el extracto (Mayor › Conciliar con el extracto).` : 'No hay movimientos sin conciliar de hace más de 60 días.');
+  if (app.estado.pendientesConciliar) add(!viejas.length, viejas.length ? `${viejas.length} movimientos de bancos y tarjetas de hace más de 60 días sin conciliar: revisalos contra el extracto (Mayor › Conciliar con el extracto).` : 'No hay movimientos sin conciliar de hace más de 60 días.', null, 'cuenta:' + ((viejas[0] || {}).cuenta || ''));
   const sinVida = bienesSinVida();
   if (sinVida.length) add(false, `Algunos bienes se amortizan y estos no, porque no tienen vida útil (está bien si es un terreno o si ya no lo tienen): ${sinVida.map((b) => b.nombre).join(', ')}.`);
   if (calculoAmortizacion(mes).length) add(amortizadoEn(mes), amortizadoEn(mes) ? `${nombreMes(mes)} tiene la amortización cargada.` : `Falta la amortización de ${nombreMes(mes)} (Balance › Amortizar bienes de uso).`);
-  if (cuentasEnMoneda().length) add(revaluadoEn(mes), revaluadoEn(mes) ? `Las cuentas en moneda extranjera están revaluadas en ${nombreMes(mes)}.` : `Falta revaluar las cuentas en dólares y euros en ${nombreMes(mes)}.`);
+  if (cuentasEnMoneda().length) add(revaluadoEn(mes), revaluadoEn(mes) ? `Las cuentas en moneda extranjera están revaluadas en ${nombreMes(mes)}.` : `Falta revaluar las cuentas en dólares y euros en ${nombreMes(mes)}.`, null, 'balance');
   const aCobrar = creditos().filter((c) => C.centavos(C.saldoHasta(r, c.codigo, mes)) < 0);
   if (aCobrar.length) add(false, `Créditos con saldo negativo (se cobró más de lo devengado): ${aCobrar.map((c) => c.nombre).join(', ')}.`);
   controlFacturas(add);
@@ -1931,7 +1933,7 @@ function renderSalud() {
   const bien = cs.filter((c) => c[0]);
   const antes = $('#salud-lista .salud-bien');
   const abierto = antes && antes.open;
-  const fila = ([ok, t, lista]) => `<div class="aviso-item"><span>${ok ? '✓' : '⚠️'}</span><span>${esc(t)}${lista ? `<ul class="lista-simple">${lista.map(([n, v]) => `<li><span>${esc(n)}</span><span class="num negativo">${plata(v)}</span></li>`).join('')}</ul>` : ''}</span></div>`;
+  const fila = ([ok, t, lista, ir]) => `<div class="aviso-item"${ok || lista ? '' : abre(ir)}><span>${ok ? '✓' : '⚠️'}</span><span>${esc(t)}${lista ? `<ul class="lista-simple">${lista.map(([n, v, ir2]) => `<li${abre(ir2)}><span>${esc(n)}</span><span class="num negativo">${plata(v)}</span></li>`).join('')}</ul>` : ''}</span></div>`;
   const r = $('#salud-resumen');
   r.textContent = mal.length ? `⚠ ${mal.length} para revisar` : '✓ todo en orden';
   r.classList.toggle('prest-ojo', mal.length > 0);

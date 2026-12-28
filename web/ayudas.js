@@ -42,7 +42,7 @@ const AYUDAS_CTX = {
   },
   flujo: {
     t: '¿Llegamos a fin de mes?',
-    x: 'Compara la plata disponible (efectivo, bancos y billeteras) con lo que falta cobrar y lo que falta pagar este mes: facturas, resúmenes de tarjeta, cuotas de préstamos y movimientos que se repiten. Cuenta plata que entra y sale, no el resultado del mes.',
+    x: 'Compara la plata disponible (efectivo, bancos y billeteras) con lo que falta cobrar y lo que falta pagar este mes: facturas, resúmenes de tarjeta, cuotas de préstamos y movimientos que se repiten. Las facturas compartidas van por el total, y lo que te devuelve la otra persona está en Falta cobrar. Cuenta plata que entra y sale, no el resultado del mes.',
     tema: 'fondos',
   },
   tarjetas: {

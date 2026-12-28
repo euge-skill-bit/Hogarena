@@ -46,6 +46,13 @@ El PIN lo define la primera persona que escribe uno.` },
 - **Volver al inicio:** tocá el logo o el nombre Hogareña. Te lleva a la Planilla del mes de hoy, sin filtros.
 - **Cambiar de mes:** usá las flechas ‹ › o tocá el nombre del mes para abrir el calendario. **Ir a este mes** vuelve al actual.
 - **En el calendario:** un punto marca los meses con movimientos y un candado, los cerrados.
+## Del resumen al detalle
+Lo que lleva un **›** se puede tocar y te muestra de dónde sale.
+| Un cuadro de Indicadores | La tarjeta o pantalla con el detalle
+| Un aviso | Lo que hay que resolver: la factura, el resumen, la cuota
+| Un gasto o rubro | Sus movimientos del mes
+| Una cuenta | Su Mayor
+Arriba aparece **‹ Volver a…**, que te deja en el mismo lugar.
 ## Ver todo el año junto
 En el calendario tocá **Ver todo 2026**. La Planilla, el Diario y el Mayor muestran de enero a diciembre (en el año en curso, hasta hoy), con los filtros y la descarga de siempre.
 Es solo para consultar. Para cargar, corregir o conciliar, tocá **Volver al mes**.
