@@ -285,7 +285,7 @@ main { max-width: 1760px; margin: 0 auto; padding: 8px 28px 40px; }
 .grupo-saldos { font-size: 12px; font-weight: 700; color: var(--texto); text-transform: uppercase; margin-top: 14px; padding: 6px 0; border-bottom: 1px solid var(--borde); display: flex; justify-content: space-between; gap: 10px; letter-spacing: .3px; }
 
 /* ───── Indicadores ───── */
-.ind-arriba { display: grid; grid-template-columns: 1.2fr 2fr; gap: var(--hueco); }
+.ind-arriba { display: grid; grid-template-columns: minmax(220px, 1fr) minmax(0, 3.6fr); gap: var(--hueco); }
 .hero { background: var(--acento-fondo, var(--acento)); color: #fff; border-radius: var(--radio); padding: 20px; display: flex; flex-direction: column; gap: 6px; justify-content: center; }
 .hero .etiqueta-hero { font-size: 13px; opacity: .85; }
 .hero .valor-hero { font-size: 34px; font-weight: 700; letter-spacing: -.5px; }
@@ -1402,3 +1402,16 @@ span.fl-caja.fl-caja { position: relative; display: inline; color: inherit; font
 .lf-op[aria-selected="true"] small { color: inherit; }
 .lf-op mark { background: none; color: inherit; font-weight: 700; text-decoration: underline; text-underline-offset: 2px; }
 .lf-nada { padding: 10px 8px; color: var(--suave); font-size: 13.5px; }
+
+/* Indicadores, orden nuevo (2.67.0, pedido de la usuaria): ganancia angosta y "Gastos fijos y variables" con los cuadros */
+#ind-tiles { display: contents; }
+@media (min-width: 761px) { .ind-tiles { grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); } .ind-medio .infl-grilla { grid-template-columns: 1fr 1fr; } }
+#ind-fijos-sec { min-width: 0; padding: 16px; }
+#ind-fijos-sec .tarjeta-cabeza { margin-bottom: 4px; }
+#ind-fijos-sec h2 { font-size: 15px; }
+#btn-fijos-todo { min-height: 36px; padding: 0 12px; font-size: 13px; }
+#ind-fijos .fijos-detalle { max-height: 260px; }
+#ind-fijos .fijos-grupo > summary { min-height: 36px; }
+.hero { container-type: inline-size; }
+.hero .valor-hero { white-space: nowrap; font-size: clamp(18px, 10.5cqi, 34px); }
+@media (max-width: 760px) { #btn-fijos-todo, #ind-fijos .fijos-grupo > summary { min-height: 44px; } }

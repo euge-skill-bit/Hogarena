@@ -2,7 +2,7 @@
 // App web sin compilación: habla con un Apps Script pegado a una planilla de Google Sheets.
 'use strict';
 
-const VERSION = '2.66.0';
+const VERSION = '2.67.0';
 // Versión mínima del script que esta app necesita (la manda `estado`).
 const VERSION_SCRIPT = 33;
 const LS_CONFIG = 'hog.config';
@@ -2790,7 +2790,7 @@ function renderIndicadores() {
   hero.classList.toggle('perdida', res < 0);
   hero.innerHTML = `<span class="etiqueta-hero">${res >= 0 ? 'Ganancia' : 'Pérdida'} de ${nombreMes(mes)}</span>
     <span class="valor-hero">${plata(res)}</span>
-    <span class="detalle-hero">${ing ? `Ahorraron el ${ahorro}% de los ingresos` : 'Todavía no hay ingresos cargados este mes'}</span>`;
+    <span class="detalle-hero">${ing ? (res >= 0 ? `Ahorraron el ${ahorro} % de los ingresos` : `Gastaron un ${-ahorro} % más de lo que ingresó`) : 'Todavía no hay ingresos cargados este mes'}</span>`;
   const anteriores = C.mesesHasta(C.mesAnterior(mes), 6);
   // Promedio solo de los meses que tienen gastos cargados.
   const conGasto = anteriores.map((m) => C.saldoDelMes(r, '5', m)).filter((v) => v > 0);
@@ -2934,6 +2934,18 @@ function alternarFijosTodo() {
 function renderFijos() {
   dibujarFijos();
   actualizarBotonFijos();
+  acomodarFijos();
+}
+
+/** Gastos fijos y variables va con los cuadros de arriba y ocupa las columnas que quedan libres en la última fila (2.67.0, pedido de la usuaria). */
+let midiendoCuadros = null;
+function acomodarFijos() {
+  const caja = $('#ind-cuadros');
+  const cols = getComputedStyle(caja).gridTemplateColumns.split(' ').filter((x) => parseFloat(x) > 0);
+  const libres = cols.length - ($('#ind-tiles').children.length % cols.length);
+  const ancho = libres * (parseFloat(cols[0]) + 14);
+  $('#ind-fijos-sec').style.gridColumn = ancho >= 300 && libres < cols.length ? `span ${libres}` : '1 / -1';
+  if (!midiendoCuadros) { midiendoCuadros = new ResizeObserver(() => { if (app.vista === 'indicadores') acomodarFijos(); }); midiendoCuadros.observe(caja); }
 }
 
 function dibujarFijos() {
