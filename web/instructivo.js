@@ -67,7 +67,7 @@ En cualquier lista, parate encima y escribí algunas letras de cualquier parte d
 | Esc | Cierra sin cambiar nada
 No importan los acentos ni las mayúsculas. Con el mouse, un clic abre la lista completa. En el celular se usa la lista del teléfono.
 ## Actualizar la app
-Cuando sale una versión nueva, aparece **Actualizar** resaltado: al lado de Ayuda en la PC, abajo a la izquierda en el celular. Tocalo: se recarga y te deja en la misma pantalla.
+Cuando sale una versión nueva, aparece **Actualizar** resaltado: a la derecha de Ayuda en la PC, abajo a la izquierda en el celular. Tocalo: se recarga y te deja en la misma pantalla.
 En la PC el ícono está siempre, por si querés buscar si hay algo nuevo. La versión que tenés figura abajo a la izquierda.
 ## Qué significa cada ícono
 | ↘ naranja | Gasto
