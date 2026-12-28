@@ -511,6 +511,17 @@ Un auto o una casa siguen siendo de ustedes. La plata cambia de forma, pero el p
 ## ¿Dónde lo veo?
 En **Balance › Saldos de cuentas**, en el grupo Bienes de uso. No suma al Disponible, pero sí al Activo.
 Si tenías una cuenta "Bienes" suelta y sin movimientos, la app ofrece convertirla en el grupo.
+## Lo vendimos o lo entregamos en parte de pago
+1. En **Ajustes › 1 Activo**, tocá ⋯ en el bien y elegí **Vender o dar de baja**.
+2. Elegí qué pasó, la fecha y cuánto recibieron.
+3. Mirá la vista previa y tocá **Cargar**.
+Solo la **diferencia** con el valor registrado es ganancia o pérdida. El resto es un bien que se convirtió en plata.
+| Entregado en parte de pago | Elegí el bien nuevo y el valor que te reconocieron. Lo que pagaste aparte va como Transferencia al bien nuevo
+| Lo cobran después | Elegí un crédito a cobrar en lugar del banco
+| Se perdió o lo regalaron | Todo su valor registrado es pérdida. Lo que pague el seguro se carga como Ingreso
+Después, si no lo vas a usar más, dale de baja a la cuenta con ⋯ › **Dar de baja**.
+! No lo cargues como Ingreso: contaría toda la venta como ganancia y el bien seguiría figurando.
+= Lo recibido (Debe) + amortización acumulada (Debe) + pérdida (Debe) / bien, a valor de origen (Haber) + ganancia (Haber). Como la app no ajusta por inflación, si pasaron años la ganancia incluye el aumento general de precios.
 ## Amortización (opcional)
 Un bien pierde valor con los años y ese desgaste es un gasto. En una casa se puede no llevarlo: los bienes quedan a su valor de compra y la app no lo pide.
 Si querés llevarla:

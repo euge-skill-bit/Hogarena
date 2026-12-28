@@ -341,7 +341,7 @@ details.tarjeta[open] > summary { margin-bottom: 10px; }
 .clas-herramientas input[type=search] { flex: 1 1 240px; min-height: 44px; }
 .interruptor { flex-direction: row; align-items: center; gap: 8px; min-height: 44px; font-size: 14px; color: var(--texto, inherit); }
 .interruptor input { width: 20px; height: 20px; }
-.clas-grilla { display: grid; grid-template-columns: 1fr; gap: 10px; }
+.clas-grilla { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
 .clas { border: 1px solid var(--borde); border-radius: 10px; padding: 4px 12px 10px; }
 .clas > summary { list-style: none; cursor: pointer; display: flex; align-items: center; min-height: 44px; }
 .clas > summary::-webkit-details-marker { display: none; }
@@ -1564,3 +1564,4 @@ button.hero:hover { filter: brightness(1.06); }
   .cabecera { padding-left: 10px; padding-right: 10px; gap: 4px; }
   .mes-boton { padding-inline: 4px; }
 }
+@media (max-width: 760px) { .clas-fila.grupo :is(.contador, .chip-uso) { display: none; } } /* en el celular, el lugar es para el nombre del rubro */

@@ -532,6 +532,20 @@ prueba('factura compartida: el gasto propio es solo la categoría', () => {
   ver('otro importe', mov('n', '2026-12-10', 'Súper', 5000.01), 'Ana', '');
   ver('es el mismo que se edita', mov('a', '2026-12-10', 'Súper', 5000), 'Ana', '');
 }
+// Venta, entrega o baja de un bien (2.74.0)
+{
+  const ver = (que, datos, esperado) => {
+    const ls = C.lineasBajaBien(Object.assign({ bien: '1.2.1', reg: '', acumulada: 0, destino: '1.1.2', ganancia: '4.5', perdida: '5.8' }, datos));
+    const r = ls.map((l) => `${l.cuenta} ${l.debe}/${l.haber}`).join(', ');
+    if (r !== esperado || !C.balanceado(ls)) { console.error(`✗ bien: ${que}: dio "${r}"`); process.exit(1); }
+  };
+  ver('venta con ganancia', { origen: 1000, recibido: 1200.5 }, '1.1.2 1200.5/0, 1.2.1 0/1000, 4.5 0/200.5');
+  ver('venta con pérdida', { origen: 1000, recibido: 700 }, '1.1.2 700/0, 5.8 300/0, 1.2.1 0/1000');
+  ver('al valor registrado', { origen: 1000, recibido: 1000 }, '1.1.2 1000/0, 1.2.1 0/1000');
+  ver('con amortización', { origen: 1000, reg: '1.2.2', acumulada: 400, recibido: 700 }, '1.1.2 700/0, 1.2.2 400/0, 1.2.1 0/1000, 4.5 0/100');
+  ver('baja sin recibir nada', { origen: 1000, reg: '1.2.2', acumulada: 400, recibido: 0 }, '1.2.2 400/0, 5.8 600/0, 1.2.1 0/1000');
+  ver('baja del todo amortizado', { origen: 1000, reg: '1.2.2', acumulada: 1000, recibido: 0 }, '1.2.2 1000/0, 1.2.1 0/1000');
+}
 // La versión de la app tiene que ser la misma en app.js y en sw.js: de eso depende el botón Actualizar (2.71.0).
 {
   const leer = (f) => require('fs').readFileSync(require('path').join(__dirname, '..', 'web', f), 'utf8');

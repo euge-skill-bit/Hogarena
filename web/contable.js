@@ -632,6 +632,24 @@
     return [{ cuenta: perdida, debe: pesos(-dif), haber: 0 }, { cuenta, debe: 0, haber: pesos(-dif) }];
   }
 
+  /**
+   * Venta, entrega en parte de pago o baja de un bien de uso (2.74.0). Sale el bien por su valor de origen (H) y su amortización acumulada (D);
+   * entra lo recibido (D). La diferencia contra el valor residual (origen − amortización) va a resultados: ganancia (4.x, H) o pérdida (5.x, D).
+   */
+  function lineasBajaBien({ bien, origen, reg, acumulada, destino, recibido, ganancia, perdida }) {
+    const o = centavos(origen);
+    const a = reg ? Math.max(0, centavos(acumulada)) : 0;
+    const r = centavos(recibido);
+    const dif = r - (o - a);
+    const ls = [];
+    if (r) ls.push({ cuenta: destino, debe: pesos(r), haber: 0 });
+    if (a) ls.push({ cuenta: reg, debe: pesos(a), haber: 0 });
+    if (dif < 0) ls.push({ cuenta: perdida, debe: pesos(-dif), haber: 0 });
+    ls.push({ cuenta: bien, debe: 0, haber: pesos(o) });
+    if (dif > 0) ls.push({ cuenta: ganancia, debe: 0, haber: pesos(dif) });
+    return ls;
+  }
+
   // ───────────── Inflación ─────────────
   // Índice de precios (IPC del INDEC, nivel general nacional) por mes. Los meses sin dato oficial todavía
   // se pueden completar a mano con la inflación mensual en %.
@@ -803,7 +821,7 @@
   const api = {
     TIPOS, CUENTA_INICIAL, ARQUEO_SOBRANTE, ARQUEO_FALTANTE,
     centavos, pesos, tipoDe, rubroDe, padreDe, saldoNatural,
-    armarLineas, leerLineas, balanceado, lineasApertura, lineasArqueo, lineasArqueoMoneda, posiblesRepetidos,
+    armarLineas, leerLineas, balanceado, lineasApertura, lineasArqueo, lineasArqueoMoneda, lineasBajaBien, posiblesRepetidos,
     movimientoMes, saldoHasta, saldoDelMes, mesAnterior, mesSiguiente, mesesHasta,
     resultado, resultadoHasta, patrimonio, balance, mayor, agrupar, sumasHasta,
     fechaDia, mesResumen, vencimientoResumen, cantidadCuotas, cuotasDe, resumenFijo, resumenesTarjeta, gastosPorCuota, fechasResumen, mesResumenDe,

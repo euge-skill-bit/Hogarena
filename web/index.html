@@ -689,6 +689,26 @@
     </form>
   </dialog>
 
+  <dialog id="dlg-bien" class="dialogo">
+    <form method="dialog" class="dlg-cuerpo" id="form-bien">
+      <div class="dlg-cabeza"><h2 id="bien-titulo">Vender o dar de baja</h2><button type="button" class="icono" data-cerrar aria-label="Cerrar">×</button></div>
+      <p class="nota" id="bien-valor"></p>
+      <div class="dos">
+        <label>¿Qué pasó?<select id="bien-que"><option value="entrega">Lo entregamos en parte de pago</option><option value="baja">Lo perdimos, regalamos o se rompió</option><option value="venta" selected>Lo vendimos</option></select></label>
+        <label>Fecha<input id="bien-fecha" type="date" required></label>
+      </div>
+      <label id="bien-campo-destino"><span id="bien-lbl-destino">¿Dónde entró la plata?</span><select id="bien-destino"></select></label>
+      <div class="dos" id="bien-campos-moneda" hidden>
+        <label><span id="bien-lbl-orig">Monto en US$</span><input id="bien-orig" inputmode="decimal"></label>
+        <label>Cotización<input id="bien-cotiz" inputmode="decimal"></label>
+      </div>
+      <label id="bien-campo-monto"><span id="bien-lbl-monto">Precio de venta</span><input id="bien-monto" inputmode="decimal" placeholder="$ 0,00"></label>
+      <div class="tabla-caja" id="bien-vista" hidden><table class="tabla"><thead><tr><th>Cuenta</th><th class="num">Debe</th><th class="num">Haber</th></tr></thead><tbody id="bien-lineas"></tbody></table></div>
+      <p id="bien-resultado" role="status"></p>
+      <div class="botones fin"><button type="button" data-cerrar class="secundario">Cancelar</button><button value="ok" class="primario" id="bien-ok">Cargar</button></div>
+    </form>
+  </dialog>
+
   <dialog id="dlg-conciliacion" class="dialogo ancho">
     <form method="dialog" class="dlg-cuerpo">
       <div class="dlg-cabeza"><h2 id="conc-titulo">Conciliación</h2><button type="button" class="icono" data-cerrar aria-label="Cerrar">×</button></div>

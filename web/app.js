@@ -2,7 +2,7 @@
 // App web sin compilación: habla con un Apps Script pegado a una planilla de Google Sheets.
 'use strict';
 
-const VERSION = '2.73.1';
+const VERSION = '2.74.0';
 // Versión mínima del script que esta app necesita (la manda `estado`).
 const VERSION_SCRIPT = 33;
 const LS_CONFIG = 'hog.config';
@@ -772,6 +772,12 @@ function describirAsiento(a) {
       const otra = a.lineas.find((l) => l !== dif);
       r.categoria = otra ? nombreCuenta(otra.cuenta) : '';
       r.signo = dif && dif.cuenta === C.ARQUEO_FALTANTE ? 'gasto' : 'ingreso';
+    } else if (bajaDeBien(a)) {
+      // Venta o baja de un bien (2.74.0): se muestra el bien, dónde entró lo recibido y cuánto fue.
+      const recibido = a.lineas.find((l) => C.centavos(l.debe) && C.tipoDe(l.cuenta) === 'activo' && !(cuenta(l.cuenta) || {}).regulariza);
+      r.rubro = NOMBRE_BIENES; r.categoria = nombreCuenta(bajaDeBien(a).cuenta);
+      r.medio = recibido ? nombreCuenta(recibido.cuenta) : '';
+      if (recibido) r.monto = Number(recibido.debe);
     } else {
       r.categoria = a.lineas.length + ' cuentas';
     }
@@ -4142,6 +4148,7 @@ function abrirMenuCuenta(boton) {
     <button type="button" role="menuitem" data-editar-cuenta="${c.codigo}"><span class="mt"><span class="mi mi-editar" aria-hidden="true">✎</span>Modificar</span><small>Cambiar el nombre${c.uso === 'tarjeta' ? ', el cierre o el vencimiento' : ''}</small></button>
     <button type="button" role="menuitem" data-baja="${c.codigo}">${on ? '<span class="mt"><span class="mi mi-anular" aria-hidden="true">⊘</span>Dar de baja</span><small>Se oculta al cargar; no se pierde nada</small>' : '<span class="mt"><span class="mi mi-agregar" aria-hidden="true">↺</span>Volver a activar</span><small>Vuelve a aparecer al cargar</small>'}</button>
     ${puedeSaldoInicial(c) ? `<button type="button" role="menuitem" data-saldo-inicial="${c.codigo}"><span class="mt"><span class="mi mi-agregar" aria-hidden="true">⊕</span>Saldo inicial</span><small>Lo que tenía${C.tipoDe(c.codigo) === 'pasivo' ? ' de deuda' : ''} cuando empezaste a registrarla</small></button>` : ''}
+    ${c.uso === 'bien' && esHoja(c.codigo) && valorBien(c.codigo).origen > 0 ? `<button type="button" role="menuitem" data-vender-bien="${c.codigo}"><span class="mt"><span class="mi mi-anular" aria-hidden="true">⇄</span>Vender o dar de baja</span><small>Venta, entrega en parte de pago, pérdida o regalo</small></button>` : ''}
     ${c.uso === 'bien' && Number(c.vida) > 0 && !cuentas().some((x) => x.regulariza === c.codigo) ? `<button type="button" role="menuitem" data-crear-amort="${c.codigo}"><span class="mt"><span class="mi mi-agregar" aria-hidden="true">＋</span>Crear su amortización acumulada</span><small>La regularizadora del bien, para cargar lo amortizado antes de empezar</small></button>` : ''}
     ${usoConInstrumentos(c) && esHoja(c.codigo) && hayInstrumentos() ? `<button type="button" role="menuitem" data-instrumentos="${c.codigo}"><span class="mt"><span class="mi mi-agregar" aria-hidden="true">💳</span>Instrumentos de pago</span><small>${c.uso === 'tarjeta' ? 'Débitos automáticos que se cargan a esta tarjeta' : 'Tarjeta de débito, débito automático… de esta cuenta'}</small></button>` : ''}
     ${c.uso === 'prestamo' ? `<button type="button" role="menuitem" data-cronograma="${c.codigo}"><span class="mt"><span class="mi mi-datos" aria-hidden="true">📅</span>Cronograma de cuotas</span><small>Vencimiento y monto de cada cuota, como te lo dio el banco</small></button>` : ''}

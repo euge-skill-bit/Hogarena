@@ -2759,6 +2759,15 @@ function avisosAlCargar(datos, antes, fondeo) {
     out.push({ titulo: 'La fecha todavía no llegó', texto: `La fecha es ${fechaDMA(datos.fecha)} y todavía no llegó. Un movimiento se registra cuando pasa: cargado antes, el saldo de hoy no va a coincidir con el real.${datos.tipo === 'gasto' ? ' Si es algo que vence, anotalo en Movimientos › A pagar.' : ''}` });
   }
 
+  // Un bien que sale por Transferencia a otro valor que el registrado: la diferencia quedaría en la cuenta del bien (2.74.0).
+  const sale = datos.tipo === 'transferencia' && cambio && datos.lineas.find((l) => C.centavos(l.haber) && (cuenta(l.cuenta) || {}).uso === 'bien');
+  if (sale && !antes) {
+    const v = valorBien(sale.cuenta);
+    if (v.origen > 0 && C.centavos(sale.haber) !== v.origen) {
+      out.push({ titulo: '¿Vendieron el bien?', texto: `${nombreCuenta(sale.cuenta)} está registrado en ${plata(C.pesos(v.origen))} y sale por ${plata(sale.haber)}: la diferencia quedaría en la cuenta del bien y no llegaría al resultado. Para venderlo o entregarlo usá Ajustes › menú ⋯ del bien › Vender o dar de baja.` });
+    }
+  }
+
   // Cuentas de plata que este movimiento deja por debajo de cero. Las que ya estaban en negativo no se repiten acá: las muestra el Control.
   const cambios = {};
   const sumar = (lineas, signo) => lineas.forEach((l) => {
@@ -2778,3 +2787,129 @@ function avisosAlCargar(datos, antes, fondeo) {
   });
   return out;
 }
+
+// ───────────────────────── Vender, entregar o dar de baja un bien de uso (2.74.0) ─────────────────────────
+
+const NOMBRE_BIEN_GANANCIA = 'Resultado por venta de bienes (ganancia)';
+const NOMBRE_BIEN_PERDIDA = 'Resultado por venta o baja de bienes (pérdida)';
+
+/** Valor registrado del bien al fin de `mes` (o el actual), en centavos: origen, amortización acumulada y residual. */
+function valorBien(codigo, mes = '9999-12') {
+  const r = (app.estado && app.estado.resumen) || {};
+  const reg = cuentas().find((c) => c.regulariza === codigo);
+  const origen = C.centavos(C.saldoHasta(r, codigo, mes));
+  const acum = reg ? Math.max(0, -C.centavos(C.saldoHasta(r, reg.codigo, mes))) : 0;
+  return { origen, acum, residual: origen - acum, reg: reg ? reg.codigo : '' };
+}
+
+/** La línea del bien, si el asiento es una venta o baja cargada desde acá. */
+function bajaDeBien(a) {
+  if (a.tipo !== 'ajuste' || a.origen !== 'sistema') return null;
+  return a.lineas.find((l) => C.centavos(l.haber) && (cuenta(l.cuenta) || {}).uso === 'bien') || null;
+}
+
+/** Lee el diálogo: { lineas, error, dif… }. Las cuentas de resultado que todavía no existen van con su nombre. */
+function leerBajaBien(codigo) {
+  const que = $('#bien-que').value;
+  const fecha = $('#bien-fecha').value;
+  const destino = que === 'baja' ? '' : $('#bien-destino').value;
+  const moneda = destino ? monedaDe(destino) : '';
+  const orig = moneda ? leerMonto($('#bien-orig').value) : 0;
+  const cotiz = moneda ? leerMonto($('#bien-cotiz').value) : 0;
+  const recibido = que === 'baja' ? 0 : moneda ? (orig > 0 && cotiz > 0 ? C.aPesos(orig, cotiz) : 0) : leerMonto($('#bien-monto').value);
+  const v = valorBien(codigo, fecha ? fecha.slice(0, 7) : undefined);
+  const r = { que, fecha, destino, moneda, orig, cotiz, recibido, v, error: '' };
+  if (!fecha) r.error = 'Falta la fecha';
+  else if (fecha > hoyIso()) r.error = 'La fecha todavía no llegó: cargalo el día que pase.';
+  else if (mesCerrado(fecha.slice(0, 7))) r.error = `${nombreMes(fecha.slice(0, 7))} está cerrado: usá una fecha de un mes abierto.`;
+  else if (v.origen <= 0) r.error = 'A esa fecha el bien no tiene valor registrado: revisá la compra o el saldo inicial.';
+  else if (que !== 'baja' && !destino) r.error = que === 'entrega' ? 'Elegí el bien que recibieron' : 'Elegí dónde entró la plata';
+  else if (que !== 'baja' && !(recibido > 0)) r.error = moneda ? 'Falta el monto o la cotización' : que === 'entrega' ? 'Falta el valor que te reconocieron' : 'Falta el precio de venta';
+  const cta = (raiz, nombre) => (hijos(raiz).find((x) => x.nombre === nombre && activaSola(x)) || {}).codigo || '';
+  r.ganancia = cta('4', NOMBRE_BIEN_GANANCIA);
+  r.perdida = cta('5', NOMBRE_BIEN_PERDIDA);
+  r.dif = C.centavos(recibido) - v.residual;
+  r.armar = (ganancia, perdida) => C.lineasBajaBien({ bien: codigo, origen: C.pesos(v.origen), reg: v.reg, acumulada: C.pesos(v.acum), destino, recibido, ganancia, perdida });
+  return r;
+}
+
+function pintarBajaBien() {
+  const codigo = $('#dlg-bien').dataset.cuenta;
+  const r = leerBajaBien(codigo);
+  $('#bien-campo-destino').hidden = r.que === 'baja';
+  $('#bien-campos-moneda').hidden = !r.moneda;
+  $('#bien-campo-monto').hidden = r.que === 'baja' || !!r.moneda;
+  if (r.moneda) $('#bien-lbl-orig').textContent = `Monto en ${SIMBOLO[r.moneda] || r.moneda}`;
+  const res = $('#bien-resultado');
+  $('#bien-vista').hidden = !!r.error;
+  $('#bien-ok').disabled = !!r.error;
+  if (r.error) { res.className = 'nota'; res.textContent = r.error; return; }
+  const G = '+ganancia';
+  const P = '+perdida';
+  const nombre = (cod) => (cod === G ? '4 ' + NOMBRE_BIEN_GANANCIA : cod === P ? '5 ' + NOMBRE_BIEN_PERDIDA : `${cod} ${nombreCuenta(cod)}`);
+  $('#bien-lineas').innerHTML = r.armar(G, P).map((l) => `<tr data-fijo><td>${C.centavos(l.haber) ? 'a ' : ''}${esc(nombre(l.cuenta))}</td><td class="num">${C.centavos(l.debe) ? plata(l.debe).slice(2) : ''}</td><td class="num">${C.centavos(l.haber) ? plata(l.haber).slice(2) : ''}</td></tr>`).join('');
+  res.className = r.dif > 0 ? 'm-ingreso' : r.dif < 0 ? 'negativo' : '';
+  res.textContent = r.dif > 0 ? `Ganancia de ${plata(C.pesos(r.dif))}: ${r.que === 'entrega' ? 'te lo reconocieron' : 'se vendió'} por más de lo registrado.`
+    : r.dif < 0 ? `Pérdida de ${plata(C.pesos(-r.dif))}${r.que === 'baja' ? ': el valor que tenía registrado.' : `: ${r.que === 'entrega' ? 'te lo reconocieron' : 'se vendió'} por menos de lo registrado.`}`
+      : 'Sin ganancia ni pérdida: es el mismo valor que tenía registrado.';
+}
+
+/** Al cambiar qué pasó: la lista de destino y los textos. */
+function cambiarQueBien() {
+  const codigo = $('#dlg-bien').dataset.cuenta;
+  const que = $('#bien-que').value;
+  const lista = que === 'entrega' ? bienes().filter((b) => b.codigo !== codigo) : medios().concat(creditos());
+  $('#bien-destino').innerHTML = opcionesAgrupadas(lista, '', 'Elegí…');
+  $('#bien-lbl-destino').textContent = que === 'entrega' ? '¿Qué bien recibieron?' : '¿Dónde entró la plata? (o el crédito, si te la deben)';
+  $('#bien-lbl-monto').textContent = que === 'entrega' ? 'Valor que te reconocieron' : 'Precio de venta';
+  pintarBajaBien();
+}
+
+async function abrirBajaBien(codigo) {
+  const b = cuenta(codigo);
+  if (!b) return;
+  const v = valorBien(codigo);
+  if (v.origen <= 0) { toast(`${b.nombre} no tiene valor registrado: cargá primero su compra o su saldo inicial.`, true); return; }
+  const dlg = $('#dlg-bien');
+  dlg.dataset.cuenta = codigo;
+  $('#bien-titulo').textContent = `Vender o dar de baja: ${b.nombre}`;
+  $('#bien-valor').textContent = `Valor registrado: ${plata(C.pesos(v.residual))}${v.acum ? ` (origen ${plata(C.pesos(v.origen))} menos ${plata(C.pesos(v.acum))} amortizados)` : ''}. Solo la diferencia con lo que recibieron es ganancia o pérdida.${Number(b.vida) > 0 ? ' Si lo amortizás, cargá antes la amortización hasta el mes anterior.' : ''}`;
+  $('#bien-que').value = 'venta';
+  $('#bien-fecha').value = hoyIso().slice(0, 7) === app.mes ? hoyIso() : ultimoDia(app.mes) < hoyIso() ? ultimoDia(app.mes) : hoyIso();
+  ['#bien-monto', '#bien-orig', '#bien-cotiz'].forEach((s) => { $(s).value = ''; });
+  cambiarQueBien();
+  dlg.returnValue = '';
+  dlg.showModal();
+  const ok = await new Promise((res) => dlg.addEventListener('close', () => res(dlg.returnValue === 'ok'), { once: true }));
+  if (!ok) return;
+  const r = leerBajaBien(codigo);
+  if (r.error) { toast(r.error, true); return; }
+  try {
+    const crear = async (raiz, nombre) => (await api('cuentaGuardar', { padre: raiz, nombre })).codigo;
+    const ganancia = r.dif > 0 ? r.ganancia || await crear('4', NOMBRE_BIEN_GANANCIA) : '';
+    const perdida = r.dif < 0 ? r.perdida || await crear('5', NOMBRE_BIEN_PERDIDA) : '';
+    let lineas = r.armar(ganancia, perdida);
+    if (r.moneda) lineas = C.anotarMoneda(lineas, monedaDe, r.orig, r.cotiz);
+    const id = nuevoId();
+    const concepto = (r.que === 'venta' ? 'Venta de ' : r.que === 'entrega' ? 'Entrega en parte de pago de ' : 'Baja de ') + b.nombre;
+    await api('asientoGuardar', { id, fecha: r.fecha, concepto: concepto.slice(0, 100), tipo: 'ajuste', cuotas: '', notas: `Valor registrado ${plata(C.pesos(r.v.residual))}${r.dif ? `, ${r.dif > 0 ? 'ganancia' : 'pérdida'} ${plata(C.pesos(Math.abs(r.dif)))}` : ''}`, origen: 'sistema', vencimiento: '', lineas });
+    await cargar();
+    ofrecerDeshacer(`${concepto} ✓`, () => api('asientoBorrar', { id }).then(render));
+  } catch (e) { toast(e.message, true); }
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+  document.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-vender-bien]');
+    if (b) { cerrarMenuCuenta(); abrirBajaBien(b.dataset.venderBien); }
+  });
+  $('#bien-que').addEventListener('change', cambiarQueBien);
+  $('#bien-destino').addEventListener('change', () => {
+    const m = monedaDe($('#bien-destino').value);
+    const q = m && cotizacionHoy(m, 'compra');
+    if (q) $('#bien-cotiz').value = formato.format(q.valor);
+    pintarBajaBien();
+  });
+  ['#bien-fecha', '#bien-monto', '#bien-orig', '#bien-cotiz'].forEach((s) => ['input', 'change'].forEach((ev) => $(s).addEventListener(ev, pintarBajaBien)));
+  $('#form-bien').addEventListener('focusout', () => setTimeout(pintarBajaBien, 0)); // por las cuentas con "=" en el monto
+});
