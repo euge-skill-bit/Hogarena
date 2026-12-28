@@ -1428,3 +1428,9 @@ span.fl-caja.fl-caja { position: relative; display: inline; color: inherit; font
 #salud-lista .lista-simple { margin: 6px 0 0; }
 #salud-lista .aviso-item > span:last-child { flex: 1; min-width: 0; }
 .salud-bien > summary { display: flex; align-items: center; min-height: 44px; font-weight: 600; cursor: pointer; }
+
+/* Pie de la app con la versión, abajo a la izquierda en todas las pantallas (2.68.2, pedido de la usuaria) */
+.pie-app { box-sizing: border-box; max-width: 1760px; margin: 0 auto; padding: 0 28px 14px; color: var(--suave); font-size: 13px; }
+@media (min-width: 761px) { main { box-sizing: border-box; min-height: calc(100vh - 110px); padding-bottom: 16px; } }
+@media (max-width: 760px) { .pie-app { position: relative; margin-top: -270px; padding: 0 14px 220px; pointer-events: none; } } /* sube al espacio libre que deja lugar a los botones flotantes */
+@media print { .pie-app { display: none; } }

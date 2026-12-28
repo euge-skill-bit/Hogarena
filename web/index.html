@@ -438,11 +438,6 @@
               <button type="button" role="radio" data-elegir-tema="oscuro" aria-checked="false">Oscuro</button>
             </div>
           </details>
-          <details class="tarjeta">
-            <summary>Atajos <small>combinaciones de un toque</small></summary>
-            <div id="lista-atajos"></div>
-            <p class="nota">Para crear uno, completá un movimiento y tocá "Guardar como atajo". Si se repite todos los meses (alquiler, sueldo, expensas), marcalo con el día y el monto previsto: aparece en Movimientos › pestaña "A pagar" › "Para confirmar este mes".</p>
-          </details>
         </div>
         <div class="col">
           <details class="tarjeta">
@@ -471,7 +466,11 @@
               <button id="btn-vaciar" class="secundario peligro" hidden>🧹 Vaciar los movimientos…</button>
             </div>
           </details>
-          <p class="nota" id="version"></p>
+          <details class="tarjeta">
+            <summary>Atajos <small>combinaciones de un toque</small></summary>
+            <div id="lista-atajos"></div>
+            <p class="nota">Para crear uno, completá un movimiento y tocá "Guardar como atajo". Si se repite todos los meses (alquiler, sueldo, expensas), marcalo con el día y el monto previsto: aparece en Movimientos › pestaña "A pagar" › "Para confirmar este mes".</p>
+          </details>
         </div>
       </div>
     </section>
@@ -499,6 +498,7 @@
       </div>
     </section>
   </main>
+  <footer class="pie-app" id="version"></footer>
 
   <!-- ───────────── Diálogos ───────────── -->
   <dialog id="dlg-voz" class="dialogo">
