@@ -1425,8 +1425,8 @@ span.fl-caja.fl-caja { position: relative; display: inline; color: inherit; font
 @media (max-width: 760px) { #btn-fijos-todo, #ind-fijos .fijos-grupo > summary { min-height: 44px; } }
 
 /* Control de la contabilidad (2.68.0) */
-#salud-lista .lista-simple { margin: 6px 0 0; }
-#salud-lista .aviso-item > span:last-child { flex: 1; min-width: 0; }
+:is(#salud-lista, #cm-lista) .lista-simple { margin: 6px 0 0; }
+:is(#salud-lista, #cm-lista) .aviso-item > span:last-child { flex: 1; min-width: 0; }
 .salud-bien > summary { display: flex; align-items: center; min-height: 44px; font-weight: 600; cursor: pointer; }
 
 /* Pie de la app con la versión, abajo a la izquierda en todas las pantallas (2.68.2, pedido de la usuaria) */
@@ -1493,3 +1493,21 @@ button.hero:hover { filter: brightness(1.06); }
 @keyframes girar { to { transform: rotate(360deg); } }
 /* En el celular no entra en el encabezado: flota abajo a la izquierda, solo cuando hay una versión nueva */
 @media (max-width: 760px) { .boton-actualizar:not(.hay) { display: none; } .boton-actualizar.hay { position: fixed; z-index: 20; left: 14px; bottom: calc(88px + env(safe-area-inset-bottom)); min-height: 48px; padding: 0 18px; border-radius: 24px; box-shadow: var(--sombra-alta); } }
+
+/* Arqueo en el celular (2.72.0): una ficha por cuenta, para ver la diferencia y el botón sin correr la grilla de costado. */
+#cm-lista { padding-right: 10px; }
+@media (max-width: 760px) {
+  #dlg-arqueo .tabla, #dlg-arqueo tbody { display: block; min-width: 0; width: 100%; }
+  #dlg-arqueo thead { display: none; }
+  #lista-arqueo tr { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 4px 12px; align-items: center; padding: 10px 12px; border-bottom: 1px solid var(--borde); }
+  #lista-arqueo td { border: 0; padding: 0; min-width: 0; }
+  #lista-arqueo td:first-child { grid-column: 1 / -1; font-weight: 600; }
+  #lista-arqueo .arq-calc { text-align: left; }
+  #lista-arqueo .arq-calc::before { content: 'Según Hogareña'; display: block; font-size: 13px; color: var(--suave); }
+  #lista-arqueo .arq-real { width: 100%; }
+  #lista-arqueo .arq-dif { text-align: left; }
+  #lista-arqueo .arq-dif:not(:empty)::before { content: 'Diferencia'; display: block; font-size: 13px; color: var(--suave); }
+  #lista-arqueo .arq-accion { text-align: right; }
+  #lista-arqueo .arq-accion button { width: 100%; padding-inline: 6px; white-space: normal; }
+  #lista-arqueo .arq-dif:empty, #lista-arqueo .arq-accion:empty { display: none; }
+}

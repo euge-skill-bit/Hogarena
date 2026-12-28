@@ -155,6 +155,25 @@
     return [{ cuenta: ARQUEO_FALTANTE, debe: pesos(-dif), haber: 0 }, { cuenta, debe: 0, haber: pesos(-dif) }];
   }
 
+  /**
+   * Arqueo de una cuenta en moneda extranjera (2.72.0): la diferencia se cuenta en la moneda y se lleva a pesos.
+   *   - Faltante: sale al costo de libros (saldo en pesos ÷ saldo en la moneda), así lo que queda conserva su costo; si no queda nada, sale todo.
+   *   - Sobrante: entra a la cotización del día.
+   * saldo y real van en la moneda; libros, en pesos. La diferencia de cambio la sigue haciendo la revaluación.
+   */
+  function lineasArqueoMoneda(cuenta, moneda, saldo, libros, real, cotizacion) {
+    const dif = centavos(real) - centavos(saldo);
+    if (!dif) return [];
+    const costo = Number(saldo) > 0 && Number(libros) > 0 ? Number(libros) / Number(saldo) : 0;
+    const cot = dif < 0 ? costo || Number(cotizacion) || 0 : Number(cotizacion) || costo;
+    if (!(cot > 0)) throw new Error(`Falta la cotización de ${moneda}`);
+    const orig = pesos(Math.abs(dif));
+    const enPesos = dif < 0 && !centavos(real) && costo ? pesos(centavos(libros)) : pesos(Math.round(orig * cot * 100));
+    const extra = { moneda, montoOrig: orig, cotizacion: Math.round(cot * 10000) / 10000 };
+    if (dif > 0) return [Object.assign({ cuenta, debe: enPesos, haber: 0 }, extra), { cuenta: ARQUEO_SOBRANTE, debe: 0, haber: enPesos }];
+    return [{ cuenta: ARQUEO_FALTANTE, debe: enPesos, haber: 0 }, Object.assign({ cuenta, debe: 0, haber: enPesos }, extra)];
+  }
+
   // ───────────── Saldos ─────────────
 
   /** resumen = { cuenta: { 'AAAA-MM': [debe, haber] } } (lo manda el script). */
@@ -766,7 +785,7 @@
   const api = {
     TIPOS, CUENTA_INICIAL, ARQUEO_SOBRANTE, ARQUEO_FALTANTE,
     centavos, pesos, tipoDe, rubroDe, padreDe, saldoNatural,
-    armarLineas, leerLineas, balanceado, lineasApertura, lineasArqueo,
+    armarLineas, leerLineas, balanceado, lineasApertura, lineasArqueo, lineasArqueoMoneda,
     movimientoMes, saldoHasta, saldoDelMes, mesAnterior, mesSiguiente, mesesHasta,
     resultado, resultadoHasta, patrimonio, balance, mayor, agrupar, sumasHasta,
     fechaDia, mesResumen, vencimientoResumen, cantidadCuotas, cuotasDe, resumenFijo, resumenesTarjeta, gastosPorCuota, fechasResumen, mesResumenDe,

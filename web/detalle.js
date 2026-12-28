@@ -26,6 +26,7 @@ function mostrarTarjeta(el) {
 
 /** Va al detalle y lo deja en el historial: si es otra tarjeta de la misma pantalla, Atrás vuelve a donde se tocó. */
 function abrirDetalle(destino) {
+  $$('dialog[open]').forEach((d) => { d.returnValue = ''; d.close(); }); // si se tocó dentro de un cartel, se cierra
   guardarPaso();
   const antes = pasoActual();
   irAlDetalle(destino);

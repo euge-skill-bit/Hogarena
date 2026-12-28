@@ -564,7 +564,9 @@ También podés cargar una estimación en **Ajustes › Inflación**. Cuando sal
 1. Fijate que esté todo cargado.
 2. Compará con el banco y las tarjetas: @conciliacion
 3. Si tenés dólares o euros, revaluá: @dolares
-4. Tocá **Cerrar mes** en **Balance**. Pide el PIN.
+4. Tocá **Cerrar mes** en **Balance**. La app te muestra lo que conviene revisar antes; tocá un renglón para ir a verlo.
+5. Confirmá con el PIN.
+❌ impide cerrar, ⚠️ conviene revisarlo e ℹ️ es solo para saber.
 Un mes cerrado no se edita ni se borra, así los números que ya miraste no cambian.
 ## Corregir algo de un mes cerrado
 Tocá ⊘ **Anular** en el movimiento. Se carga hoy un asiento igual pero al revés, y el original queda marcado "anulado". Después cargá el correcto, si hace falta.
@@ -592,7 +594,11 @@ Puede ser una comisión, intereses o un débito automático sin cargar. Si no ap
 2. Poné el saldo real de cada cuenta: lo que dice el banco o lo que hay en la billetera.
 3. Si no coincide, buscá primero qué falta. Si no aparece, tocá **Ajustar**.
 Se carga un asiento por la diferencia. Los movimientos viejos no se tocan.
-= Faltante: 5.9 Diferencias de arqueo (Debe) / cuenta (Haber). Sobrante: cuenta (Debe) / 4.9 Diferencias de arqueo (Haber).` },
+Las cuentas en dólares o euros se cuentan en su moneda.
+## Dice "Falta el saldo inicial"
+La cuenta da menos que cero, y eso no puede ser. Casi siempre falta lo que había cuando empezaste a registrar. Tocalo y cargalo: @arranque
+Ajustarla lo metería como un ingreso de este mes que no existió.
+= Faltante: 5.9 Diferencias de arqueo (Debe) / cuenta (Haber). Sobrante: cuenta (Debe) / 4.9 Diferencias de arqueo (Haber). En moneda extranjera, el faltante sale al costo de libros y el sobrante entra a la cotización del día.` },
     { id: 'control', t: 'Control de la contabilidad', r: 'La revisión que haría un contador.', x: `
 En **Indicadores**, al lado de Avisos, la app revisa el mes elegido. Lo que conviene mirar va con ⚠️ y lo que está bien queda plegado abajo. No cambia nada sola.
 | Avisos | Lo que hay que atender: vencimientos, presupuesto, gastos que subieron

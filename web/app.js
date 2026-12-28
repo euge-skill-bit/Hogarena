@@ -2,7 +2,7 @@
 // App web sin compilación: habla con un Apps Script pegado a una planilla de Google Sheets.
 'use strict';
 
-const VERSION = '2.71.1';
+const VERSION = '2.72.0';
 // Versión mínima del script que esta app necesita (la manda `estado`).
 const VERSION_SCRIPT = 33;
 const LS_CONFIG = 'hog.config';
@@ -2643,17 +2643,10 @@ function irAMovimientosFiltrados(rubro, mes) {
 
 async function cerrarOReabrirMes(mes = app.mes) {
   const cerrado = mesCerrado(mes);
-  if (!cerrado && mes === app.mes && cuentasEnMoneda().length && !revaluadoEn(mes)) {
-    const seguir = await pedir({ titulo: 'Falta revaluar', texto: `Hay cuentas en dólares o euros y ${nombreMes(mes)} todavía no se revaluó: la diferencia de cambio del mes no quedaría en el resultado. ¿Cerrar igual?`, boton: 'Cerrar igual' });
-    if (!seguir) return;
-  }
-  if (!cerrado && mes === app.mes && !amortizadoEn(mes) && calculoAmortizacion(mes).length) {
-    const seguir = await pedir({ titulo: 'Falta amortizar', texto: `Hay bienes de uso con vida útil y ${nombreMes(mes)} todavía no tiene la amortización: el gasto del mes quedaría incompleto. ¿Cerrar igual?`, boton: 'Cerrar igual' });
-    if (!seguir) return;
-  }
+  if (!cerrado && !(await controlCierreMes(mes))) return; // revaluación, amortización y lo demás se ven ahí (2.72.0)
   const pin = await pedirPin(cerrado ? `Reabrir ${nombreMes(mes)}` : `Cerrar ${nombreMes(mes)}`,
     cerrado ? 'Al reabrirlo se puede volver a editar. Queda registrado quién lo reabrió.'
-      : 'Un mes cerrado no se puede editar ni borrar. Conviene cerrarlo cuando esté completo y conciliado.');
+      : 'Un mes cerrado no se puede editar ni borrar: para corregir algo se anula o se ajusta en un mes abierto.');
   if (!pin) return;
   try {
     await api(cerrado ? 'mesReabrir' : 'mesCerrar', { mes, pin });
@@ -2733,38 +2726,77 @@ function abrirArqueo() {
   const lista = medios().concat(tarjetas());
   if (!lista.length) { toast('Todavía no hay medios de pago', true); return; }
   $('#lista-arqueo').innerHTML = lista.map((c) => {
-    const calc = C.saldoHasta(r, c.codigo, '9999-12');
-    return `<tr data-cuenta="${c.codigo}" data-calc="${calc}"><td>${esc(c.nombre)}${c.uso === 'tarjeta' ? ' <span class="etiqueta">deuda</span>' : ''}</td>
-      <td class="num">${plata(calc)}</td><td><input inputmode="decimal" class="arq-real" placeholder="$ 0,00" aria-label="Saldo real de ${esc(c.nombre)}"></td>
-      <td class="num arq-dif"></td><td><button type="button" class="secundario arq-ajustar" hidden>Ajustar</button></td></tr>`;
+    const libros = C.saldoHasta(r, c.codigo, '9999-12');
+    // Una cuenta en dólares o euros se cuenta en su moneda (2.72.0: antes el saldo real se tomaba como pesos).
+    const calc = c.moneda ? Number(((app.estado.monedas || {})[c.codigo] || {}).saldo) || 0 : libros;
+    return `<tr data-cuenta="${c.codigo}" data-calc="${calc}" data-libros="${libros}" data-moneda="${c.moneda || ''}"><td>${esc(c.nombre)}${c.uso === 'tarjeta' ? ' <span class="etiqueta">deuda</span>' : ''}</td>
+      <td class="num arq-calc">${enSuMoneda(calc, c.moneda)}${c.moneda ? `<br><small class="nota">${plata(libros)}</small>` : ''}</td><td><input inputmode="decimal" class="arq-real" placeholder="${c.moneda ? SIMBOLO[c.moneda] : '$'} 0,00" aria-label="Saldo real de ${esc(c.nombre)}${c.moneda ? ', en ' + SIMBOLO[c.moneda] : ''}"></td>
+      <td class="num arq-dif"></td><td class="arq-accion"></td></tr>`;
   }).join('');
   $('#dlg-arqueo').showModal();
 }
 
+const enSuMoneda = (v, moneda) => (moneda ? `${v < 0 ? '−' : ''}${SIMBOLO[moneda]} ${formato.format(Math.abs(v))}` : plata(v));
+
+/**
+ * Una cuenta de plata que da negativo no se ajusta: casi siempre le falta el saldo inicial (o una entrada), y el arqueo lo metería como un
+ * ingreso que no existió (2.72.0). Se lleva a cargarlo. Si el saldo real también es negativo, es un descubierto y sí se puede ajustar.
+ */
+const faltaSaldoInicial = (tr, real) => C.tipoDe(tr.dataset.cuenta) === 'activo' && C.centavos(Number(tr.dataset.calc)) < 0 && real >= 0;
+
 function actualizarArqueo(tr) {
   const v = tr.querySelector('.arq-real').value.trim();
-  const dif = v ? C.pesos(C.centavos(leerMonto(v)) - C.centavos(Number(tr.dataset.calc))) : 0;
-  tr.querySelector('.arq-dif').innerHTML = v ? (dif ? `<span class="${dif < 0 ? 'negativo' : 'm-ingreso'}">${plata(dif)}</span>` : '✓ coincide') : '';
-  tr.querySelector('.arq-ajustar').hidden = !dif;
+  const real = leerMonto(v);
+  const dif = v ? C.pesos(C.centavos(real) - C.centavos(Number(tr.dataset.calc))) : 0;
+  tr.querySelector('.arq-dif').innerHTML = v ? (dif ? `<span class="${(C.tipoDe(tr.dataset.cuenta) === 'pasivo' ? dif > 0 : dif < 0) ? 'negativo' : 'm-ingreso'}">${enSuMoneda(dif, tr.dataset.moneda)}</span>` : '✓ coincide') : '';
+  tr.querySelector('.arq-accion').innerHTML = !dif ? ''
+    : faltaSaldoInicial(tr, real) ? '<button type="button" class="secundario arq-inicial" title="La cuenta da negativo: seguramente le falta el saldo inicial. Ajustarla lo cargaría como un ingreso que no existió.">Falta el saldo inicial ›</button>'
+      : '<button type="button" class="secundario arq-ajustar">Ajustar</button>';
+}
+
+/** Lleva a cargar el saldo inicial que falta: en pesos, "Empezar a registrar desde un mes"; en otra moneda, el de esa cuenta. */
+async function arqueoASaldoInicial(tr) {
+  const cod = tr.dataset.cuenta;
+  $('#dlg-arqueo').close();
+  if (tr.dataset.moneda) { abrirSaldoInicial(cod); return; }
+  const si = await pedir({
+    titulo: 'Falta el saldo inicial',
+    texto: `${nombreCuenta(cod)} da ${plata(Number(tr.dataset.calc))}, y una cuenta de plata no puede tener menos que cero. Lo más probable es que falte lo que había cuando empezaste a registrar. Si la ajustás por arqueo, esa plata queda como un ingreso de este mes que no existió. En la pantalla que sigue poné el saldo real al último día del mes anterior.`,
+    boton: 'Cargar el saldo inicial',
+  });
+  if (si) abrirArranque();
 }
 
 async function ajustarArqueo(tr) {
   const cod = tr.dataset.cuenta;
+  const moneda = tr.dataset.moneda;
   const calc = Number(tr.dataset.calc);
   const real = leerMonto(tr.querySelector('.arq-real').value);
   const pasivo = C.tipoDe(cod) === 'pasivo';
-  // En un pasivo (tarjeta) más deuda es faltante: se invierte el sentido.
-  const lineas = pasivo ? C.lineasArqueo(cod, -calc, -real) : C.lineasArqueo(cod, calc, real);
+  if (faltaSaldoInicial(tr, real)) { arqueoASaldoInicial(tr); return; }
+  if (moneda && pasivo) { toast('Una deuda en otra moneda no se ajusta por arqueo: revisala en el Mayor.', true); return; }
+  let lineas;
+  try {
+    // En un pasivo (tarjeta) más deuda es faltante: se invierte el sentido.
+    lineas = moneda ? C.lineasArqueoMoneda(cod, moneda, calc, Number(tr.dataset.libros), real, (cotizacionHoy(moneda, 'venta') || {}).valor)
+      : pasivo ? C.lineasArqueo(cod, -calc, -real) : C.lineasArqueo(cod, calc, real);
+  } catch (e) { toast(e.message, true); return; }
   if (!lineas.length) return;
   const fecha = hoyIso();
   if (mesCerrado(fecha.slice(0, 7))) { toast('El mes actual está cerrado: reabrilo para ajustar', true); return; }
   const dif = C.pesos(C.centavos(real) - C.centavos(calc));
-  const ok = await pedir({ titulo: 'Ajustar por arqueo', texto: `Se carga hoy un ajuste de ${plata(dif)} en ${nombreCuenta(cod)} contra Diferencias de arqueo. ¿Seguro que ya revisaste el mayor?`, boton: 'Ajustar' });
+  const enPesos = C.pesos(lineas.reduce((s, l) => s + C.centavos(l.debe), 0));
+  const gasto = lineas.some((l) => l.cuenta === C.ARQUEO_FALTANTE);
+  const ok = await pedir({ titulo: 'Ajustar por arqueo',
+    texto: `${nombreCuenta(cod)}: diferencia de ${enSuMoneda(dif, moneda)}. Se carga hoy como ${gasto ? 'un gasto' : 'un ingreso'} de ${plata(enPesos)} en Diferencias de arqueo${moneda ? ` (a ${plata(lineas.find((l) => l.moneda).cotizacion)} por ${SIMBOLO[moneda]})` : ''}, y cambia el resultado de este mes. ¿Ya revisaste en el Mayor que no falte cargar algo?`,
+    boton: 'Ajustar' });
   if (!ok) return;
   try {
     await api('asientoGuardar', { id: nuevoId(), fecha, concepto: 'Ajuste por arqueo · ' + nombreCuenta(cod), tipo: 'arqueo', lineas, origen: 'manual' });
+    const libros = C.pesos(C.centavos(Number(tr.dataset.libros)) + (moneda ? (dif > 0 ? 1 : -1) * C.centavos(enPesos) : C.centavos(dif)));
     tr.dataset.calc = String(real);
-    tr.children[1].textContent = plata(real);
+    tr.dataset.libros = String(libros);
+    tr.querySelector('.arq-calc').innerHTML = enSuMoneda(real, moneda) + (moneda ? `<br><small class="nota">${plata(libros)}</small>` : '');
     actualizarArqueo(tr);
     toast('Ajuste cargado ✓');
     render();
@@ -5029,7 +5061,7 @@ function conectarEventos() {
   $('#pres-copiar').addEventListener('click', copiarPresupuestoAnterior);
   $('#form-presupuesto').addEventListener('submit', guardarPresupuesto);
   $('#lista-arqueo').addEventListener('input', (e) => { const tr = e.target.closest('tr'); if (tr) actualizarArqueo(tr); });
-  $('#lista-arqueo').addEventListener('click', (e) => { if (e.target.closest('.arq-ajustar')) ajustarArqueo(e.target.closest('tr')); });
+  $('#lista-arqueo').addEventListener('click', (e) => { const tr = e.target.closest('tr'); if (e.target.closest('.arq-ajustar')) ajustarArqueo(tr); else if (e.target.closest('.arq-inicial')) arqueoASaldoInicial(tr); });
 
   // Ajustes
   $('#form-conexion').addEventListener('submit', guardarConexion);

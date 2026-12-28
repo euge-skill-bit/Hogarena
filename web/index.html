@@ -516,7 +516,7 @@
   <dialog id="dlg-arqueo" class="dialogo ancho">
     <form method="dialog" class="dlg-cuerpo">
       <div class="dlg-cabeza"><h2>Arqueo de caja</h2><button type="button" class="icono" data-cerrar aria-label="Cerrar">×</button></div>
-      <p class="nota">Cargá lo que dice cada cuenta de verdad. Hogareña lo compara con lo que calcula a hoy y muestra la diferencia.</p>
+      <p class="nota">Cargá lo que dice cada cuenta de verdad. Hogareña lo compara con lo que calcula y muestra la diferencia. Las cuentas en dólares o euros se cuentan en su moneda.</p>
       <div class="tabla-caja"><table class="tabla"><thead><tr><th>Cuenta</th><th class="num">Según Hogareña</th><th class="num">Saldo real</th><th class="num">Diferencia</th><th><span class="oculto">Acción</span></th></tr></thead><tbody id="lista-arqueo"></tbody></table></div>
       <p class="nota">Antes de ajustar, revisá en el libro mayor si falta cargar o conciliar algo. "Ajustar" crea un asiento contra Diferencias de arqueo y no toca movimientos viejos.</p>
       <div class="botones fin"><button type="button" data-cerrar class="secundario">Cerrar</button></div>
@@ -709,6 +709,16 @@
         <button type="button" id="btn-inst-agregar" class="secundario">＋ Agregar</button>
       </div>
       <div class="botones fin"><button value="" class="primario">Listo</button></div>
+    </form>
+  </dialog>
+
+  <dialog id="dlg-cierre-mes" class="dialogo">
+    <form method="dialog" class="dlg-cuerpo">
+      <div class="dlg-cabeza"><h2 id="cm-titulo">Cerrar el mes</h2><button type="button" class="icono" data-cerrar aria-label="Cerrar">×</button></div>
+      <p class="nota">Antes de dejarlo firme, esto es lo que conviene mirar. Tocá un renglón para ir a verlo.</p>
+      <div id="cm-lista" class="ej-lista"></div>
+      <p class="nota" id="cm-nota" role="status"></p>
+      <div class="botones fin"><button value="" class="secundario">Cancelar</button><button value="cerrar" id="btn-cm-cerrar" class="oscuro">Seguir y cerrar</button></div>
     </form>
   </dialog>
 

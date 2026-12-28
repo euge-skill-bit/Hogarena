@@ -1928,20 +1928,19 @@ async function abrirAsientoLibre() {
 // ───────────────────────── Control de salud de la contabilidad ─────────────────────────
 
 /** Revisiones de consistencia, como haría un contador antes de presentar: [ok, texto]. */
-function controlesSalud() {
+function controlesSalud(mes = app.mes, paraCerrar = false) {
   const r = app.estado.resumen;
-  const mes = app.mes;
   const hoy = hoyIso();
   const out = [];
-  const add = (ok, texto, lista, ir) => out.push([ok, texto, lista, ir]);
+  const add = (ok, texto, lista, ir, bloquea) => out.push([ok, texto, lista, ir, !ok && !!bloquea]);
   const t = totalesSumas(filasSumasSaldos(mes));
-  add(t.cuadra, t.cuadra ? 'Balance de sumas y saldos: Debe = Haber y saldos deudores = acreedores.' : 'El balance de sumas y saldos no cuadra: hay un asiento desbalanceado. Avisanos, es un error.');
+  add(t.cuadra, t.cuadra ? 'Balance de sumas y saldos: Debe = Haber y saldos deudores = acreedores.' : 'El balance de sumas y saldos no cuadra: hay un asiento desbalanceado. Avisanos, es un error.', null, null, true);
   const p = C.patrimonio(r, mes);
-  add(p.cuadra, p.cuadra ? 'Estado patrimonial: activo − pasivo = patrimonio neto.' : 'El estado patrimonial no cuadra con los resultados.');
+  add(p.cuadra, p.cuadra ? 'Estado patrimonial: activo − pasivo = patrimonio neto.' : 'El estado patrimonial no cuadra con los resultados.', null, null, true);
   const e = evolucionPN(mes);
-  add(e.cuadra, e.cuadra ? 'La evolución del patrimonio neto llega al patrimonio del estado patrimonial.' : 'La evolución del patrimonio neto no llega al patrimonio del estado patrimonial.');
+  add(e.cuadra, e.cuadra ? 'La evolución del patrimonio neto llega al patrimonio del estado patrimonial.' : 'La evolución del patrimonio neto no llega al patrimonio del estado patrimonial.', null, null, true);
   const sinCerrar = [...new Set(Object.values(r).flatMap((x) => Object.keys(x)))]
-    .filter((m) => /^\d{4}-\d{2}$/.test(m) && m < hoy.slice(0, 7) && !mesCerrado(m)).sort();
+    .filter((m) => /^\d{4}-\d{2}$/.test(m) && m < (paraCerrar ? mes : hoy.slice(0, 7)) && !mesCerrado(m)).sort();
   add(!sinCerrar.length, sinCerrar.length ? `Meses anteriores sin cerrar: ${sinCerrar.map((m) => nombreMes(m)).join(', ')}. Cerrarlos deja los números firmes.` : 'Los meses anteriores están cerrados.', null, 'cierres');
   const negativos = medios().filter((c) => C.centavos(C.saldoHasta(r, c.codigo, mes)) < 0);
   add(!negativos.length, negativos.length ? (negativos.length === 1 ? 'Una cuenta con saldo negativo' : `${negativos.length} cuentas con saldo negativo`) + ', que no puede ser salvo un descubierto. Suele faltar el saldo inicial (Ajustes › Datos › Empezar a registrar desde un mes) o cargar una entrada:' : 'Ningún medio de pago tiene saldo negativo.',
@@ -1950,18 +1949,65 @@ function controlesSalud() {
   if (aFavor.length) add(false, `Tarjetas con saldo a favor (¿un pago duplicado o una compra sin cargar?): ${aFavor.map((c) => c.nombre).join(', ')}.`);
   const limite = new Date(Date.parse(hoy + 'T00:00') - 60 * 86400000).toISOString().slice(0, 10);
   const viejas = (app.estado.pendientesConciliar || []).filter((l) => String(l.fecha) < limite);
-  if (app.estado.pendientesConciliar) add(!viejas.length, viejas.length ? `${viejas.length} movimientos de bancos y tarjetas de hace más de 60 días sin conciliar: revisalos contra el extracto (Mayor › Conciliar con el extracto).` : 'No hay movimientos sin conciliar de hace más de 60 días.', null, 'cuenta:' + ((viejas[0] || {}).cuenta || ''));
+  if (app.estado.pendientesConciliar) add(!viejas.length, viejas.length ? `${viejas.length} ${viejas.length === 1 ? 'movimiento' : 'movimientos'} de bancos y tarjetas de hace más de 60 días sin conciliar: revisalos contra el extracto (Mayor › Conciliar con el extracto).` : 'No hay movimientos sin conciliar de hace más de 60 días.', null, 'cuenta:' + ((viejas[0] || {}).cuenta || ''));
   const sinVida = bienesSinVida();
   if (sinVida.length) add(false, `Algunos bienes se amortizan y estos no, porque no tienen vida útil (está bien si es un terreno o si ya no lo tienen): ${sinVida.map((b) => b.nombre).join(', ')}.`);
-  if (calculoAmortizacion(mes).length) add(amortizadoEn(mes), amortizadoEn(mes) ? `${nombreMes(mes)} tiene la amortización cargada.` : `Falta la amortización de ${nombreMes(mes)} (Balance › Amortizar bienes de uso).`);
-  if (cuentasEnMoneda().length) add(revaluadoEn(mes), revaluadoEn(mes) ? `Las cuentas en moneda extranjera están revaluadas en ${nombreMes(mes)}.` : `Falta revaluar las cuentas en dólares y euros en ${nombreMes(mes)}.`, null, 'balance');
+  // Estos dos miran los asientos del mes que está en pantalla.
+  if (mes === app.mes && calculoAmortizacion(mes).length) add(amortizadoEn(mes), amortizadoEn(mes) ? `${nombreMes(mes)} tiene la amortización cargada.` : `Falta la amortización de ${nombreMes(mes)} (Balance › Amortizar bienes de uso).`);
+  if (mes === app.mes && cuentasEnMoneda().length) add(revaluadoEn(mes), revaluadoEn(mes) ? `Las cuentas en moneda extranjera están revaluadas en ${nombreMes(mes)}.` : `Falta revaluar las cuentas en dólares y euros en ${nombreMes(mes)}.`, null, 'balance');
   const aCobrar = creditos().filter((c) => C.centavos(C.saldoHasta(r, c.codigo, mes)) < 0);
   if (aCobrar.length) add(false, `Créditos con saldo negativo (se cobró más de lo devengado): ${aCobrar.map((c) => c.nombre).join(', ')}.`);
   controlFacturas(add);
-  add(!cola.length, cola.length ? `${cola.length} movimientos esperan para enviarse a la planilla (falta conexión).` : 'Todo lo cargado está en la planilla.');
+  add(!cola.length, cola.length ? `${cola.length} ${cola.length === 1 ? 'movimiento espera' : 'movimientos esperan'} para enviarse a la planilla (falta conexión).` : 'Todo lo cargado está en la planilla.', null, null, true);
   const v = (app.estado && app.estado.version) || 0;
   add(v >= VERSION_SCRIPT, v >= VERSION_SCRIPT ? `El script de la planilla está al día (versión ${v}).` : `El script de la planilla es viejo (versión ${v}, hace falta la ${VERSION_SCRIPT}): pegá el nuevo.`);
   return out;
+}
+
+/**
+ * Control previo al cierre de un mes (2.72.0, criterio contable): lo mismo que Control de la contabilidad, para ese mes, más lo que tiene que
+ * estar antes de dejarlo firme. Bloquea solo lo que haría firmes números que no cuadran o incompletos en la planilla; lo demás, avisa.
+ */
+function controlesCierreMes(mes) {
+  const cs = controlesSalud(mes, true);
+  const add = (ok, texto, ir) => cs.push([ok, texto, null, ir, false]);
+  if (hoyIso() < ultimoDia(mes)) add(false, `${nombreMes(mes)} todavía no terminó: después de cerrarlo no se puede cargar nada más con fecha de ese mes.`);
+  if (mes === app.mes) {
+    const falta = recurrentes().filter((a) => !cargadoEnMes(a));
+    if (falta.length) add(false, `Movimientos que se repiten y no se cargaron: ${falta.map((a) => a.nombre).join(', ')}.`, 'repetidos');
+    // El efectivo no tiene extracto: se controla con el arqueo.
+    const conExtracto = medios().filter((c) => c.clase !== 'efectivo' && !/efectivo/i.test(c.nombre)).map((c) => c.codigo);
+    const sin = (app.estado.asientos || []).filter((l) => l.conciliado !== 'si' && conExtracto.includes(l.cuenta)).length;
+    if (conExtracto.length) add(!sin, sin ? `${sin} ${sin === 1 ? 'movimiento' : 'movimientos'} de bancos y billeteras sin conciliar con el extracto.` : 'Los movimientos de bancos y billeteras están conciliados.', 'cuenta:' + conExtracto[0]);
+    const cuotas = cuotasAPagar().filter((x) => !x.pagada);
+    if (cuotas.length) add(false, `Cuotas de préstamos que vencieron y no figuran pagadas: ${cuotas.map((x) => `${x.c.nombre} ${x.q.cuota}/${x.total}`).join(', ')}.`, 'cuotas');
+  }
+  const pend = facturasPendientes().filter((v) => mesFactura(v) <= mes);
+  if (pend.length) cs.push([null, `${pend.length} ${pend.length === 1 ? 'factura queda sin pagar' : 'facturas quedan sin pagar'}: está bien cerrar igual, el gasto ya cuenta en su mes y la deuda sigue pendiente.`, null, 'facturas', false]);
+  return cs;
+}
+
+/** Muestra el control y devuelve true si se decide seguir y cerrar. */
+function controlCierreMes(mes) {
+  const cs = controlesCierreMes(mes);
+  const bloquea = cs.some((c) => c[4]);
+  const ojo = cs.filter((c) => c[0] === false && !c[4]).length;
+  const orden = (c) => (c[4] ? 0 : c[0] === false ? 1 : c[0] === null ? 2 : 3);
+  const icono = (c) => (c[4] ? '❌' : c[0] === false ? '⚠️' : c[0] === null ? 'ℹ️' : '✓');
+  const fila = (c) => `<div class="aviso-item"${c[0] === true || c[2] ? '' : abre(c[3])}><span>${icono(c)}</span><span>${esc(c[1])}${c[2] ? `<ul class="lista-simple">${c[2].map(([n, v, ir]) => `<li${abre(ir)}><span>${esc(n)}</span><span class="num negativo">${plata(v)}</span></li>`).join('')}</ul>` : ''}</span></div>`;
+  const bien = cs.filter((c) => c[0] === true);
+  $('#cm-titulo').textContent = `Cerrar ${nombreMes(mes)}`;
+  $('#cm-lista').innerHTML = cs.filter((c) => c[0] !== true).sort((x, y) => orden(x) - orden(y)).map(fila).join('')
+    + `<details class="salud-bien"><summary>${bien.length} ${bien.length === 1 ? 'control' : 'controles'} en orden</summary>${bien.map(fila).join('')}</details>`;
+  $('#cm-nota').textContent = bloquea ? 'Hay que resolver lo marcado con ❌ antes de cerrar.'
+    : ojo ? 'Lo marcado con ⚠️ no impide cerrar, pero revisalo antes: después, para corregir hay que anular o ajustar en un mes abierto.'
+      : 'Todo en orden: podés cerrarlo.';
+  $('#btn-cm-cerrar').disabled = bloquea;
+  $('#btn-cm-cerrar').textContent = ojo ? 'Cerrar igual' : 'Seguir y cerrar';
+  const dlg = $('#dlg-cierre-mes');
+  dlg.returnValue = '';
+  dlg.showModal();
+  return new Promise((ok) => dlg.addEventListener('close', () => ok(dlg.returnValue === 'cerrar'), { once: true }));
 }
 
 /** Indicadores › Control de la contabilidad (en Ajustes hasta 2.67; al lado de Avisos por pedido de la usuaria): lo que hay que revisar a la vista y lo que está bien, plegado. */
@@ -2372,7 +2418,7 @@ function controlesEjercicio(anio) {
     const sin = app.estado.pendientesConciliar.filter((l) => String(l.fecha) <= dic + '-31');
     add(!sin.length, sin.length ? `${sin.length} movimientos de bancos y tarjetas hasta el 31/12 sin conciliar (Mayor › Conciliar con el extracto).` : 'Bancos y tarjetas conciliados al 31/12.');
   }
-  add(!cola.length, cola.length ? `${cola.length} movimientos esperan para enviarse a la planilla (falta conexión).` : 'Todo lo cargado está en la planilla.', true);
+  add(!cola.length, cola.length ? `${cola.length} ${cola.length === 1 ? 'movimiento espera' : 'movimientos esperan'} para enviarse a la planilla (falta conexión).` : 'Todo lo cargado está en la planilla.', true);
   return out;
 }
 

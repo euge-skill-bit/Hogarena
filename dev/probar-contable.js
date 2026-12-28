@@ -507,6 +507,18 @@ prueba('factura compartida: el gasto propio es solo la categoría', () => {
   assert.strictEqual(m.medio, '2.3');
 });
 
+// Arqueo en moneda extranjera (2.72.0): la diferencia se cuenta en la moneda, no en pesos.
+{
+  const igual = (que, x, y) => { if (JSON.stringify(x) !== JSON.stringify(y)) { console.error('✗ ' + que + '\n  dio      ' + JSON.stringify(x) + '\n  esperaba ' + JSON.stringify(y)); process.exit(1); } };
+  const falta = C.lineasArqueoMoneda('1.1.9', 'USD', 100, 145000, 90, 1500);
+  igual('faltan US$ 10, al costo de libros', falta, [{ cuenta: C.ARQUEO_FALTANTE, debe: 14500, haber: 0 }, { cuenta: '1.1.9', debe: 0, haber: 14500, moneda: 'USD', montoOrig: 10, cotizacion: 1450 }]);
+  igual('sobran US$ 5, a la cotización del día', C.lineasArqueoMoneda('1.1.9', 'USD', 100, 145000, 105, 1500), [{ cuenta: '1.1.9', debe: 7500, haber: 0, moneda: 'USD', montoOrig: 5, cotizacion: 1500 }, { cuenta: C.ARQUEO_SOBRANTE, debe: 0, haber: 7500 }]);
+  igual('no queda nada: sale todo el saldo en pesos', C.lineasArqueoMoneda('1.1.9', 'USD', 3, 100, 0, 1500)[1].haber, 100);
+  igual('coincide: no hay asiento', C.lineasArqueoMoneda('1.1.9', 'USD', 100, 145000, 100, 1500), []);
+  let error = '';
+  try { C.lineasArqueoMoneda('1.1.9', 'USD', 0, 0, 10, 0); } catch (e) { error = e.message; }
+  igual('sin cotización no inventa', error, 'Falta la cotización de USD');
+}
 // La versión de la app tiene que ser la misma en app.js y en sw.js: de eso depende el botón Actualizar (2.71.0).
 {
   const leer = (f) => require('fs').readFileSync(require('path').join(__dirname, '..', 'web', f), 'utf8');
