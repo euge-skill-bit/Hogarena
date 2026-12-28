@@ -52,7 +52,7 @@ Lo que lleva un **›** se puede tocar y te muestra de dónde sale.
 | Un aviso | Lo que hay que resolver: la factura, el resumen, la cuota
 | Un gasto o rubro | Sus movimientos del mes
 | Una cuenta | Su Mayor
-Arriba aparece **‹ Volver a…**, que te deja en el mismo lugar.
+Arriba aparece **‹ Volver a…**, que te deja en el mismo lugar. El botón **Atrás** del celular o del navegador hace lo mismo en toda la app; si hay un cartel abierto, primero lo cierra.
 ## Ver todo el año junto
 En el calendario tocá **Ver todo 2026**. La Planilla, el Diario y el Mayor muestran de enero a diciembre (en el año en curso, hasta hoy), con los filtros y la descarga de siempre.
 Es solo para consultar. Para cargar, corregir o conciliar, tocá **Volver al mes**.
@@ -66,6 +66,9 @@ En cualquier lista, parate encima y escribí algunas letras de cualquier parte d
 | ↑ y ↓ | Mueven la marca
 | Esc | Cierra sin cambiar nada
 No importan los acentos ni las mayúsculas. Con el mouse, un clic abre la lista completa. En el celular se usa la lista del teléfono.
+## Actualizar la app
+Cuando sale una versión nueva, aparece **Actualizar** resaltado: al lado de Ayuda en la PC, abajo a la izquierda en el celular. Tocalo: se recarga y te deja en la misma pantalla.
+En la PC el ícono está siempre, por si querés buscar si hay algo nuevo. La versión que tenés figura abajo a la izquierda.
 ## Qué significa cada ícono
 | ↘ naranja | Gasto
 | ↗ azul | Ingreso

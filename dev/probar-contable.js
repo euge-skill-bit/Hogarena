@@ -507,4 +507,11 @@ prueba('factura compartida: el gasto propio es solo la categoría', () => {
   assert.strictEqual(m.medio, '2.3');
 });
 
+// La versión de la app tiene que ser la misma en app.js y en sw.js: de eso depende el botón Actualizar (2.71.0).
+{
+  const leer = (f) => require('fs').readFileSync(require('path').join(__dirname, '..', 'web', f), 'utf8');
+  const deApp = (leer('app.js').match(/const VERSION = '([\d.]+)'/) || [])[1];
+  const deSw = (leer('sw.js').match(/VERSION_APP = '([\d.]+)'/) || [])[1];
+  if (!deApp || deApp !== deSw) { console.error(`✗ VERSION de app.js (${deApp}) y VERSION_APP de sw.js (${deSw}) no coinciden`); process.exit(1); }
+}
 console.log(`\n${n} pruebas contables OK`);

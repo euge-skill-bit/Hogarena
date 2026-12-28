@@ -24,7 +24,15 @@ function mostrarTarjeta(el) {
   el.classList.add('recien');
 }
 
+/** Va al detalle y lo deja en el historial: si es otra tarjeta de la misma pantalla, Atrás vuelve a donde se tocó. */
 function abrirDetalle(destino) {
+  guardarPaso();
+  const antes = pasoActual();
+  irAlDetalle(destino);
+  if (mismaPantalla(antes, pasoActual())) anotarPaso(true);
+}
+
+function irAlDetalle(destino) {
   const [que, dato = ''] = destino.split(':');
   const desde = { vista: app.vista, sub: app.sub, mes: app.mes, y: window.scrollY };
   const otraVista = (vista, texto) => { if (desde.vista !== vista) { app.volverA = Object.assign(desde, { texto }); irA(vista); } };
@@ -85,6 +93,8 @@ function abrirDetalle(destino) {
 /** "‹ Volver a…": la misma pantalla, el mismo mes y la misma altura de donde se salió. */
 function volverDelDetalle() {
   const d = app.volverA;
+  // Es lo mismo que Atrás: así el historial no se llena de idas y vueltas.
+  if (d && hayPasos && history.length > 1 && !mismaPantalla(history.state, d)) { history.back(); return; }
   app.volverA = null;
   app.filtros = { buscar: '', tipo: '', rubro: '', categoria: '', medio: '', quien: '' };
   if (!d) { renderMovimientos(); return; }

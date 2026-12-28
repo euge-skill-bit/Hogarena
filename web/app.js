@@ -2,7 +2,7 @@
 // App web sin compilación: habla con un Apps Script pegado a una planilla de Google Sheets.
 'use strict';
 
-const VERSION = '2.70.0';
+const VERSION = '2.71.0';
 // Versión mínima del script que esta app necesita (la manda `estado`).
 const VERSION_SCRIPT = 33;
 const LS_CONFIG = 'hog.config';
@@ -619,6 +619,7 @@ async function pedirPin(titulo, texto) {
 // ───────────────────────── Navegación ─────────────────────────
 
 function irA(vista) {
+  guardarPaso();
   // Al entrar a Ajustes todo arranca plegado: el plan de cuentas y las secciones
   // (Conexión queda abierta si todavía no hay conexión funcionando).
   if (vista === 'ajustes' && app.vista !== 'ajustes') {
@@ -632,6 +633,7 @@ function irA(vista) {
   if (vista !== vistaAnterior) { if (app.editando) cancelarEdicion(); else cerrarFormCelular(); }
   render();
   window.scrollTo(0, 0);
+  anotarPaso(); // para el botón Atrás (atras.js)
 }
 
 function cambiarMes(mes) {
@@ -892,6 +894,7 @@ function renderMovimientos() {
   if (app.sub === 'compensaciones') renderCompensaciones();
   $('#modo-carga').hidden = esCelular();
   $$('#modo-carga [data-modo]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.modo === (modoGrilla() ? 'grilla' : 'formulario'))));
+  if (app.vista === 'movimientos') anotarPaso(); // al cambiar de vista dentro de Movimientos
   $('#fab-voz').hidden = !Voz.disponible();
   $('#btn-dictar').hidden = !Voz.disponible();
   $('#btn-dictar-barra').hidden = !Voz.disponible();
@@ -2630,6 +2633,7 @@ function renderPatrimonio() {
 }
 
 function irAMovimientosFiltrados(rubro, mes) {
+  guardarPaso();
   app.volverA = { vista: app.vista, mes: app.mes, y: window.scrollY };
   app.filtros = { buscar: '', tipo: '', rubro, categoria: '', medio: '', quien: '' };
   app.sub = 'planilla';

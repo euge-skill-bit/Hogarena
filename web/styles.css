@@ -1482,3 +1482,14 @@ button.hero:hover { filter: brightness(1.06); }
 .cuota-fila small { display: block; }
 .cuota-fila[data-abrir]:hover .rec-nom { color: var(--acento); }
 @media (max-width: 760px) { .cuota-fila { grid-template-columns: minmax(0, 1fr) auto; } .cuota-fila .rec-nom { grid-column: 1 / -1; grid-row: 1; } .cuota-fila .num { text-align: left; } .cuota-fila > :last-child { grid-column: 2; grid-row: 2 / span 2; } }
+
+/* Botón Actualizar (2.71.0): solo el ícono; cuando hay una versión nueva se resalta y dice "Actualizar" */
+.boton-actualizar > svg { width: 22px; height: 22px; stroke: var(--suave); stroke-width: 2.2; }
+.boton-actualizar span { display: none; }
+.boton-actualizar.hay { background: var(--ico-ambar-f); color: var(--ico-ambar); font-weight: 600; }
+.boton-actualizar.hay > svg { stroke: var(--ico-ambar); }
+.boton-actualizar.hay span { display: inline; }
+.boton-actualizar:disabled > svg { animation: girar 1s linear infinite; }
+@keyframes girar { to { transform: rotate(360deg); } }
+/* En el celular no entra en el encabezado: flota abajo a la izquierda, solo cuando hay una versión nueva */
+@media (max-width: 760px) { .boton-actualizar:not(.hay) { display: none; } .boton-actualizar.hay { position: fixed; z-index: 20; left: 14px; bottom: calc(88px + env(safe-area-inset-bottom)); min-height: 48px; padding: 0 18px; border-radius: 24px; box-shadow: var(--sombra-alta); } }
