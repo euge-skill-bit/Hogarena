@@ -1,8 +1,8 @@
 // Service worker: guarda la app en el dispositivo para que abra rápido y sin conexión.
 // Al cambiar cualquier archivo de la app, subí este número para que se actualice.
-const CACHE = 'hogarena-v205';
+const CACHE = 'hogarena-v206';
 // La misma VERSION de app.js: el botón Actualizar la compara para saber si hay una nueva.
-const VERSION_APP = '2.74.0';
+const VERSION_APP = '2.75.0';
 const ARCHIVOS = [
   './',
   'index.html',

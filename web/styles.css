@@ -1565,3 +1565,22 @@ button.hero:hover { filter: brightness(1.06); }
   .mes-boton { padding-inline: 4px; }
 }
 @media (max-width: 760px) { .clas-fila.grupo :is(.contador, .chip-uso) { display: none; } } /* en el celular, el lugar es para el nombre del rubro */
+
+/* ── Historial de cambios (2.75.0) ── */
+.hist-filtros { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 8px; margin-bottom: 10px; }
+#hist-tabla td { vertical-align: top; }
+#hist-tabla td:nth-child(-n+3) { white-space: nowrap; }
+#hist-tabla td:last-child { overflow-wrap: anywhere; }
+@media (max-width: 760px) {
+  .hist-filtros { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .hist-filtros input { grid-column: 1 / -1; }
+  .hist-filtros select { min-width: 0; }
+  #hist-tabla, #hist-tabla tbody { display: block; min-width: 0; }
+  #hist-tabla thead { display: none; }
+  #hist-tabla tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 10px; padding: 10px 12px; border-bottom: 1px solid var(--borde); }
+  #hist-tabla td { border: 0; padding: 0; }
+  #hist-tabla td:nth-child(1) { grid-column: 2; grid-row: 1; color: var(--suave); }
+  #hist-tabla td:nth-child(2) { grid-column: 1; grid-row: 1; font-weight: 600; white-space: normal; }
+  #hist-tabla td:nth-child(3) { grid-column: 1 / -1; color: var(--suave); }
+  #hist-tabla td:nth-child(4), #hist-tabla td.vacio { grid-column: 1 / -1; grid-row: auto; font-weight: 400; }
+}

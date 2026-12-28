@@ -463,6 +463,7 @@
             <div class="botones">
               <button id="btn-respaldar" class="secundario">Respaldar ahora</button>
               <button id="btn-csv-todo" class="secundario">Descargar asientos…</button>
+              <button id="btn-historial" class="secundario">Historial de cambios…</button>
               <button id="btn-bienvenida" class="secundario">Abrir la bienvenida</button>
               <button id="btn-arranque" class="secundario">Empezar a registrar desde un mes…</button>
               <button id="btn-vaciar" class="secundario peligro" hidden>🧹 Vaciar los movimientos…</button>
@@ -706,6 +707,17 @@
       <div class="tabla-caja" id="bien-vista" hidden><table class="tabla"><thead><tr><th>Cuenta</th><th class="num">Debe</th><th class="num">Haber</th></tr></thead><tbody id="bien-lineas"></tbody></table></div>
       <p id="bien-resultado" role="status"></p>
       <div class="botones fin"><button type="button" data-cerrar class="secundario">Cancelar</button><button value="ok" class="primario" id="bien-ok">Cargar</button></div>
+    </form>
+  </dialog>
+
+  <dialog id="dlg-historial" class="dialogo ancho">
+    <form method="dialog" class="dlg-cuerpo">
+      <div class="dlg-cabeza"><h2>Historial de cambios</h2><button type="button" class="icono" data-cerrar aria-label="Cerrar">×</button></div>
+      <p class="nota">Lo que se editó, borró, anuló, cerró o cambió, y quién lo hizo. Es solo para mirar: no se puede modificar desde la app.</p>
+      <div class="hist-filtros"><input id="hist-buscar" type="search" placeholder="Buscar concepto, cuenta, N.º o importe" aria-label="Buscar en el historial"><select id="hist-que" aria-label="Qué pasó"></select><select id="hist-quien" aria-label="Quién"></select></div>
+      <div class="tabla-caja"><table class="tabla" id="hist-tabla"><thead><tr><th>Fecha</th><th>Qué pasó</th><th>Quién</th><th>Detalle</th></tr></thead><tbody id="hist-lista"></tbody></table></div>
+      <p class="nota" id="hist-nota" role="status"></p>
+      <div class="botones fin"><button type="button" id="btn-hist-mas" class="secundario" hidden>Traer más viejos</button><button type="button" data-cerrar class="primario">Listo</button></div>
     </form>
   </dialog>
 

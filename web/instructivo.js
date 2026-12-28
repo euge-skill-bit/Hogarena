@@ -41,7 +41,11 @@ Tu nombre está arriba a la derecha. Tocalo para:
 - Ver la clave familiar y el link de invitación.
 - Cargar o corregir saldos iniciales y asientos manuales.
 - Cambiar el código de una cuenta o vaciar los movimientos.
-El PIN lo define la primera persona que escribe uno.` },
+El PIN lo define la primera persona que escribe uno.
+## ¿Quién borró o cambió algo?
+En **Ajustes › Datos y respaldo**, tocá **Historial de cambios**. Ves qué se editó, borró, anuló o cerró, quién y cuándo, y cómo estaba antes.
+Podés buscar por concepto, cuenta o número, y filtrar por persona o por tipo de cambio.
+Lo que se carga por primera vez no aparece ahí: se ve en Movimientos.` },
     { id: 'pantalla', t: 'Moverse por la app', r: 'Cambiar de mes, ver el año, usar las listas, colores y aspecto.', x: `
 - **Volver al inicio:** tocá el logo o el nombre Hogareña. Te lleva a la Planilla del mes de hoy, sin filtros.
 - **Cambiar de mes:** usá las flechas ‹ › o tocá el nombre del mes para abrir el calendario. **Ir a este mes** vuelve al actual.
@@ -638,7 +642,7 @@ Un botón como **🔗 Pago · N.º 77** indica que está vinculado con otro: una
 Lo que no se vincula solo, como la transferencia previa a una cuota, no aparece.
 ## La numeración
 Cada año empieza en el N.º 1 y sigue por fecha, sin huecos. Si cargás algo con fecha anterior, los siguientes se corren. Al cerrar el mes quedan definitivos.
-Además, cada asiento tiene un número interno que nunca cambia y figura en el Historial. Lo ves dejando el mouse sobre el número y en el Libro diario descargado.
+Además, cada asiento tiene un número interno que nunca cambia y figura en el Historial. Lo ves dejando el mouse sobre el número y en el Libro diario descargado. El Historial está en **Ajustes › Datos y respaldo**.
 ## Asiento manual
 Para lo que no entra en ningún tipo, como reclasificar un gasto o ajustar ejercicios anteriores: **＋ Asiento manual (con PIN)**.
 Elegís cada cuenta y si va al Debe o al Haber. No deja guardar si no balancea.

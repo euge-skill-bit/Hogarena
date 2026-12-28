@@ -812,7 +812,7 @@ const ACCIONES = {
       if (nada) throw new Error('Esa factura ya está pagada: solo se pueden cambiar las notas y si es compartida. Para cambiar el resto, borrá el pago.');
       const cambia = v.comparte !== (ya.comparte || '') || num(v.parte) !== num(ya.parte);
       if (cambia && cerrados.has(viejas[0].fecha.slice(0, 7))) {
-        throw new Error('El gasto de esa factura es de un mes cerrado: no se puede marcar como compartida. Cargá el reintegro de la otra persona como Ingreso o reabrí el mes.');
+        throw new Error('El gasto de esa factura es de un mes cerrado: no se puede marcar como compartida. En un mes abierto cargá un Gasto con la misma categoría, la parte de la otra persona en negativo y su cuenta corriente como medio de pago: baja el gasto y queda lo que te debe.');
       }
       Object.assign(ya, { notas: v.notas, comparte: v.comparte, parte: v.comparte ? v.parte : 0, periodo: v.periodo, usuario, actualizado: v.actualizado });
       if (cambia) {
@@ -1080,6 +1080,27 @@ const ACCIONES = {
     return {};
   },
 
+  /**
+   * v34: el Historial para verlo en la app, de lo más nuevo a lo más viejo: { saltar, limite }. Solo lee.
+   * Devuelve { items: [{ fecha: 'AAAA-MM-DD HH:MM', accion, usuario, detalle }], total }.
+   */
+  historial: (d) => {
+    const sh = hoja('historial');
+    const total = Math.max(0, sh.getLastRow() - 1);
+    const saltar = Math.max(0, Math.floor(num(d.saltar)));
+    const limite = Math.min(500, Math.max(1, Math.floor(num(d.limite)) || 200));
+    const hasta = total - saltar; // última fila de datos que se pide
+    const n = Math.min(limite, hasta);
+    if (n < 1) return { items: [], total };
+    const filas = sh.getRange(hasta - n + 2, 1, n, HOJAS.historial.cols.length).getValues();
+    const items = filas.map((f) => ({
+      // La hoja guarda la fecha con hora: `leer` la recorta al día y acá la hora importa.
+      fecha: f[0] instanceof Date ? Utilities.formatDate(f[0], ZONA, 'yyyy-MM-dd HH:mm') : String(f[0]).slice(0, 16),
+      accion: String(f[1]), usuario: String(f[2]), detalle: String(f[3]),
+    })).reverse();
+    return { items, total };
+  },
+
   mesReabrir: (d, usuario) => {
     exigirPin(d.pin);
     const mes = validarMes(d.mes);
@@ -1268,7 +1289,7 @@ function estado(mes) {
     pendientesConciliar,
     anulados,
     ejercicios: ejerciciosCerrados(todas),
-    version: 33,
+    version: 34,
   };
 }
 

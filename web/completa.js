@@ -2188,8 +2188,8 @@ function textoCelda(td) {
 function claveCelda(txt) {
   const s = String(txt).replace(/\s+/g, ' ').trim();
   if (!s || s === '—' || s === '-') return null;
-  let m = s.match(/^(\d{1,2})\/(\d{1,2})(?:\/(\d{2,4}))?$/);
-  if (m) return { n: (m[3] ? Number(m[3].slice(-2)) : 0) * 10000 + Number(m[2]) * 100 + Number(m[1]) };
+  let m = s.match(/^(\d{1,2})\/(\d{1,2})(?:\/(\d{2,4}))?(?: (\d{2}):(\d{2}))?$/);
+  if (m) return { n: (m[3] ? Number(m[3].slice(-2)) : 0) * 10000 + Number(m[2]) * 100 + Number(m[1]) + (m[4] ? (Number(m[4]) * 60 + Number(m[5])) / 1440 : 0) };
   m = s.match(/^([+−\-⇄▲▼]?)\s*(?:US\$|\$|€)?\s*([+−-]?)\s*(\d{1,3}(?:\.\d{3})+|\d+)(?:,(\d+))?\s*%?$/);
   if (m) {
     const n = Number(m[3].replace(/\./g, '') + (m[4] ? '.' + m[4] : ''));
@@ -2912,4 +2912,73 @@ document.addEventListener('DOMContentLoaded', () => {
   });
   ['#bien-fecha', '#bien-monto', '#bien-orig', '#bien-cotiz'].forEach((s) => ['input', 'change'].forEach((ev) => $(s).addEventListener(ev, pintarBajaBien)));
   $('#form-bien').addEventListener('focusout', () => setTimeout(pintarBajaBien, 0)); // por las cuentas con "=" en el monto
+});
+
+// ───────────────────────── Historial de cambios (2.75.0, script v34) ─────────────────────────
+
+const HIST_PAGINA = 200;
+
+/** El detalle que anotó el script, legible: cuentas por su nombre, Debe y Haber, importes y fechas en formato argentino. */
+function detalleHistorial(texto) {
+  return String(texto || '')
+    .replace(/(\d(?:\.\d+)+) ([DH]) (\d+(?:\.\d+)?)/g, (_, cod, lado, monto) => `${cuenta(cod) ? nombreCuenta(cod) : 'cuenta ' + cod} ${plata(Number(monto))} al ${lado === 'D' ? 'Debe' : 'Haber'}`)
+    .replace(/\b(\d{4})-(\d{2})-(\d{2})\b/g, (_, a, m, d) => `${d}/${m}/${a.slice(2)}`)
+    .replace(/\b(20\d{2})-(0[1-9]|1[0-2])\b/g, (m) => nombreMes(m))
+    .replace(/^(N\.º \d+) antes: /, '$1, antes estaba así: ');
+}
+
+function pintarHistorial() {
+  const h = app.historial;
+  if (!h) return;
+  const q = sinAcentos($('#hist-buscar').value.trim());
+  const que = $('#hist-que').value;
+  const quien = $('#hist-quien').value;
+  const lista = h.items.filter((x) => (!que || x.accion === que) && (!quien || x.usuario === quien)
+    && (!q || sinAcentos(`${x.texto} ${x.detalle} ${x.accion}`).includes(q)));
+  $('#hist-lista').innerHTML = lista.map((x) => `<tr><td>${esc(x.cuando)}</td><td>${esc(mayuscula(x.accion))}</td><td>${esc(x.usuario)}</td><td>${esc(x.texto)}</td></tr>`).join('')
+    || `<tr data-fijo><td colspan="4" class="vacio">${h.items.length ? 'Nada coincide con lo que buscás.' : 'Todavía no hay cambios anotados.'}</td></tr>`;
+  const faltan = h.total - h.items.length;
+  $('#btn-hist-mas').hidden = faltan <= 0;
+  $('#hist-nota').textContent = h.items.length ? `${lista.length === h.items.length ? '' : `${lista.length} de `}${h.items.length} ${h.items.length === 1 ? 'cambio' : 'cambios'}${faltan > 0 ? `. Hay ${faltan} más viejos: la búsqueda mira solo los que ya se trajeron.` : '.'}` : '';
+}
+
+const mayuscula = (t) => t.charAt(0).toUpperCase() + t.slice(1);
+
+async function traerHistorial() {
+  const h = app.historial;
+  const b = $('#btn-hist-mas');
+  b.disabled = true;
+  try {
+    const r = await api('historial', { saltar: h.items.length, limite: HIST_PAGINA });
+    h.total = r.total;
+    h.items.push(...r.items.map((x) => Object.assign(x, { cuando: fechaDMA(x.fecha.slice(0, 10)) + x.fecha.slice(10), texto: detalleHistorial(x.detalle) })));
+    const opciones = (sel, campo, todos) => {
+      const antes = $(sel).value;
+      $(sel).innerHTML = `<option value="">${todos}</option>` + [...new Set(h.items.map((x) => x[campo]).filter(Boolean))].sort(compararNombres).map((v) => `<option value="${esc(v)}">${esc(campo === 'accion' ? mayuscula(v) : v)}</option>`).join('');
+      $(sel).value = antes;
+    };
+    opciones('#hist-que', 'accion', 'Todos los cambios');
+    opciones('#hist-quien', 'usuario', 'Todas las personas');
+    pintarHistorial();
+  } catch (e) { toast(e.message, true); $('#hist-nota').textContent = 'No se pudo traer el historial: ' + e.message; } finally { b.disabled = false; }
+}
+
+function abrirHistorial() {
+  if (!app.estado || (app.estado.version || 0) < 34) { toast('Para ver el historial en la app hay que pegar el script nuevo de la planilla (versión 34). Mientras tanto está en la hoja Historial.', true); return; }
+  app.historial = { items: [], total: 0 };
+  ['#hist-buscar', '#hist-que', '#hist-quien'].forEach((s) => { $(s).value = ''; });
+  $('#hist-lista').innerHTML = '<tr data-fijo><td colspan="4" class="vacio">Trayendo el historial…</td></tr>';
+  $('#hist-nota').textContent = '';
+  $('#btn-hist-mas').hidden = true;
+  $('#dlg-historial').showModal();
+  traerHistorial();
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+  $('#btn-historial').addEventListener('click', abrirHistorial);
+  $('#btn-hist-mas').addEventListener('click', traerHistorial);
+  let espera;
+  $('#hist-buscar').addEventListener('input', () => { clearTimeout(espera); espera = setTimeout(pintarHistorial, 200); });
+  $('#hist-buscar').addEventListener('keydown', (e) => { if (e.key === 'Enter') e.preventDefault(); }); // Enter no cierra el cartel
+  ['#hist-que', '#hist-quien'].forEach((s) => $(s).addEventListener('change', pintarHistorial));
 });
