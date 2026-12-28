@@ -1365,3 +1365,21 @@ span.fl-caja.fl-caja { position: relative; display: inline; color: inherit; font
 @media (max-width: 760px) { .comp #liq-cuerpo .tabla th:first-child, .comp #liq-cuerpo .tabla th.num { width: auto; } }
 #liq-botones { align-items: center; }
 #liq-botones .ayuda-i { margin: 0 4px 0 0; }
+
+/* Lista que se filtra al escribir, en la grilla (2.63.0): el campo queda justo encima de la celda */
+.lista-filtro { position: fixed; z-index: 1000; display: flex; flex-direction: column; background: var(--tarjeta); color: var(--texto); border: 1px solid var(--acento); border-radius: 8px; box-shadow: var(--sombra-alta); overflow: hidden; }
+.lista-filtro[hidden] { display: none; }
+.lista-filtro.arriba { flex-direction: column-reverse; }
+.lista-filtro input { width: 100%; min-height: 36px; padding: 3px 8px; border: 0; background: transparent; color: var(--texto); font-size: 13.5px; }
+.lista-filtro input:focus { outline: none; }
+.lista-filtro [role=listbox] { overflow-y: auto; padding: 4px; border-top: 1px solid var(--borde); }
+.lista-filtro.arriba [role=listbox] { border-top: 0; border-bottom: 1px solid var(--borde); }
+.lf-grupo { padding: 8px 8px 2px; color: var(--suave); font-size: 12px; font-weight: 600; }
+.lf-op { padding: 6px 8px; border-radius: 6px; font-size: 13.5px; cursor: pointer; }
+.lf-inst { padding-left: 22px; }
+.lf-op small { color: var(--suave); }
+.lf-op:hover { background: var(--o-bg-eef0f3, #EEF0F3); }
+.lf-op[aria-selected="true"] { background: var(--acento-fondo, var(--acento)); color: #fff; }
+.lf-op[aria-selected="true"] small { color: inherit; }
+.lf-op mark { background: none; color: inherit; font-weight: 700; text-decoration: underline; text-underline-offset: 2px; }
+.lf-nada { padding: 10px 8px; color: var(--suave); font-size: 13.5px; }

@@ -154,6 +154,13 @@ La primera fila de la Planilla es la de carga.
 Para el siguiente quedan puestos el tipo, la fecha y el medio. **Tab** pasa de columna.
 Al bajar por la lista, los títulos y la fila de carga quedan siempre a la vista.
 > El botón 🧹 deja la fila en blanco si vas a cargar algo distinto.
+## Elegir de una lista escribiendo
+En **Rubro**, **Categoría** y **Medio de pago**, parate en la celda y escribí algunas letras de cualquier parte del nombre. La lista se va filtrando.
+| Enter | Elige la marcada
+| Tab | Elige la marcada y pasa a la columna siguiente
+| ↑ y ↓ | Mueven la marca
+| Esc | Cierra sin cambiar nada
+No importan los acentos ni las mayúsculas. Con el mouse también podés: un clic abre la lista completa.
 ## Editar uno que ya está
 Hacé doble clic en su fila o tocá ✎. **Enter** guarda y **Esc** lo deja como estaba.
 El tipo no se puede cambiar: borralo y volvé a cargarlo.

@@ -10,7 +10,7 @@
 const AYUDAS_CTX = {
   'planilla-modo': {
     t: 'Cargar y ordenar la planilla',
-    x: 'En la PC cargás en la primera fila de la lista y editás con doble clic, como en una hoja de cálculo. Si preferís el formulario completo, elegí «Formulario». En el celular siempre se usa el formulario.',
+    x: 'En la PC cargás en la primera fila de la lista y editás con doble clic, como en una hoja de cálculo. En las listas, escribí unas letras y se filtran. Si preferís el formulario completo, elegí «Formulario». En el celular siempre se usa el formulario.',
     tema: 'grilla',
   },
   facturas: {
