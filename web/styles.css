@@ -301,6 +301,12 @@ main { max-width: 1760px; margin: 0 auto; padding: 8px 28px 40px; }
 .punto { width: 10px; height: 10px; border-radius: 3px; display: inline-block; }
 .p-ingreso { background: var(--azul); }
 .p-gasto { background: var(--naranja); }
+/* Ingresos y gastos | ¿Llegamos a fin de mes? (2.65.1, pedido de la usuaria). Si la segunda no está (otro mes), el gráfico ocupa la fila. */
+.ind-fila { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--hueco); }
+.ind-fila:has(> #ind-flujo-sec[hidden]) { grid-template-columns: minmax(0, 1fr); }
+@media (max-width: 1000px) { .ind-fila { grid-template-columns: minmax(0, 1fr); } }
+#ind-grafico-sec { display: flex; flex-direction: column; }
+#ind-grafico-sec .grafico { flex: 1; display: flex; align-items: center; }
 .grafico { position: relative; }
 .grafico svg { width: 100%; height: 240px; stroke: none; }
 .grafico .eje { font-size: 11px; fill: var(--suave); }

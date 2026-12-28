@@ -2,7 +2,7 @@
 // App web sin compilación: habla con un Apps Script pegado a una planilla de Google Sheets.
 'use strict';
 
-const VERSION = '2.65.0';
+const VERSION = '2.65.1';
 // Versión mínima del script que esta app necesita (la manda `estado`).
 const VERSION_SCRIPT = 33;
 const LS_CONFIG = 'hog.config';
@@ -2836,7 +2836,8 @@ function renderGrafico() {
   const max = Math.max(1, ...datos.map((d) => Math.max(d.ing, d.gas)));
   const W = 720;
   const H = 240;
-  const izq = 56;
+  // El margen de la izquierda sigue al largo del número más grande, para que los millones no queden cortados (2.65.1).
+  const izq = Math.max(56, plata(max).replace('$ ', '').length * 7 + 10);
   const abajo = 24;
   const alto = H - abajo - 10;
   const paso = (W - izq) / meses.length;
