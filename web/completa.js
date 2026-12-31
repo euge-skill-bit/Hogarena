@@ -3048,3 +3048,111 @@ document.addEventListener('DOMContentLoaded', () => {
   $('#hist-buscar').addEventListener('keydown', (e) => { if (e.key === 'Enter') e.preventDefault(); }); // Enter no cierra el cartel
   ['#hist-que', '#hist-quien'].forEach((s) => $(s).addEventListener('change', pintarHistorial));
 });
+
+// ───────────────────────── Pasar categorías a otro rubro (2.78.0) ─────────────────────────
+// Pedido de la usuaria contadora: ordenar el plan (todos los impuestos y servicios en un rubro) sin crear cada categoría de nuevo ni eliminar
+// la vieja. Usa `cuentaAgrupar` con `padre` (script v25), una vez por categoría: cambia el código en todas las hojas y lo anota en el Historial.
+
+const esCategoria = (c) => ['4', '5'].includes(c.codigo.charAt(0)) && c.codigo.split('.').length === 3 && esHoja(c.codigo);
+const puedeCambiarRubro = (c) => (app.estado.version || 0) >= 25 && esCategoria(c);
+/** Un rubro sirve de destino si agrupa categorías o si todavía no se usó (uno con movimientos propios no puede pasar a ser rubro). */
+const esRubroDestino = (c) => ['4', '5'].includes(c.padre) && !c.uso && activaSola(c) && !BASE.includes(c.codigo) && (!esHoja(c.codigo) || !usosDe(c.codigo));
+const puedeTraerCategorias = (c) => (app.estado.version || 0) >= 25 && esRubroDestino(c) && cuentas().some((x) => esCategoria(x) && x.codigo.charAt(0) === c.codigo.charAt(0) && x.padre !== c.codigo);
+/** Meses cerrados en los que la cuenta tiene movimientos: ahí no se puede mover (los libros cerrados no se tocan). */
+const mesesCerradosDe = (cod) => Object.keys((app.estado.resumen || {})[cod] || {}).filter((m) => !m.includes('~') && mesCerrado(m)).sort();
+
+function pintarListaRubro() {
+  const r = app.rubro;
+  const destino = $('#rub-destino').value;
+  $('#rub-campo-nombre').hidden = destino !== '+';
+  const q = sinAcentos($('#rub-buscar').value.trim());
+  const cats = cuentas().filter((c) => esCategoria(c) && c.codigo.charAt(0) === r.raiz && c.padre !== destino && activaSola(c));
+  [...r.sel].forEach((x) => { if (!cats.some((c) => c.codigo === x)) r.sel.delete(x); });
+  const visibles = cats.filter((c) => !q || r.sel.has(c.codigo) || sinAcentos(`${c.nombre} ${nombreCuenta(c.padre)}`).includes(q));
+  const grupos = porNombreAZ(hijos(r.raiz)).map((g) => [g, porNombreAZ(visibles.filter((c) => c.padre === g.codigo))]).filter(([, cs]) => cs.length);
+  $('#rub-lista').innerHTML = grupos.map(([g, cs]) => `<div class="rub-grupo">${esc(g.nombre)}</div>` + cs.map((c) => {
+    const cerrados = mesesCerradosDe(c.codigo);
+    return `<label class="check"><input type="checkbox" data-rub="${c.codigo}"${r.sel.has(c.codigo) ? ' checked' : ''}${cerrados.length ? ' disabled' : ''}><span>${esc(c.nombre)} <small class="nota">${c.codigo}${cerrados.length ? ` · tiene movimientos en un mes cerrado (${cerrados.map((m) => nombreMes(m, true)).join(', ')})` : ''}</small></span></label>`;
+  }).join('')).join('') || '<p class="nota">No hay categorías para mostrar.</p>';
+  notaRubro();
+}
+
+function notaRubro() {
+  const n = app.rubro.sel.size;
+  const falta = !$('#rub-destino').value ? 'Elegí el rubro de destino.' : $('#rub-destino').value === '+' && !$('#rub-nombre').value.trim() ? 'Falta el nombre del rubro nuevo.' : !n ? 'Marcá las categorías que querés pasar.' : '';
+  $('#rub-nota').textContent = falta;
+  $('#rub-ok').disabled = !!falta;
+  $('#rub-ok').textContent = n ? `Pasar ${n} ${n === 1 ? 'categoría' : 'categorías'}` : 'Pasar';
+}
+
+/** Los códigos que este dispositivo recuerda (lo aprendido al importar, los tickets, el último medio) pasan al nuevo. */
+function cambiarCodigosLocales(mapa) {
+  [LS_IMPORTAR, LS_CUITS].forEach((k) => {
+    const cambiar = (x) => (typeof x === 'string' ? mapa[x] || x : x && typeof x === 'object' ? Object.fromEntries(Object.entries(x).map(([c, v]) => [c, cambiar(v)])) : x);
+    guardarLS(k, cambiar(leerLS(k, {})));
+  });
+}
+
+async function abrirPasarRubro({ categoria = '', destino = '' }) {
+  if (cola.length) { toast('Hay movimientos esperando para enviarse: conectate primero, así no quedan con el código viejo.', true); return; }
+  const raiz = (categoria || destino).charAt(0);
+  const actual = categoria ? cuenta(categoria).padre : '';
+  app.rubro = { raiz, sel: new Set(categoria && !mesesCerradosDe(categoria).length ? [categoria] : []) };
+  const rubros = porNombreAZ(cuentas().filter((c) => c.padre === raiz && esRubroDestino(c) && c.codigo !== actual));
+  $('#rub-destino').innerHTML = '<option value="">Elegí…</option>' + rubros.map((c) => `<option value="${c.codigo}"${c.codigo === destino ? ' selected' : ''}>${esc(c.nombre)}</option>`).join('') + '<option value="+">＋ Rubro nuevo…</option>';
+  $('#rub-nombre').value = '';
+  $('#rub-buscar').value = '';
+  pintarListaRubro();
+  const dlg = $('#dlg-rubro');
+  dlg.returnValue = '';
+  dlg.showModal();
+  const ok = await new Promise((res) => dlg.addEventListener('close', () => res(dlg.returnValue === 'ok'), { once: true }));
+  if (!ok || !app.rubro.sel.size) return;
+  const lista = [...app.rubro.sel].map(cuenta).filter(Boolean);
+  let padre = $('#rub-destino').value;
+  const nombre = $('#rub-nombre').value.trim();
+  if (padre === '+') {
+    const ya = hijos(raiz).find((c) => sinAcentos(c.nombre) === sinAcentos(nombre));
+    if (ya) { toast(`Ya existe el rubro "${ya.nombre}": elegilo de la lista.`, true); return; }
+  }
+  const pin = await pedirPin('Pasar de rubro', `${lista.length === 1 ? 'Pasa' : 'Pasan'} a "${padre === '+' ? nombre : nombreCuenta(padre)}": ${lista.map((c) => c.nombre).join(', ')}. Se mudan con todo lo cargado, sin cambiar importes ni fechas, y queda anotado en el Historial.`);
+  if (!pin) return;
+  const mapa = {};
+  const fallas = [];
+  try {
+    if (padre === '+') padre = (await api('cuentaGuardar', { padre: raiz, nombre })).codigo;
+    for (const c of lista) {
+      if (lista.length > 1) toast(`Pasando ${c.nombre}…`);
+      try { mapa[c.codigo] = (await api('cuentaAgrupar', { codigo: c.codigo, padre, pin })).codigo; } catch (e) { fallas.push(`${c.nombre}: ${e.message}`); if (/pin/i.test(e.message)) break; }
+    }
+  } catch (e) { fallas.push(e.message); }
+  const n = Object.keys(mapa).length;
+  if (n) {
+    cambiarCodigosLocales(mapa);
+    guardarLS(LS_CACHE, {}); // los meses guardados tienen los códigos viejos
+    app.filtros = { buscar: '', tipo: '', rubro: '', categoria: '', medio: '', quien: '' };
+    if (!gruposAbiertos.includes(padre)) gruposAbiertos.push(padre);
+  }
+  await cargar();
+  if (fallas.length) await pedir({ titulo: n ? 'Algunas no se pasaron' : 'No se pudo pasar', texto: `${n ? `${n} ${n === 1 ? 'categoría pasó' : 'categorías pasaron'} bien.\n\n` : ''}${fallas.join('\n')}`, boton: 'Entendido', lineas: true });
+  else toast(`${n === 1 ? 'La categoría ya está' : `Las ${n} categorías ya están`} en ${nombreCuenta(padre)} ✓`);
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+  document.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-pasar-rubro], [data-traer-rubro]');
+    if (!b) return;
+    cerrarMenuCuenta();
+    abrirPasarRubro({ categoria: b.dataset.pasarRubro, destino: b.dataset.traerRubro });
+  });
+  $('#rub-destino').addEventListener('change', pintarListaRubro);
+  $('#rub-buscar').addEventListener('input', pintarListaRubro);
+  $('#rub-buscar').addEventListener('keydown', (e) => { if (e.key === 'Enter') e.preventDefault(); });
+  $('#rub-nombre').addEventListener('input', notaRubro);
+  $('#rub-lista').addEventListener('change', (e) => {
+    const c = e.target.closest('[data-rub]');
+    if (!c) return;
+    if (c.checked) app.rubro.sel.add(c.dataset.rub); else app.rubro.sel.delete(c.dataset.rub);
+    notaRubro();
+  });
+});

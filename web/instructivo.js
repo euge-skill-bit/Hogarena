@@ -438,6 +438,7 @@ Usá **＋ Rubro del Activo** o **＋ Rubro del Pasivo**. Al agregarle cuentas e
 **＋ Préstamo**, **＋ Deuda a pagar** y **＋ Crédito a cobrar** ya proponen su rubro y lo crean si falta.
 ## Mover una cuenta a un rubro
 - **Una cuenta suelta del Activo o del Pasivo:** ⋯ › **Meter en un rubro** (pide el PIN).
+- **Categorías de Ingresos o Gastos:** ⋯ › **Pasar a otro rubro**. Para mover varias juntas, ⋯ en el rubro de destino › **Traer categorías de otros rubros**. Se mudan con sus movimientos, facturas y presupuesto (pide el PIN).
 - **En los demás casos:** creá la cuenta en el rubro nuevo y eliminá la vieja eligiendo la nueva como reemplazo.
 ## Quedó un hueco en los códigos
 En la cuenta que sigue, ⋯ › **Pasar al código…** (pide el PIN). No cambia montos ni fechas. No se puede si tiene movimientos en meses cerrados.

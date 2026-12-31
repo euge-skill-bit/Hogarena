@@ -1598,3 +1598,6 @@ tr.fila-origen { background: var(--acento-suave); }
   #liq-cuerpo tr[data-abrir] > td:first-child::after { content: none; }
   #liq-cuerpo .tabla:not(.conc-total) tr[data-abrir] > td:nth-child(2) { overflow-wrap: anywhere; }
 }
+/* ── Pasar categorías a otro rubro (2.78.0) ── */
+.rub-lista { max-height: 38vh; overflow: auto; border: 1px solid var(--borde); border-radius: 10px; padding: 4px 12px; margin: 8px 0; }
+.rub-grupo { font-size: 13px; font-weight: 600; color: var(--suave); padding: 10px 0 2px; }

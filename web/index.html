@@ -711,6 +711,19 @@
     </form>
   </dialog>
 
+  <dialog id="dlg-rubro" class="dialogo">
+    <form method="dialog" class="dlg-cuerpo">
+      <div class="dlg-cabeza"><h2>Pasar categorías a otro rubro</h2><button type="button" class="icono" data-cerrar aria-label="Cerrar">×</button></div>
+      <p class="nota">Cada categoría se muda con todo lo cargado: movimientos, facturas (también las pagadas), atajos y presupuesto. No cambian importes ni fechas; solo su código.</p>
+      <label>Rubro de destino<select id="rub-destino"></select></label>
+      <label id="rub-campo-nombre" hidden>Nombre del rubro nuevo<input id="rub-nombre" maxlength="60"></label>
+      <label>Buscar categoría<input id="rub-buscar" type="search" placeholder="Luz, gas, internet…"></label>
+      <div id="rub-lista" class="rub-lista"></div>
+      <p class="nota" id="rub-nota" role="status"></p>
+      <div class="botones fin"><button value="" class="secundario">Cancelar</button><button value="ok" class="primario" id="rub-ok">Pasar</button></div>
+    </form>
+  </dialog>
+
   <dialog id="dlg-historial" class="dialogo ancho">
     <form method="dialog" class="dlg-cuerpo">
       <div class="dlg-cabeza"><h2>Historial de cambios</h2><button type="button" class="icono" data-cerrar aria-label="Cerrar">×</button></div>

@@ -2,7 +2,7 @@
 // App web sin compilación: habla con un Apps Script pegado a una planilla de Google Sheets.
 'use strict';
 
-const VERSION = '2.77.0';
+const VERSION = '2.78.0';
 // Versión mínima del script que esta app necesita (la manda `estado`).
 const VERSION_SCRIPT = 34;
 const LS_CONFIG = 'hog.config';
@@ -4161,6 +4161,8 @@ function abrirMenuCuenta(boton) {
     ${usoConInstrumentos(c) && esHoja(c.codigo) && hayInstrumentos() ? `<button type="button" role="menuitem" data-instrumentos="${c.codigo}"><span class="mt"><span class="mi mi-agregar" aria-hidden="true">💳</span>Instrumentos de pago</span><small>${c.uso === 'tarjeta' ? 'Débitos automáticos que se cargan a esta tarjeta' : 'Tarjeta de débito, débito automático… de esta cuenta'}</small></button>` : ''}
     ${c.uso === 'prestamo' ? `<button type="button" role="menuitem" data-cronograma="${c.codigo}"><span class="mt"><span class="mi mi-datos" aria-hidden="true">📅</span>Cronograma de cuotas</span><small>Vencimiento y monto de cada cuota, como te lo dio el banco</small></button>` : ''}
     ${c.uso === 'tarjeta' ? `<button type="button" role="menuitem" data-fechas-tarj="${c.codigo}"><span class="mt"><span class="mi mi-datos" aria-hidden="true">📅</span>Fechas de los resúmenes</span><small>Cierre y vencimiento de cada mes, como figuran en el resumen</small></button>` : ''}
+    ${puedeCambiarRubro(c) ? `<button type="button" role="menuitem" data-pasar-rubro="${c.codigo}"><span class="mt"><span class="mi mi-agregar" aria-hidden="true">▤</span>Pasar a otro rubro</span><small>Con todo lo cargado, sola o con otras (con PIN)</small></button>` : ''}
+    ${puedeTraerCategorias(c) ? `<button type="button" role="menuitem" data-traer-rubro="${c.codigo}"><span class="mt"><span class="mi mi-agregar" aria-hidden="true">▤</span>Traer categorías de otros rubros</span><small>Marcás varias y se pasan juntas (con PIN)</small></button>` : ''}
     ${puedeAgrupar(c) ? `<button type="button" role="menuitem" data-agrupar="${c.codigo}"><span class="mt"><span class="mi mi-agregar" aria-hidden="true">▤</span>Meter en un rubro</span><small>Pasa a ser una subcuenta (${esc(c.codigo)} → ${esc(c.codigo)}.1 si el rubro es nuevo, con PIN)</small></button>` : ''}
     ${codigoLibreAntes(c) && (app.estado.version || 0) >= 25 ? `<button type="button" role="menuitem" data-recodificar="${c.codigo}"><span class="mt"><span class="mi mi-editar" aria-hidden="true">№</span>Pasar al código ${esc(codigoLibreAntes(c))}</span><small>Cierra el hueco de la numeración (con PIN)</small></button>` : ''}
     <button type="button" role="menuitem" class="peligro" data-eliminar="${c.codigo}"><span class="mt"><span class="mi mi-borrar" aria-hidden="true">🗑</span>Eliminar</span><small>Si tiene movimientos, elegís a qué cuenta pasarlos</small></button>`;
