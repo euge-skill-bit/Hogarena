@@ -329,7 +329,7 @@ Anotala compartida y en **¿Quién la paga?** elegí **La otra persona**. Se reg
 - **Le compraste algo:** cargá una Transferencia de tu medio de pago a la cuenta corriente.
 ## Cómo leer las compensaciones
 Arriba está el saldo: **Te tiene que devolver** o **Le tenés que devolver**. Abajo, de dónde sale:
-| Te devuelve: impuestos y servicios | Su parte de las facturas compartidas de ese rubro, como la luz o el gas
+| Te devuelve: impuestos y servicios | Su parte de las facturas compartidas cuyo rubro o categoría diga Impuestos, Servicios o Inmobiliario
 | Te devuelve: otros gastos | Su parte de las demás facturas compartidas, como algo del súper, y lo que compraste por su cuenta
 | Le devolvés | Lo que pagó por ustedes
 Una factura compartida aparece al anotarla, esté pagada o no. Debajo del nombre está su categoría, que decide en qué parte va.

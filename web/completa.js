@@ -1427,10 +1427,11 @@ const esReintegro = (concepto) => /^reintegro/i.test(String(concepto || '').trim
 
 /**
  * ¿La factura es de un rubro de impuestos y servicios? (2.76.2, pedido de la usuaria: las demás compartidas, como algo del súper, van en
- * "otros gastos"). Mira el nombre del rubro ("Imp-Serv", "Impuestos y servicios"); si no hay ninguno así, van todas arriba, como antes.
+ * "otros gastos"). Mira el nombre del rubro y el de la categoría ("Imp-Serv", "Impuestos y servicios", "Inmobiliario": 2.78.1, la usuaria los agrupa por vivienda);
+ * si en el plan no hay ninguno así, van todas arriba, como antes.
  */
-const esRubroImpServ = (cod) => /\b(imp|impuestos?|serv|servicios?)\b/.test(sinAcentos(nombreCuenta(cod)));
-const esImpuestoOServicio = (cat) => !hijos('5').some((c) => esRubroImpServ(c.codigo)) || (!!cat && esRubroImpServ(C.rubroDe(cat)));
+const esRubroImpServ = (cod) => /\b(imp|impuestos?|serv|servicios?|inmobiliari[oa]s?)\b/.test(sinAcentos(nombreCuenta(cod)));
+const esImpuestoOServicio = (cat) => !cuentas().some((c) => c.codigo.startsWith('5.') && esRubroImpServ(c.codigo)) || (!!cat && (esRubroImpServ(cat) || esRubroImpServ(C.rubroDe(cat))));
 
 function datosLiquidacion(cta) {
   const mes = app.mes;
@@ -1492,7 +1493,7 @@ function renderLiquidacion() {
       <tr><th>${queda > 0 ? 'Te tiene que devolver' : queda < 0 ? 'Le tenés que devolver' : 'Saldado'}</th><th class="num">${plata(Math.abs(d.final))}</th></tr></tbody></table>`;
   const cuadra = C.centavos(d.anterior) + C.centavos(d.neto) + C.centavos(d.tReint) === queda;
   $('#liq-nota').textContent = (cuadra ? '' : '⚠ Hay movimientos de la cuenta corriente que no entran en las secciones (revisalos en el Mayor). ')
-    + `Sale de la cuenta "${nombre}". Una factura compartida aparece apenas la anotás, esté pagada o no: arriba si su categoría es de impuestos o servicios y, si no, en otros gastos, junto con lo que le compraste a esa persona (Transferencia de tu medio a la cuenta corriente). El reintegro (concepto "Reintegro…") la deja en cero. Tocá un renglón para ir a su origen y corregirlo.`;
+    + `Sale de la cuenta "${nombre}". Una factura compartida aparece apenas la anotás, esté pagada o no: arriba si su rubro o categoría es de impuestos, servicios o inmobiliario y, si no, en otros gastos, junto con lo que le compraste a esa persona (Transferencia de tu medio a la cuenta corriente). El reintegro (concepto "Reintegro…") la deja en cero. Tocá un renglón para ir a su origen y corregirlo.`;
   $('#btn-liq-reintegro').disabled = !queda || saldadoDespues;
 }
 
