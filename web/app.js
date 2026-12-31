@@ -2,7 +2,7 @@
 // App web sin compilación: habla con un Apps Script pegado a una planilla de Google Sheets.
 'use strict';
 
-const VERSION = '2.76.2';
+const VERSION = '2.77.0';
 // Versión mínima del script que esta app necesita (la manda `estado`).
 const VERSION_SCRIPT = 34;
 const LS_CONFIG = 'hog.config';
@@ -1030,7 +1030,7 @@ function renderPlanilla(lista) {
     const pend = a.lineas.some((l) => l.pendiente);
     const editable = !cerrado && ['gasto', 'ingreso', 'pago_tarjeta', 'transferencia', 'prestamo'].includes(a.tipo);
     const detalle = [fechaCorta(a.fecha), d.categoria || d.rubro, d.medio, a.usuario].filter(Boolean).join(' · ');
-    return `<tr data-id="${esc(a.id)}" class="${pend ? 'pendiente' : ''}" title="${editable ? 'Doble clic para editar' : ''}">
+    return `<tr data-id="${esc(a.id)}" class="${pend ? 'pendiente' : ''}${a.id === app.filaVer ? ' fila-origen' : ''}" title="${editable ? 'Doble clic para editar' : ''}">
       <td class="c-avatar" title="${d.signo === 'gasto' ? 'Gasto' : d.signo === 'ingreso' ? 'Ingreso' : 'Entre cuentas'}"><span class="av ${d.signo === 'gasto' ? 'av-gasto' : d.signo === 'ingreso' ? 'av-ingreso' : 'av-neutro'}" aria-hidden="true">${ICONO_SIGNO[d.signo] || ICONO_SIGNO.neutro}</span></td>
       <td>${fechaCorta(a.fecha)}</td>
       <td>${esc(d.rubro)}</td>

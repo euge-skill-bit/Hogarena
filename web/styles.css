@@ -1584,3 +1584,17 @@ button.hero:hover { filter: brightness(1.06); }
   #hist-tabla td:nth-child(3) { grid-column: 1 / -1; color: var(--suave); }
   #hist-tabla td:nth-child(4), #hist-tabla td.vacio { grid-column: 1 / -1; grid-row: auto; font-weight: 400; }
 }
+/* La fila a la que se llegó desde un resumen (2.77.0). */
+tr.fila-origen > td { background: var(--acento-suave) !important; }
+tr.fila-origen > td:first-child { box-shadow: inset 3px 0 0 var(--acento); }
+tr.fila-origen { background: var(--acento-suave); }
+/* En los renglones de Compensaciones la flecha va junto al concepto, y en el celular entran las cuatro columnas. */
+#liq-cuerpo td:nth-child(1) { white-space: nowrap; }
+#liq-cuerpo .conc-total td { white-space: normal; }
+@media (max-width: 760px) {
+  #liq-cuerpo .tabla { min-width: 0; width: 100%; }
+  #liq-cuerpo .tabla :is(th, td) { padding: 8px 4px; }
+  #liq-cuerpo .tabla thead th { white-space: normal; vertical-align: bottom; font-size: 12.5px; }
+  #liq-cuerpo tr[data-abrir] > td:first-child::after { content: none; }
+  #liq-cuerpo .tabla:not(.conc-total) tr[data-abrir] > td:nth-child(2) { overflow-wrap: anywhere; }
+}

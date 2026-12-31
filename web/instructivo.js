@@ -332,7 +332,8 @@ Arriba está el saldo: **Te tiene que devolver** o **Le tenés que devolver**. A
 | Te devuelve: impuestos y servicios | Su parte de las facturas compartidas de ese rubro, como la luz o el gas
 | Te devuelve: otros gastos | Su parte de las demás facturas compartidas, como algo del súper, y lo que compraste por su cuenta
 | Le devolvés | Lo que pagó por ustedes
-Una factura compartida aparece al anotarla, esté pagada o no.
+Una factura compartida aparece al anotarla, esté pagada o no. Debajo del nombre está su categoría, que decide en qué parte va.
+**Tocá un renglón** para ir a su origen y corregirlo. Con **‹ Volver a Compensaciones** regresás.
 Al final ves el saldo anterior y el neto del mes. Se puede descargar a Excel.
 Si mirás un mes anterior que ya se saldó, te lo dice.
 ## Registrar el reintegro

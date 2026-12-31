@@ -920,6 +920,7 @@ function filtrosFacturasIniciales() {
 function entrarAPagar() {
   const orden = app.vencF ? { criterios: app.vencF.criterios } : {};
   app.vencF = Object.assign(filtrosFacturasIniciales(), orden);
+  app.vencVer = '';
   seccionesAPagar().forEach((d) => { d.open = true; }); // al entrar, todo expandido (2.67.1, pedido de la usuaria)
   app.abrirResumenes = true; // también los resúmenes de las tarjetas (2.67.2)
 }
@@ -1016,7 +1017,7 @@ function renderFacturas() {
         : '<button type="button" class="secundario" data-venc-pagar>Pagar</button>')
       + '<button type="button" class="icono" data-venc-editar aria-label="Modificar" title="Modificar">✎</button><button type="button" class="icono" data-venc-borrar aria-label="Borrar"' + (cerrada ? ' title="Borrar: su gasto es de un mes cerrado, se anula con un contraasiento de hoy"' : ' title="Borrar"') + '>🗑</button>')
       + '<button type="button" class="icono" data-venc-repetir aria-label="Repetir: anotar otra igual" title="Repetir: anotar otra igual">↻</button><button type="button" class="icono" data-venc-clonar aria-label="Clonar para el resto del año" title="Clonar para el resto del año">⧉</button>';
-    const clases = [v.pagado || v.paga === 'otro' ? 'hecho' : '', sel.has(v.id) ? 'sel' : ''].filter(Boolean).join(' ');
+    const clases = [v.id === app.vencVer ? 'fila-origen' : '', v.pagado || v.paga === 'otro' ? 'hecho' : '', sel.has(v.id) ? 'sel' : ''].filter(Boolean).join(' ');
     return `<tr data-venc="${esc(v.id)}"${clases ? ` class="${clases}"` : ''}><td class="v-sel"><input type="checkbox" data-venc-sel aria-label="Seleccionar ${esc(v.concepto)}"${sel.has(v.id) ? ' checked' : ''}></td><td data-l="Mes" class="v-mes">${mesCorto(mesFactura(v))}</td><td data-l="Vence">${fechaDMA(v.vencimiento)}</td>
       <td class="v-concepto">${esc(v.concepto)}${v.periodo ? ` <span class="etiqueta" title="Se repite: ${esc(v.periodo)}">${esc(v.periodo)}</span>` : ''}${v.comparte ? ` <span class="etiqueta" title="${esc(nombreCuenta(v.comparte))}: ${plata(parteAjena(v.monto, v.parte))}">compartida ${formato.format(Number(v.parte)).replace(/,00$/, '')} %</span>` : ''}${v.notas ? `<br><small class="nota">${esc(v.notas)}</small>` : ''}</td>
       <td data-l="Categoría" class="v-angosta">${esc(v.cuenta ? nombreCuenta(v.cuenta) : '')}</td><td data-l="Cuenta a pagar" class="v-angosta">${esc(v.deuda ? nombreCuenta(v.deuda) : '')}</td>
@@ -1429,12 +1430,7 @@ const esReintegro = (concepto) => /^reintegro/i.test(String(concepto || '').trim
  * "otros gastos"). Mira el nombre del rubro ("Imp-Serv", "Impuestos y servicios"); si no hay ninguno así, van todas arriba, como antes.
  */
 const esRubroImpServ = (cod) => /\b(imp|impuestos?|serv|servicios?)\b/.test(sinAcentos(nombreCuenta(cod)));
-function esImpuestoOServicio(ls, v) {
-  if (!hijos('5').some((c) => esRubroImpServ(c.codigo))) return true;
-  const gasto = ls.find((x) => C.tipoDe(x.cuenta) === 'gasto');
-  const cat = (gasto && gasto.cuenta) || (v && v.cuenta) || '';
-  return !!cat && esRubroImpServ(C.rubroDe(cat));
-}
+const esImpuestoOServicio = (cat) => !hijos('5').some((c) => esRubroImpServ(c.codigo)) || (!!cat && esRubroImpServ(C.rubroDe(cat)));
 
 function datosLiquidacion(cta) {
   const mes = app.mes;
@@ -1451,11 +1447,15 @@ function datosLiquidacion(cta) {
     const ls = porId.get(l.id) || [];
     const venc = (ls.find((x) => x.vencimiento) || {}).vencimiento || '';
     const fila = { fecha: l.fecha, vencimiento: venc, concepto: l.concepto + (l.anula ? ' (anulación)' : ''), monto };
+    // La categoría a la vista y, al tocar el renglón, su origen (2.77.0, pedido de la usuaria): la factura en A pagar o el movimiento en la Planilla.
+    const gasto = ls.find((x) => C.tipoDe(x.cuenta) === 'gasto');
+    const fac = String(base).startsWith('fa-') ? (app.estado.vencimientos || []).find((x) => x.asiento === base) : null;
+    fila.cat = (gasto && gasto.cuenta) || (fac && fac.cuenta) || '';
+    fila.ir = fac && !l.anula ? 'factura:' + fac.id : 'asiento:' + l.id;
     if (esReintegro(l.concepto)) reintegros.push(Object.assign(fila, { monto: C.pesos(debe) }));
     else if (String(base).startsWith('fa-')) {
-      const v = (app.estado.vencimientos || []).find((x) => x.asiento === base);
-      const valor = v ? Number(v.monto) * signo : 0;
-      (lado > 0 ? (esImpuestoOServicio(ls, v) ? imp : suyas) : nuestras).push(Object.assign(fila, { valor }));
+      const valor = fac ? Number(fac.monto) * signo : 0;
+      (lado > 0 ? (esImpuestoOServicio(fila.cat) ? imp : suyas) : nuestras).push(Object.assign(fila, { valor }));
     } else (lado > 0 ? suyas : nuestras).push(fila);
   });
   const suma = (xs) => C.pesos(xs.reduce((s, x) => s + C.centavos(x.monto), 0));
@@ -1471,7 +1471,7 @@ function renderLiquidacion() {
   $('#liq-botones').hidden = false;
   const d = datosLiquidacion(cta);
   app.liq = d;
-  const filas = (xs, conValor) => xs.map((x) => `<tr><td>${x.vencimiento ? fechaDMA(x.vencimiento) : fechaDMA(x.fecha)}</td><td>${esc(x.concepto)}</td>${conValor ? `<td class="num">${x.valor ? plata(x.valor) : ''}</td>` : ''}<td class="num">${plata(x.monto)}</td></tr>`).join('')
+  const filas = (xs, conValor) => xs.map((x) => `<tr${abre(x.ir)} title="Ver de dónde sale"><td>${x.vencimiento ? fechaDMA(x.vencimiento) : fechaDMA(x.fecha)}</td><td>${esc(x.concepto)}${x.cat ? `<br><small class="nota">${esc(nombreCuenta(C.rubroDe(x.cat)))}${x.cat !== C.rubroDe(x.cat) ? ' › ' + esc(nombreCuenta(x.cat)) : ''}</small>` : ''}</td>${conValor ? `<td class="num">${x.valor ? plata(x.valor) : ''}</td>` : ''}<td class="num">${plata(x.monto)}</td></tr>`).join('')
     || `<tr><td colspan="${conValor ? 4 : 3}" class="nota">Nada este mes.</td></tr>`;
   const seccion = (titulo, xs, total, conValor, col) => `<h3>${titulo}</h3><div class="tabla-caja"><table class="tabla"><thead><tr><th>Fecha</th><th>Concepto</th>${conValor ? '<th class="num">Valor factura</th>' : ''}<th class="num">${col}</th></tr></thead>
     <tbody>${filas(xs, conValor)}</tbody><tfoot><tr><td colspan="${conValor ? 3 : 2}">Subtotal</td><td class="num">${plata(total)}</td></tr></tfoot></table></div>`;
@@ -1488,11 +1488,11 @@ function renderLiquidacion() {
     + `<table class="tabla conc-total"><tbody>
       <tr><td>Saldo que venía de antes</td><td class="num">${plata(d.anterior)}</td></tr>
       <tr><td>Neto del mes (1 + 2 − 3)</td><td class="num">${plata(d.neto)}</td></tr>
-      ${d.reintegros.length ? `<tr><td>Reintegros ya registrados en el mes</td><td class="num">${plata(C.pesos(-C.centavos(d.tReint)))}</td></tr>` : ''}
+      ${d.reintegros.length ? `<tr${abre('cuenta:' + cta)}><td>Reintegros ya registrados en el mes</td><td class="num">${plata(C.pesos(-C.centavos(d.tReint)))}</td></tr>` : ''}
       <tr><th>${queda > 0 ? 'Te tiene que devolver' : queda < 0 ? 'Le tenés que devolver' : 'Saldado'}</th><th class="num">${plata(Math.abs(d.final))}</th></tr></tbody></table>`;
   const cuadra = C.centavos(d.anterior) + C.centavos(d.neto) + C.centavos(d.tReint) === queda;
   $('#liq-nota').textContent = (cuadra ? '' : '⚠ Hay movimientos de la cuenta corriente que no entran en las secciones (revisalos en el Mayor). ')
-    + `Sale de la cuenta "${nombre}". Una factura compartida aparece apenas la anotás, esté pagada o no: arriba si es de impuestos o servicios y, si no, en otros gastos, junto con lo que le compraste a esa persona (Transferencia de tu medio a la cuenta corriente). El reintegro (concepto "Reintegro…") la deja en cero.`;
+    + `Sale de la cuenta "${nombre}". Una factura compartida aparece apenas la anotás, esté pagada o no: arriba si su categoría es de impuestos o servicios y, si no, en otros gastos, junto con lo que le compraste a esa persona (Transferencia de tu medio a la cuenta corriente). El reintegro (concepto "Reintegro…") la deja en cero. Tocá un renglón para ir a su origen y corregirlo.`;
   $('#btn-liq-reintegro').disabled = !queda || saldadoDespues;
 }
 

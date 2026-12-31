@@ -6,6 +6,7 @@
 // Cualquier elemento con `data-abrir="destino"` funciona solo, con clic o Enter (se escucha en `document`):
 //   cuenta:X      ingresos y gastos → la Planilla filtrada por ese rubro o categoría; activo y pasivo → su Mayor
 //   ingresos      la Planilla filtrada por Ingreso          tarjetas · facturas[:AAAA-MM] · cuotas[:AAAA-MM] · repetidos   Movimientos › A pagar
+//   factura:ID    esa factura, resaltada, en A pagar     asiento:ID      ese movimiento, resaltado, en la Planilla
 //   compensaciones                                          prestamos[:X]   Indicadores › Préstamos, abierto
 //   disponible · flujo · rubros · grafico   en Indicadores   balance · presupuesto · saldos   en Balance
 //   cierres       Ajustes › Cierres de mes              mes:AAAA-MM     ese mes en Indicadores, en Gastos por rubro (el gráfico)
@@ -33,7 +34,11 @@ function abrirDetalle(destino) {
   if (mismaPantalla(antes, pasoActual())) anotarPaso(true);
 }
 
+/** Trae a la vista la fila a la que se llegó (queda resaltada hasta cambiar de pantalla). */
+const mostrarFila = (sel) => { const tr = $(sel); if (tr) tr.scrollIntoView({ block: 'center' }); };
+
 function irAlDetalle(destino) {
+  app.filaVer = '';
   const [que, dato = ''] = destino.split(':');
   const desde = { vista: app.vista, sub: app.sub, mes: app.mes, y: window.scrollY };
   const otraVista = (vista, texto) => { if (desde.vista !== vista) { app.volverA = Object.assign(desde, { texto }); irA(vista); } };
@@ -42,7 +47,7 @@ function irAlDetalle(destino) {
   const enMovimientos = (sub, texto) => {
     app.anio = null;
     app.sub = sub;
-    if (desde.vista !== 'movimientos') app.volverA = Object.assign(desde, { texto });
+    if (desde.vista !== 'movimientos' || (desde.sub === 'compensaciones' && sub !== 'compensaciones')) app.volverA = Object.assign(desde, { texto });
     irA('movimientos');
   };
   const sinFiltros = () => { app.filtros = { buscar: '', tipo: '', rubro: '', categoria: '', medio: '', quien: '' }; };
@@ -62,6 +67,21 @@ function irAlDetalle(destino) {
       if (app.mayorAbiertos) app.mayorAbiertos.add(dato.charAt(0));
       enMovimientos('mayor', `Mayor de ${c.nombre}, ${nombreMes(app.mes)}`);
     }
+  } else if (que === 'factura') {
+    const v = ((app.estado && app.estado.vencimientos) || []).find((x) => x.id === dato);
+    if (!v) return;
+    entrarAPagar();
+    Object.assign(app.vencF, { mes: mesFactura(v), estado: '' });
+    app.vencVer = v.id;
+    enMovimientos('apagar', `${v.concepto}, en Facturas a pagar`);
+    mostrarFila('#venc-lista tr.fila-origen');
+  } else if (que === 'asiento') {
+    const a = asientoPorId(dato);
+    if (!a) return;
+    sinFiltros();
+    app.filaVer = a.id;
+    enMovimientos('planilla', `${a.concepto}, en la Planilla`);
+    mostrarFila('#lista-mov tr.fila-origen');
   } else if (que === 'ingresos') {
     sinFiltros();
     app.filtros.tipo = 'ingreso';
@@ -100,17 +120,17 @@ function volverDelDetalle() {
   app.filtros = { buscar: '', tipo: '', rubro: '', categoria: '', medio: '', quien: '' };
   if (!d) { renderMovimientos(); return; }
   if (d.mes !== app.mes) { app.mes = d.mes; desdeCache(d.mes); cargar(); }
-  app.sub = 'planilla';
+  app.sub = d.sub || 'planilla';
   irA(d.vista);
   window.scrollTo(0, d.y || 0);
 }
 
 function renderVolver() {
   const d = app.volverA;
-  const ver = !!d && d.vista !== app.vista;
+  const ver = !!d && !mismaPantalla(d, { vista: app.vista, sub: app.sub });
   $('#volver-balance').hidden = !ver;
   if (!ver) return;
-  $('#btn-volver-balance').textContent = `‹ Volver a ${{ balance: 'Balance', indicadores: 'Indicadores', ajustes: 'Ajustes' }[d.vista] || 'donde estabas'}`;
+  $('#btn-volver-balance').textContent = `‹ Volver a ${{ balance: 'Balance', indicadores: 'Indicadores', ajustes: 'Ajustes', movimientos: d.sub === 'compensaciones' ? 'Compensaciones' : '' }[d.vista] || 'donde estabas'}`;
   $('#volver-balance-txt').textContent = d.texto || `Mostrando ${chipsTexto().join(' · ')} de ${nombreMes(app.mes)}`;
 }
 
@@ -131,5 +151,5 @@ document.addEventListener('DOMContentLoaded', () => {
   });
   $('#btn-volver-balance').addEventListener('click', volverDelDetalle);
   // Al elegir otra pestaña a mano, el "Volver" ya no tiene sentido.
-  $$('[data-vista], #v-movimientos [data-sub]').forEach((b) => b.addEventListener('click', () => { app.volverA = null; renderVolver(); }));
+  $$('[data-vista], #v-movimientos [data-sub]').forEach((b) => b.addEventListener('click', () => { app.volverA = null; app.filaVer = ''; renderVolver(); }));
 });
