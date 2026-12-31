@@ -1416,13 +1416,25 @@ async function confirmarDebitos(ids) {
 // 2.62.0, pedido de la usuaria: dejó de ser un botón de A pagar y es la pestaña Movimientos › Compensaciones (`renderCompensaciones`).
 // 2.33.0, decisión de la usuaria ("la app la arma"): en vez de llevar aparte la planilla de cobro con quien comparte
 // gastos, la app la arma con lo cargado en el mes en esa cuenta corriente (un crédito a cobrar):
-//   1. Te devuelve, facturas compartidas (hasta 2.76.0 "Impuestos / servicios": confundía con facturas de otra cosa): las que pagan ustedes (su parte, al Debe de la cuenta corriente).
-//   2. Te devuelve: otras cosas pagadas por cuenta suya (Transferencia de un medio a la cuenta corriente).
+//   1. Te devuelve, impuestos y servicios: facturas compartidas de ese rubro que pagan ustedes (su parte, al Debe de la cuenta corriente).
+//   2. Te devuelve, otros gastos: las demás facturas compartidas (2.76.2) y lo pagado por cuenta suya (Transferencia de un medio a la cuenta corriente).
 //   3. Le devolvés: lo que pagó por ustedes (facturas que "paga la otra persona" y gastos con medio = cuenta corriente).
 // Los movimientos cuyo concepto empieza con "Reintegro" son la liquidación misma y van aparte. El saldo a fin de mes
 // es lo que queda por cobrar (o, si es negativo, por pagar); "Registrar el reintegro" completa la Transferencia.
 
 const esReintegro = (concepto) => /^reintegro/i.test(String(concepto || '').trim());
+
+/**
+ * ¿La factura es de un rubro de impuestos y servicios? (2.76.2, pedido de la usuaria: las demás compartidas, como algo del súper, van en
+ * "otros gastos"). Mira el nombre del rubro ("Imp-Serv", "Impuestos y servicios"); si no hay ninguno así, van todas arriba, como antes.
+ */
+const esRubroImpServ = (cod) => /\b(imp|impuestos?|serv|servicios?)\b/.test(sinAcentos(nombreCuenta(cod)));
+function esImpuestoOServicio(ls, v) {
+  if (!hijos('5').some((c) => esRubroImpServ(c.codigo))) return true;
+  const gasto = ls.find((x) => C.tipoDe(x.cuenta) === 'gasto');
+  const cat = (gasto && gasto.cuenta) || (v && v.cuenta) || '';
+  return !!cat && esRubroImpServ(C.rubroDe(cat));
+}
 
 function datosLiquidacion(cta) {
   const mes = app.mes;
@@ -1443,7 +1455,7 @@ function datosLiquidacion(cta) {
     else if (String(base).startsWith('fa-')) {
       const v = (app.estado.vencimientos || []).find((x) => x.asiento === base);
       const valor = v ? Number(v.monto) * signo : 0;
-      (lado > 0 ? imp : nuestras).push(Object.assign(fila, { valor }));
+      (lado > 0 ? (esImpuestoOServicio(ls, v) ? imp : suyas) : nuestras).push(Object.assign(fila, { valor }));
     } else (lado > 0 ? suyas : nuestras).push(fila);
   });
   const suma = (xs) => C.pesos(xs.reduce((s, x) => s + C.centavos(x.monto), 0));
@@ -1470,8 +1482,8 @@ function renderLiquidacion() {
   const saldadoDespues = queda !== 0 && C.centavos(aHoy) === 0;
   $('#liq-saldo').innerHTML = `<span>${queda > 0 ? 'Te tiene que devolver' : queda < 0 ? 'Le tenés que devolver' : 'Están a mano'}</span><strong class="${queda > 0 ? 'positivo' : queda < 0 ? 'negativo' : ''}">${plata(Math.abs(d.final))}</strong>
     <small>${esc(nombre)}, a fin de ${nombreMes(d.mes)}${saldadoDespues ? '. Ya se saldó después ✓' : queda !== C.centavos(aHoy) ? `. Con lo cargado después, el saldo es ${plata(Math.abs(aHoy))} ${aHoy > 0 ? 'a tu favor' : 'a favor de la otra persona'}` : ''}</small>`;
-  $('#liq-cuerpo').innerHTML = seccion('Te devuelve: su parte de las facturas compartidas', d.imp, d.tImp, true, 'Su parte')
-    + seccion('Te devuelve: otras cosas que pagaste por su cuenta', d.suyas, d.tSuyas, false, 'Monto')
+  $('#liq-cuerpo').innerHTML = seccion('Te devuelve: impuestos y servicios', d.imp, d.tImp, true, 'Su parte')
+    + seccion('Te devuelve: otros gastos', d.suyas, d.tSuyas, true, 'Su parte')
     + seccion('Le devolvés: lo que pagó por ustedes', d.nuestras, d.tNuestras, true, 'Tu parte')
     + `<table class="tabla conc-total"><tbody>
       <tr><td>Saldo que venía de antes</td><td class="num">${plata(d.anterior)}</td></tr>
@@ -1480,7 +1492,7 @@ function renderLiquidacion() {
       <tr><th>${queda > 0 ? 'Te tiene que devolver' : queda < 0 ? 'Le tenés que devolver' : 'Saldado'}</th><th class="num">${plata(Math.abs(d.final))}</th></tr></tbody></table>`;
   const cuadra = C.centavos(d.anterior) + C.centavos(d.neto) + C.centavos(d.tReint) === queda;
   $('#liq-nota').textContent = (cuadra ? '' : '⚠ Hay movimientos de la cuenta corriente que no entran en las secciones (revisalos en el Mayor). ')
-    + `Sale de la cuenta "${nombre}". Una factura compartida aparece en la primera sección apenas la anotás, esté pagada o no. Lo que le compraste a esa persona, cargado como Transferencia de tu medio a la cuenta corriente, va en la segunda; lo que pagó por ustedes, en la tercera. El reintegro (concepto "Reintegro…") la deja en cero.`;
+    + `Sale de la cuenta "${nombre}". Una factura compartida aparece apenas la anotás, esté pagada o no: arriba si es de impuestos o servicios y, si no, en otros gastos, junto con lo que le compraste a esa persona (Transferencia de tu medio a la cuenta corriente). El reintegro (concepto "Reintegro…") la deja en cero.`;
   $('#btn-liq-reintegro').disabled = !queda || saldadoDespues;
 }
 
@@ -1515,9 +1527,9 @@ function descargarLiquidacion() {
   const d = app.liq;
   if (!d) return;
   const f = (x) => (x.vencimiento || x.fecha).split('-').reverse().join('/');
-  const datos = [['Vto./Pgo.', 'FACTURAS COMPARTIDAS', 'Valor factura', 'Su parte']]
+  const datos = [['Vto./Pgo.', 'IMPUESTOS / SERVICIOS', 'Valor factura', 'Su parte']]
     .concat(d.imp.map((x) => [f(x), x.concepto, x.valor || '', x.monto]), [['', '', 'Subtotal', d.tImp], []],
-      [['Te devuelve (otras cosas)', '', '', 'Subtotal']], d.suyas.map((x) => [f(x), x.concepto, '', x.monto]), [['', '', 'Subtotal', d.tSuyas], []],
+      [['Te devuelve', '', 'Valor factura', 'Su parte']], d.suyas.map((x) => [f(x), x.concepto, x.valor || '', x.monto]), [['', '', 'Subtotal', d.tSuyas], []],
       [['Le devolvés', '', 'Monto', 'Subtotal']], d.nuestras.map((x) => [f(x), x.concepto, x.valor || '', x.monto]), [['', '', 'Subtotal', -d.tNuestras], []],
       [['', 'Saldo que venía de antes', '', d.anterior], ['', 'Neto del mes', '', d.neto]],
       d.reintegros.length ? [['', 'Reintegros ya registrados', '', C.pesos(-C.centavos(d.tReint))]] : [],

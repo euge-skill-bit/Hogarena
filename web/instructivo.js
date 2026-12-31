@@ -329,9 +329,10 @@ Anotala compartida y en **¿Quién la paga?** elegí **La otra persona**. Se reg
 - **Le compraste algo:** cargá una Transferencia de tu medio de pago a la cuenta corriente.
 ## Cómo leer las compensaciones
 Arriba está el saldo: **Te tiene que devolver** o **Le tenés que devolver**. Abajo, de dónde sale:
-| Te devuelve: facturas compartidas | Su parte de cada factura que marcaste Compartida, sea de luz o del súper. Aparece al anotarla, esté pagada o no
-| Te devuelve: otras cosas | Lo que compraste por su cuenta, cargado como Transferencia
+| Te devuelve: impuestos y servicios | Su parte de las facturas compartidas de ese rubro, como la luz o el gas
+| Te devuelve: otros gastos | Su parte de las demás facturas compartidas, como algo del súper, y lo que compraste por su cuenta
 | Le devolvés | Lo que pagó por ustedes
+Una factura compartida aparece al anotarla, esté pagada o no.
 Al final ves el saldo anterior y el neto del mes. Se puede descargar a Excel.
 Si mirás un mes anterior que ya se saldó, te lo dice.
 ## Registrar el reintegro
